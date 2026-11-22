@@ -33,7 +33,7 @@ override CLEAN_PATHS := $(API_DIR)/.ruff_cache $(API_DIR)/.mypy_cache $(API_DIR)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup setup-ci bootstrap-admin up down test-db-up test-db-down test-db-env logs psql trust-ca seed \
+.PHONY: help setup setup-ci bootstrap-admin up down test-db-up test-db-down test-db-env test-db-migrate-cycle logs psql trust-ca seed \
         test-unit test-integration test-api test-e2e test-detections \
         lint typecheck scan openapi docs-check traceability demo-data \
         backup restore reset upgrade clean \
@@ -117,6 +117,18 @@ test-db-env: _need-compose ## Print container IPs and connection values (no pass
 	echo "# application (DML only):"; echo "AEGIS_TEST_PG_APP_USER=aegis_app"; echo "AEGIS_TEST_PG_APP_PASSWORD_FILE=$$sd/postgres_app_password"; \
 	echo "AEGIS_TEST_REDIS_HOST=$$rip"; echo "AEGIS_TEST_REDIS_PORT=6379"; echo "AEGIS_TEST_REDIS_PASSWORD_FILE=$$sd/redis_password"; \
 	echo "# example DSN without password: postgresql://aegis_owner@$$pip:5432/aegissoc"
+
+# Protocol section 6 on the disposable DB only: fresh test-db-up, then the integration
+# suite (upgrade head, assert, downgrade base, assert gone, upgrade head, assert, plus
+# TC-SEC-19), then test-db-down even when a step fails. Connection values come from
+# test-db-env (container IP and secret-file paths, never passwords); only lines of the
+# exact form AEGIS_TEST_NAME=value (no spaces or quotes) are exported.
+test-db-migrate-cycle: _need-compose _need-api ## Migration cycle + TC-SEC-19 on a fresh disposable DB (always torn down)
+	@set -eu; $(MAKE) --no-print-directory test-db-up; \
+	trap '$(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down' EXIT; \
+	vars="$$($(MAKE) --no-print-directory -s test-db-env | grep -E '^AEGIS_TEST_[A-Z_]+=[A-Za-z0-9_./:-]+$$')"; \
+	set -a; eval "$$vars"; set +a; \
+	cd $(API_DIR) && uv run pytest tests/integration -v --no-cov
 
 logs: _need-compose ## Follow logs (SERVICE=name to filter)
 	@case "$$SERVICE" in -*|*[!a-zA-Z0-9_.-]*) echo 'logs: invalid SERVICE name' >&2; exit 2;; esac; \
