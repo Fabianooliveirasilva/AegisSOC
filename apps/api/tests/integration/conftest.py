@@ -1,7 +1,9 @@
 """Integration fixtures: the disposable test database only (protocol section 6).
 
 Connection details come from ``make test-db-env`` (``AEGIS_TEST_PG_*``). Without them every
-test in this package is skipped cleanly. Passwords are read from the throwaway secret files
+test in this package is skipped cleanly, unless ``AEGIS_REQUIRE_DB=1`` (set by
+``make test-db-migrate-cycle``): then a missing configuration is a failure, so the cycle can
+never pass vacuously. Passwords are read from the throwaway secret files
 named there and are never printed. These tests never target the persistent project.
 """
 
@@ -17,6 +19,8 @@ from pgtools import REQUIRED, Db, PgEnv
 @pytest.fixture(scope="session")
 def pg() -> PgEnv:
     missing = [name for name in REQUIRED if not os.environ.get(name)]
+    if missing and os.environ.get("AEGIS_REQUIRE_DB") == "1":
+        pytest.fail(f"AEGIS_REQUIRE_DB=1 but not configured: {', '.join(missing)}", pytrace=False)
     if missing:
         pytest.skip("disposable test DB not configured (run via make test-db-migrate-cycle)")
     return PgEnv(

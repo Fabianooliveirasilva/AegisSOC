@@ -120,15 +120,37 @@ test-db-env: _need-compose ## Print container IPs and connection values (no pass
 
 # Protocol section 6 on the disposable DB only: fresh test-db-up, then the integration
 # suite (upgrade head, assert, downgrade base, assert gone, upgrade head, assert, plus
-# TC-SEC-19), then test-db-down even when a step fails. Connection values come from
-# test-db-env (container IP and secret-file paths, never passwords); only lines of the
-# exact form AEGIS_TEST_NAME=value (no spaces or quotes) are exported.
+# TC-SEC-19), then test-db-down even when a step fails. Fail closed: the cleanup trap is set
+# before test-db-up; every required AEGIS_TEST_* value must be present in test-db-env output
+# (read with sed per name, no eval, so a path with spaces still works); AEGIS_REQUIRE_DB=1
+# makes the fixtures fail instead of skip; and the pytest summary line must report passed
+# tests and nothing skipped, failed or errored, so a vacuous run (exit 0 or 5 with nothing
+# executed) fails.
+override CYCLE_VARS := AEGIS_TEST_PG_HOST AEGIS_TEST_PG_PORT AEGIS_TEST_PG_DB \
+  AEGIS_TEST_PG_OWNER_PASSWORD_FILE AEGIS_TEST_PG_APP_PASSWORD_FILE
 test-db-migrate-cycle: _need-compose _need-api ## Migration cycle + TC-SEC-19 on a fresh disposable DB (always torn down)
-	@set -eu; $(MAKE) --no-print-directory test-db-up; \
-	trap '$(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down' EXIT; \
-	vars="$$($(MAKE) --no-print-directory -s test-db-env | grep -E '^AEGIS_TEST_[A-Z_]+=[A-Za-z0-9_./:-]+$$')"; \
-	set -a; eval "$$vars"; set +a; \
-	cd $(API_DIR) && uv run pytest tests/integration -v --no-cov
+	@set -eu; \
+	trap 'rc=$$?; $(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down || rc=1; exit $$rc' EXIT; \
+	$(MAKE) --no-print-directory test-db-up; \
+	vars="$$($(MAKE) --no-print-directory -s test-db-env)"; \
+	for k in $(CYCLE_VARS); do \
+	  v="$$(printf '%s\n' "$$vars" | sed -n "s/^$$k=//p")"; \
+	  if [ -z "$$v" ]; then echo "test-db-migrate-cycle: $$k missing from test-db-env output; aborting" >&2; exit 1; fi; \
+	  export "$$k=$$v"; \
+	done; \
+	export AEGIS_REQUIRE_DB=1; \
+	rc=0; out="$$(cd -- "$(API_DIR)" && uv run pytest tests/integration -v --no-cov -p no:cacheprovider 2>&1)" || rc=$$?; \
+	printf '%s\n' "$$out"; \
+	[ "$$rc" -eq 0 ] || { echo "test-db-migrate-cycle: pytest exit status $$rc" >&2; exit 1; }; \
+	last="$$(printf '%s\n' "$$out" | tail -n 1)"; \
+	case "$$last" in \
+	  *" passed"*) ;; \
+	  *) echo "test-db-migrate-cycle: no passed tests in the summary (vacuous run); failing" >&2; exit 1;; \
+	esac; \
+	case "$$last" in \
+	  *skipped*|*failed*|*error*|*deselected*) echo "test-db-migrate-cycle: summary shows skipped/failed/error tests; failing" >&2; exit 1;; \
+	esac; \
+	echo "test-db-migrate-cycle: OK ($$last)"
 
 logs: _need-compose ## Follow logs (SERVICE=name to filter)
 	@case "$$SERVICE" in -*|*[!a-zA-Z0-9_.-]*) echo 'logs: invalid SERVICE name' >&2; exit 2;; esac; \
