@@ -23,7 +23,9 @@ async def test_upgrade_assert_downgrade_assert_upgrade_assert(migrated: PgEnv) -
         # step 2/3: upgrade head already applied by the `migrated` fixture
         await assert_platform_schema(owner)
 
-        # step 4: downgrade base, objects gone
+        # step 4: downgrade base, objects gone. Other tests leave rows behind: the guard must
+        # refuse until the tables are empty, no opt-in needed once they are (empty path).
+        await owner.execute("TRUNCATE public.audit_log, public.users")
         result = migrated.alembic("downgrade", "base")
         assert result.returncode == 0, result.stderr
         await assert_platform_absent(owner)
@@ -59,3 +61,56 @@ async def test_migration_refuses_to_run_without_the_owner_password(migrated: PgE
     result = migrated.alembic("upgrade", "head", with_owner_password=False)
     assert result.returncode != 0
     assert "AEGIS_DATABASE_OWNER_PASSWORD_FILE" in result.stderr
+
+
+async def _seed_one_row(owner: Db) -> None:
+    await owner.execute(
+        "INSERT INTO public.audit_log (actor_type, action, outcome) "
+        "VALUES ('system', 'SECRET-MARKER', 'success')"
+    )
+
+
+@pytest.mark.req("AC-PLAT-08")
+async def test_downgrade_refuses_when_tables_hold_rows_and_echoes_no_data(
+    migrated: PgEnv,
+) -> None:
+    owner = await migrated.connect("aegis_owner")
+    try:
+        await owner.execute("TRUNCATE public.audit_log, public.users")
+        await _seed_one_row(owner)
+        result = migrated.alembic("downgrade", "base")
+        assert result.returncode != 0
+        assert "AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE" in result.stderr
+        assert "SECRET-MARKER" not in result.stdout + result.stderr
+        await assert_platform_schema(owner)  # nothing dropped
+        assert await owner.fetchval("SELECT count(*) FROM public.audit_log") == 1
+        # users alone is enough to refuse as well
+        await owner.execute("TRUNCATE public.audit_log")
+        await owner.execute(
+            "INSERT INTO public.users (id, username, display_name, password_hash, role, "
+            "password_changed_at) "
+            "VALUES (gen_random_uuid(), 'only.user', 'X', 'h', 'viewer', now())"
+        )
+        assert migrated.alembic("downgrade", "base").returncode != 0
+        await owner.execute("TRUNCATE public.users")
+    finally:
+        await owner.close()
+
+
+@pytest.mark.req("AC-PLAT-08")
+async def test_downgrade_proceeds_with_the_explicit_opt_in(migrated: PgEnv) -> None:
+    owner = await migrated.connect("aegis_owner")
+    try:
+        await owner.execute("TRUNCATE public.audit_log, public.users")
+        await _seed_one_row(owner)
+        # a value other than the exact "1" is not an opt-in
+        result = migrated.alembic("downgrade", "base")
+        assert result.returncode != 0
+        result = migrated.alembic("downgrade", "base", allow_destructive=True)
+        assert result.returncode == 0, result.stderr
+        await assert_platform_absent(owner)
+        result = migrated.alembic("upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        await assert_platform_schema(owner)
+    finally:
+        await owner.close()

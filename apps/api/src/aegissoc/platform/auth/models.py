@@ -31,6 +31,7 @@ class User(Base):
         CheckConstraint(
             "role IN ('admin', 'detection_engineer', 'analyst', 'viewer')", name="role"
         ),
+        CheckConstraint("email IS NULL OR length(email::text) > 0", name="email_not_empty"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)

@@ -24,11 +24,27 @@ Security model of the objects created here (HC-3 privilege model):
   shadow a real one), schema-qualifies every name, refuses a cutoff inside the 90-day
   floor, and records an ``audit.retention.purge`` summary row. Execute is revoked from
   PUBLIC and granted to ``aegis_app`` only.
+* TEMP on the database is revoked from PUBLIC (``aegis_app`` creates no temporary objects).
+* ``downgrade`` refuses to drop ``users``/``audit_log`` while they hold rows, unless the
+  environment variable ``AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE=1`` is set (a deliberate opt-in
+  that no code path sets by itself; only the disposable-DB test harness does).
+* ``audit_log_insert_guard`` (row level, BEFORE INSERT, ``ENABLE ALWAYS``, SECURITY INVOKER,
+  ``search_path`` pinned) makes ``id`` and ``occurred_at`` server-controlled. For any caller
+  other than ``aegis_owner`` it OVERRIDES a supplied ``id`` (taken from the identity
+  sequence, so ``OVERRIDING SYSTEM VALUE`` cannot forge or pre-claim ids) and sets
+  ``occurred_at = now()`` (no backdating); it rejects the reserved action
+  ``audit.retention.purge`` (only the purge function, which runs as the owner, may write
+  it). Choice: override rather than reject, so a mapper that sends values still works and
+  the stored row is always the trusted one. ``aegis_app`` has USAGE on the identity sequence
+  only because the trigger calls ``nextval`` as the invoker; USAGE does not allow
+  ``setval``.
+* ``aegis_app`` cannot disable or drop any of these triggers (not the table owner).
 * The owner itself is not restricted by the triggers (it runs migrations and the purge
   function); protecting against a compromised owner credential is out of scope here and is
   why only the migrate job ever receives that password.
 """
 
+import os
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -68,6 +84,28 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'audit_log is append-only: % denied for role %', TG_OP, current_user
         USING ERRCODE = 'insufficient_privilege';
+END
+$$
+"""
+
+_INSERT_GUARD_FUNCTION = """
+CREATE FUNCTION public.audit_log_insert_guard() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    -- current_user is aegis_owner inside aegis_purge_audit_before (a definer-rights function) and
+    -- during migrations; those are the only trusted writers of id/occurred_at/purge rows.
+    IF current_user = 'aegis_owner' THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.action = 'audit.retention.purge' THEN
+        RAISE EXCEPTION 'audit action audit.retention.purge is reserved for the purge function'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.id := pg_catalog.nextval('public.audit_log_id_seq'::pg_catalog.regclass);
+    NEW.occurred_at := pg_catalog.now();
+    RETURN NEW;
 END
 $$
 """
@@ -153,6 +191,9 @@ def upgrade() -> None:
             "role IN ('admin', 'detection_engineer', 'analyst', 'viewer')",
             name=op.f("ck_users_role"),
         ),
+        sa.CheckConstraint(
+            "email IS NULL OR length(email::text) > 0", name=op.f("ck_users_email_not_empty")
+        ),
     )
 
     op.create_table(
@@ -195,6 +236,14 @@ def upgrade() -> None:
     op.execute("ALTER TABLE public.audit_log ENABLE ALWAYS TRIGGER audit_log_immutable")
     op.execute("ALTER TABLE public.audit_log ENABLE ALWAYS TRIGGER audit_log_no_truncate")
 
+    op.execute(_INSERT_GUARD_FUNCTION)
+    op.execute("REVOKE ALL ON FUNCTION public.audit_log_insert_guard() FROM PUBLIC")
+    op.execute(
+        "CREATE TRIGGER audit_log_insert_guard BEFORE INSERT ON public.audit_log "
+        "FOR EACH ROW EXECUTE FUNCTION public.audit_log_insert_guard()"
+    )
+    op.execute("ALTER TABLE public.audit_log ENABLE ALWAYS TRIGGER audit_log_insert_guard")
+
     op.execute(_PURGE_FUNCTION)
     op.execute("REVOKE ALL ON FUNCTION public.aegis_purge_audit_before(timestamptz) FROM PUBLIC")
     op.execute(
@@ -204,10 +253,35 @@ def upgrade() -> None:
     op.execute("REVOKE ALL ON TABLE public.users, public.audit_log FROM PUBLIC")
     op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE public.users TO aegis_app")
     op.execute("GRANT SELECT, INSERT ON TABLE public.audit_log TO aegis_app")
-    op.execute("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO aegis_app")
+    # The insert-guard trigger runs as the invoker and calls nextval on this one sequence.
+    op.execute("REVOKE ALL ON SEQUENCE public.audit_log_id_seq FROM PUBLIC")
+    op.execute("GRANT USAGE ON SEQUENCE public.audit_log_id_seq TO aegis_app")
+    op.execute(
+        "DO $$ BEGIN EXECUTE pg_catalog.format("
+        "'REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', pg_catalog.current_database()); "
+        "END $$"
+    )
+
+
+_REFUSAL = (
+    "downgrade of 0001_platform refused: users or audit_log contain rows and dropping them "
+    "is irreversible; set AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE=1 only on a disposable database"
+)
 
 
 def downgrade() -> None:
+    if os.environ.get("AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE") != "1":
+        bind = op.get_bind()
+        has_rows = bind.execute(
+            sa.text(
+                "SELECT EXISTS (SELECT 1 FROM public.users) "
+                "OR EXISTS (SELECT 1 FROM public.audit_log)"
+            )
+        ).scalar()
+        if has_rows:
+            raise RuntimeError(_REFUSAL)
+    op.execute("DROP TRIGGER audit_log_insert_guard ON public.audit_log")
+    op.execute("DROP FUNCTION public.audit_log_insert_guard()")
     op.execute("DROP FUNCTION public.aegis_purge_audit_before(timestamptz)")
     op.execute("DROP TRIGGER audit_log_no_truncate ON public.audit_log")
     op.execute("DROP TRIGGER audit_log_immutable ON public.audit_log")

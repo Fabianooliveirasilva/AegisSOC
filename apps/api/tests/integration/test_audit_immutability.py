@@ -98,7 +98,7 @@ async def test_owner_direct_dml_is_permitted_by_design(owner: Db) -> None:
 
 @pytest.mark.req("TC-SEC-19")
 async def test_purge_refuses_a_cutoff_inside_the_90_day_floor(app: Db, owner: Db) -> None:
-    await _insert(app, "old", 200)
+    await _insert(owner, "old", 200)
     for age in (0, 30, 89):
         cutoff = datetime.now(UTC) - timedelta(days=age)
         with raises_pg(INVALID_PARAMETER_VALUE, match="90-day"):
@@ -113,9 +113,9 @@ async def test_purge_refuses_a_cutoff_inside_the_90_day_floor(app: Db, owner: Db
 @pytest.mark.req("TC-SEC-19")
 async def test_purge_deletes_only_older_rows_and_writes_a_summary_row(app: Db, owner: Db) -> None:
     for _ in range(3):
-        await _insert(app, "very.old", 120)
-    await _insert(app, "old.enough.to.keep", 95)
-    await _insert(app, "recent", 10)
+        await _insert(owner, "very.old", 120)
+    await _insert(owner, "old.enough.to.keep", 95)
+    await _insert(owner, "recent", 10)
     cutoff = datetime.now(UTC) - timedelta(days=100)
 
     deleted = await app.fetchval("SELECT public.aegis_purge_audit_before(:a)", a=cutoff)
@@ -141,7 +141,7 @@ async def test_purge_deletes_only_older_rows_and_writes_a_summary_row(app: Db, o
 
 @pytest.mark.req("TC-SEC-19")
 async def test_purge_works_in_batches(app: Db, owner: Db) -> None:
-    await app.execute(
+    await owner.execute(
         "INSERT INTO public.audit_log (actor_type, action, outcome, occurred_at) "
         "SELECT 'system', 'bulk', 'success', now() - interval '200 days' "
         "FROM generate_series(1, 5100)"
@@ -219,10 +219,12 @@ async def test_app_cannot_change_replication_role_or_impersonate_the_owner(
 
 @pytest.mark.req("TC-SEC-19")
 async def test_search_path_hijack_does_not_change_what_the_purge_does(app: Db, owner: Db) -> None:
-    """aegis_app may create TEMP objects (PUBLIC keeps TEMP on the database). It puts a
+    """TEMP is revoked from PUBLIC, so the test grants it to aegis_app explicitly (a future
+    grant or a role with TEMP must stay harmless). aegis_app puts a
     shadow audit_log and shadow now()/jsonb_build_object in pg_temp and moves pg_temp first;
     the function's own search_path (public, pg_temp) and qualified names must still win."""
-    await _insert(app, "real.old", 200)
+    await _insert(owner, "real.old", 200)
+    await owner.execute("GRANT TEMPORARY ON DATABASE aegissoc TO aegis_app")
     await app.execute("CREATE TEMP TABLE audit_log (LIKE public.audit_log INCLUDING ALL)")
     await app.execute(
         "INSERT INTO pg_temp.audit_log (actor_type, action, outcome, occurred_at) "
@@ -251,6 +253,7 @@ async def test_search_path_hijack_does_not_change_what_the_purge_does(app: Db, o
     )
     assert '"hijacked"' not in details
     assert await _count(owner, "action = 'real.old'") == 0
+    await owner.execute("REVOKE TEMPORARY ON DATABASE aegissoc FROM aegis_app")
 
 
 @pytest.mark.req("TC-SEC-19")
@@ -279,3 +282,97 @@ async def test_statement_timeout_is_not_a_security_boundary(app: Db, owner: Db) 
         assert await app.fetchval("SELECT count(*) FROM pg_db_role_setting") >= 1
     finally:
         await app.execute("ALTER ROLE aegis_app RESET statement_timeout")
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_app_cannot_create_temp_objects_by_default(app: Db) -> None:
+    with raises_pg(INSUFFICIENT_PRIVILEGE):
+        await app.execute("CREATE TEMP TABLE t (x int)")
+
+
+# ---- S1T04-SEC-01: id and occurred_at are server-controlled for the app role ----
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_app_supplied_id_and_occurred_at_are_overridden(app: Db, owner: Db) -> None:
+    row = await app.fetchrow(
+        "INSERT INTO public.audit_log (id, occurred_at, actor_type, action, outcome) "
+        "OVERRIDING SYSTEM VALUE "
+        "VALUES (999999, now() - interval '400 days', 'system', 'forged', 'success') "
+        "RETURNING id, occurred_at, now() AS tx_now"
+    )
+    assert row is not None
+    assert row["id"] != 999999
+    assert row["occurred_at"] == row["tx_now"]  # not backdated
+    stored = await owner.fetchrow("SELECT id, occurred_at FROM public.audit_log")
+    assert stored is not None
+    assert stored["id"] == row["id"]
+    assert stored["occurred_at"] == row["occurred_at"]
+    # The forged id was not reserved: later inserts keep working and ids keep increasing.
+    await _insert(app, "after", 0)
+    first = await owner.fetchval("SELECT min(id) FROM public.audit_log")
+    last = await owner.fetchval("SELECT max(id) FROM public.audit_log")
+    assert last > first
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_app_cannot_pre_claim_ids_or_break_later_inserts(app: Db, owner: Db) -> None:
+    for forged in (1, 2, 3, 10**12):
+        await app.execute(
+            "INSERT INTO public.audit_log (id, actor_type, action, outcome) "
+            "OVERRIDING SYSTEM VALUE VALUES (:i, 'system', 'claim', 'success')",
+            i=forged,
+        )
+    for n in range(5):
+        await _insert(app, f"normal.{n}", 0)
+    deleted = await owner.fetchval(
+        "SELECT public.aegis_purge_audit_before(now() - interval '1 day' * 100)"
+    )
+    assert deleted == 0
+    assert await _count(owner) == 10  # 9 inserts + the purge summary row
+    ids = [r["id"] for r in await owner.fetch("SELECT id FROM public.audit_log")]
+    assert len(set(ids)) == len(ids)
+    assert 10**12 not in ids
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_app_cannot_write_the_reserved_purge_action(app: Db, owner: Db) -> None:
+    with raises_pg(INSUFFICIENT_PRIVILEGE, match="reserved"):
+        await app.execute(
+            "INSERT INTO public.audit_log (actor_type, action, outcome) "
+            "VALUES ('system', 'audit.retention.purge', 'success')"
+        )
+    assert await _count(owner, "action = 'audit.retention.purge'") == 0
+    # The real purge function (runs as owner) still writes its summary row.
+    await app.fetchval("SELECT public.aegis_purge_audit_before(now() - interval '1 day' * 100)")
+    assert await _count(owner, "action = 'audit.retention.purge'") == 1
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_app_cannot_disable_or_drop_the_insert_guard(app: Db) -> None:
+    for statement in (
+        "ALTER TABLE public.audit_log DISABLE TRIGGER audit_log_insert_guard",
+        "ALTER TABLE public.audit_log DISABLE TRIGGER ALL",
+        "DROP TRIGGER audit_log_insert_guard ON public.audit_log",
+        "CREATE OR REPLACE FUNCTION public.audit_log_insert_guard() RETURNS trigger "
+        "LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$",
+        "SELECT pg_catalog.setval('public.audit_log_id_seq', 1)",
+    ):
+        with raises_pg(INSUFFICIENT_PRIVILEGE):
+            await app.execute(statement)
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_insert_guard_still_applies_when_replication_role_is_attempted(app: Db) -> None:
+    with raises_pg(INSUFFICIENT_PRIVILEGE):
+        await app.execute("SET session_replication_role = replica")
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_owner_inserts_keep_their_own_id_and_timestamp(owner: Db) -> None:
+    await owner.execute(
+        "INSERT INTO public.audit_log (actor_type, action, outcome, occurred_at) "
+        "VALUES ('system', 'owner.backfill', 'success', now() - interval '30 days')"
+    )
+    age = await owner.fetchval("SELECT now() - occurred_at FROM public.audit_log")
+    assert age >= timedelta(days=29)

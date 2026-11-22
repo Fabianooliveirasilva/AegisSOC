@@ -122,7 +122,10 @@ class PgEnv:
         return Db(await engine.connect(), role)
 
     def alembic(
-        self, *args: str, with_owner_password: bool = True
+        self,
+        *args: str,
+        with_owner_password: bool = True,
+        allow_destructive: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         """Run alembic in a subprocess (env.py uses asyncio.run) as aegis_owner."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
@@ -130,6 +133,8 @@ class PgEnv:
             "AEGIS_ENV": "ci",
             "AEGIS_DATABASE_URL": self.database_url(),
         }
+        if allow_destructive:  # harness-only opt-in; every other AEGIS_ variable is stripped
+            env["AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE"] = "1"
         if with_owner_password:
             env["AEGIS_DATABASE_OWNER_PASSWORD_FILE"] = str(self.owner_password_file)
         return subprocess.run(  # noqa: S603  fixed argv, no shell
@@ -213,6 +218,7 @@ async def assert_platform_schema(db: Db) -> None:
         "uq_users_email",
         "ck_users_username_format",
         "ck_users_role",
+        "ck_users_email_not_empty",
         "pk_audit_log",
         "ck_audit_log_actor_type",
         "ck_audit_log_outcome",
@@ -226,7 +232,14 @@ async def assert_platform_schema(db: Db) -> None:
             "WHERE tgrelid = 'public.audit_log'::regclass AND NOT tgisinternal"
         )
     }
-    assert set(triggers) == {"audit_log_immutable", "audit_log_no_truncate"}
+    assert set(triggers) == {
+        "audit_log_immutable",
+        "audit_log_no_truncate",
+        "audit_log_insert_guard",
+    }
+    insert_guard = triggers["audit_log_insert_guard"]["definition"]
+    assert "BEFORE INSERT" in insert_guard
+    assert "FOR EACH ROW" in insert_guard
     assert all(t["tgenabled"] == "A" for t in triggers.values())  # ENABLE ALWAYS
     immutable = triggers["audit_log_immutable"]["definition"]
     # pg_get_triggerdef normalises the event order to "DELETE OR UPDATE".
@@ -251,6 +264,25 @@ async def assert_platform_schema(db: Db) -> None:
         "WHERE proname = 'audit_log_guard' AND pronamespace = 'public'::regnamespace"
     )
     assert guard == {"owner": "aegis_owner", "prosecdef": False}
+    insert_fn = await db.fetchrow(
+        "SELECT pg_get_userbyid(proowner) AS owner, prosecdef, proconfig FROM pg_proc "
+        "WHERE proname = 'audit_log_insert_guard' AND pronamespace = 'public'::regnamespace"
+    )
+    assert insert_fn == {
+        "owner": "aegis_owner",
+        "prosecdef": False,
+        "proconfig": ["search_path=pg_catalog, pg_temp"],
+    }
+    assert not await db.fetchval(
+        "SELECT has_function_privilege('aegis_app', 'public.audit_log_insert_guard()', 'EXECUTE')"
+    )
+    # USAGE (nextval) but not UPDATE (setval) on the only sequence aegis_app needs.
+    assert not await db.fetchval(
+        "SELECT has_sequence_privilege('aegis_app', 'public.audit_log_id_seq', 'UPDATE')"
+    )
+    assert not await db.fetchval(
+        "SELECT has_database_privilege('aegis_app', current_database(), 'TEMPORARY')"
+    )
 
     async def can_table(table: str, privilege: str) -> bool:
         value = await db.fetchval(
@@ -292,7 +324,8 @@ async def assert_platform_absent(db: Db) -> None:
     assert (
         await db.fetchval(
             "SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
-            "AND proname IN ('aegis_purge_audit_before', 'audit_log_guard')"
+            "AND proname IN ('aegis_purge_audit_before', 'audit_log_guard', "
+            "'audit_log_insert_guard')"
         )
         == 0
     )
