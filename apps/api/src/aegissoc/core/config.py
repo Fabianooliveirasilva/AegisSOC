@@ -73,11 +73,17 @@ class Settings(BaseSettings):
     env: Literal["local", "ci"] = "local"
     database_url: str = "postgresql+asyncpg://aegis_app@postgres:5432/aegissoc"
     database_password_file: Path | None = None
+    # Password of aegis_owner (DDL). Used ONLY by the migrations (alembic env.py). It is
+    # optional everywhere: the api and worker are deployed without it and never read it
+    # (DATABASE_DESIGN section 6), so a runtime process that is handed it by mistake is the
+    # only way it is ever loaded. Same file rules as every other secret (SR-16).
+    database_owner_password_file: Path | None = None
     redis_url: str = "redis://redis:6379/0"
     redis_password_file: Path | None = None
 
     # Loaded from the *_FILE settings; private so no environment variable can set them.
     _database_password: SecretStr | None = PrivateAttr(default=None)
+    _database_owner_password: SecretStr | None = PrivateAttr(default=None)
     _redis_password: SecretStr | None = PrivateAttr(default=None)
 
     @field_validator("database_url", "redis_url")
@@ -100,6 +106,11 @@ class Settings(BaseSettings):
             "AEGIS_DATABASE_PASSWORD_FILE", self.database_password_file
         )
         self._redis_password = self._load("AEGIS_REDIS_PASSWORD_FILE", self.redis_password_file)
+        if self.database_owner_password_file is not None:
+            try:
+                self._database_owner_password = read_secret_file(self.database_owner_password_file)
+            except ValueError as exc:
+                raise ValueError(f"AEGIS_DATABASE_OWNER_PASSWORD_FILE: {exc}") from None
         return self
 
     def _load(self, variable: str, path: Path | None) -> SecretStr | None:
@@ -115,6 +126,11 @@ class Settings(BaseSettings):
     @property
     def database_password(self) -> SecretStr | None:
         return self._database_password
+
+    @property
+    def database_owner_password(self) -> SecretStr | None:
+        """aegis_owner password; ``None`` unless the migrations were given the file."""
+        return self._database_owner_password
 
     @property
     def redis_password(self) -> SecretStr | None:

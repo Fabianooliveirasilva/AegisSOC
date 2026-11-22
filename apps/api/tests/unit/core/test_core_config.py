@@ -266,3 +266,46 @@ def test_io_error_while_reading_a_secret_names_the_file_not_the_content(
     with pytest.raises(ValueError, match="cannot be read: Input/output error") as exc:
         read_secret_file(path)
     assert "never-shown" not in str(exc.value)
+
+
+@pytest.mark.req("SR-16")
+def test_owner_password_is_optional_and_not_loaded_by_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    s = _load(monkeypatch, _secrets(tmp_path))
+    assert s.database_owner_password_file is None
+    assert s.database_owner_password is None
+
+
+@pytest.mark.req("SR-16")
+def test_owner_password_is_read_from_its_file_and_never_rendered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    owner = tmp_path / "owner"
+    owner.write_text("owner-secret-value\n")
+    s = _load(monkeypatch, _secrets(tmp_path) | {"AEGIS_DATABASE_OWNER_PASSWORD_FILE": str(owner)})
+    assert s.database_owner_password is not None
+    assert s.database_owner_password.get_secret_value() == "owner-secret-value"
+    rendered = repr(s) + str(s) + s.model_dump_json() + str(s.model_dump())
+    assert "owner-secret-value" not in rendered
+
+
+@pytest.mark.req("SR-16")
+def test_owner_password_cannot_come_from_a_plain_variable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _secrets(tmp_path) | {"AEGIS_DATABASE_OWNER_PASSWORD": "plain-text-in-env"}
+    assert _load(monkeypatch, env).database_owner_password is None
+
+
+@pytest.mark.req("SR-16")
+def test_unreadable_or_empty_owner_password_file_fails_fast(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    missing = _secrets(tmp_path) | {"AEGIS_DATABASE_OWNER_PASSWORD_FILE": str(tmp_path / "nope")}
+    with pytest.raises(ValidationError, match="AEGIS_DATABASE_OWNER_PASSWORD_FILE"):
+        _load(monkeypatch, missing)
+    empty = tmp_path / "empty"
+    empty.write_text("")
+    with pytest.raises(ValidationError, match="empty"):
+        _load(monkeypatch, _secrets(tmp_path) | {"AEGIS_DATABASE_OWNER_PASSWORD_FILE": str(empty)})
