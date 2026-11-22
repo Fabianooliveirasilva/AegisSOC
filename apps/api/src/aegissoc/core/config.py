@@ -11,12 +11,34 @@ import os
 import stat
 from pathlib import Path
 from typing import Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import PrivateAttr, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MAX_SECRET_BYTES = 4096
+
+# Connection parameters that must come from the structured settings, never from a URL query
+# string: they could override the user/host/database chosen by core.db or carry a credential
+# past the password check (SR-16). Compared case-insensitively.
+_FORBIDDEN_URL_PARAMS = frozenset(
+    {
+        "user",
+        "username",
+        "password",
+        "passfile",
+        "sslpassword",
+        "host",
+        "hostaddr",
+        "port",
+        "dbname",
+        "database",
+        "db",
+        "service",
+        "options",
+        "unix_socket_path",
+    }
+)
 
 
 def read_secret_file(path: Path) -> SecretStr:
@@ -92,9 +114,16 @@ class Settings(BaseSettings):
         name = str(info.field_name)
         variable = f"AEGIS_{name.upper()}"
         try:
-            has_password = urlsplit(value).password is not None
+            parts = urlsplit(value)
+            has_password = parts.password is not None
+            params = {k.lower() for k, _ in parse_qsl(parts.query, keep_blank_values=True)}
         except ValueError:
             raise ValueError(f"{variable} is not a valid URL") from None
+        if params & _FORBIDDEN_URL_PARAMS:
+            raise ValueError(
+                f"{variable} must not set user, password, host, port, database or options "
+                "in its query string"
+            )
         if has_password:
             file_variable = variable.removesuffix("_URL") + "_PASSWORD_FILE"
             raise ValueError(f"{variable} must not contain a password; use {file_variable}")

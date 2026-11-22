@@ -180,6 +180,42 @@ def test_urls_with_embedded_passwords_are_rejected_without_echoing_them(
 
 
 @pytest.mark.req("SR-16")
+@pytest.mark.parametrize(
+    ("variable", "url"),
+    [
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?password=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?PassFile=/x/PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?user=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?host=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?port=1&ssl=x"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?dbname=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?options=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?%70assword=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h:5432/db?password="),
+        ("AEGIS_REDIS_URL", "redis://r:6379/0?password=PWLEAK"),
+        ("AEGIS_REDIS_URL", "redis://r:6379/0?username=PWLEAK"),
+    ],
+)
+def test_urls_cannot_override_connection_parameters_through_the_query_string(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str, url: str
+) -> None:
+    with pytest.raises(ValidationError, match=variable) as exc:
+        _load(monkeypatch, _secrets(tmp_path) | {variable: url})
+    assert "PWLEAK" not in str(exc.value)
+    assert "query string" in str(exc.value)
+
+
+@pytest.mark.req("SR-16")
+def test_harmless_query_parameters_are_still_accepted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    env = _secrets(tmp_path) | {
+        "AEGIS_DATABASE_URL": "postgresql+asyncpg://aegis_app@h/db?ssl=require"
+    }
+    assert _load(monkeypatch, env).database_url.endswith("?ssl=require")
+
+
+@pytest.mark.req("SR-16")
 def test_urls_with_a_username_but_no_password_are_accepted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
