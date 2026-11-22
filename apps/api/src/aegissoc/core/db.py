@@ -18,6 +18,8 @@ Security reasoning (SR-16, SR-17, DATABASE_DESIGN section 6):
 from collections.abc import AsyncGenerator, Callable
 from typing import Final
 
+from fastapi import Depends
+from fastapi.params import Depends as DependsParam
 from sqlalchemy import MetaData
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import (
@@ -98,6 +100,11 @@ def session_dependency(
     exception (including ``HTTPException``), so a failed request never leaves partial writes.
     Audit rows that must survive a failed action therefore have to be written by the caller
     in a separate session (S1-T08 decides how).
+
+    IMPORTANT: since FastAPI 0.106 the exit code of a ``yield`` dependency runs AFTER the
+    response is sent unless the dependency has ``scope="function"``; then a failed commit
+    would still return 200. Declare it through ``session_depends`` (which bakes the scope
+    in), never with a bare ``Depends(get_session)``.
     """
 
     async def get_session() -> AsyncGenerator[AsyncSession]:
@@ -105,3 +112,14 @@ def session_dependency(
             yield session
 
     return get_session
+
+
+def session_depends(sessionmaker: async_sessionmaker[AsyncSession]) -> DependsParam:
+    """``Depends`` for the per-request session, with ``scope="function"`` baked in.
+
+    Usage: ``session: Annotated[AsyncSession, session_depends(sessionmaker)]``. The commit
+    happens when the route function returns, before the response starts, so a failing commit
+    produces an error response and never a 200 for work that was not stored.
+    """
+    dependency: DependsParam = Depends(session_dependency(sessionmaker), scope="function")
+    return dependency

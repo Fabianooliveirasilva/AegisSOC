@@ -4,9 +4,12 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
+import httpx
 import pytest
+from fastapi import FastAPI
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aegissoc.core.config import Settings
 from aegissoc.core.db import (
@@ -18,6 +21,7 @@ from aegissoc.core.db import (
     build_owner_url,
     build_sessionmaker,
     session_dependency,
+    session_depends,
 )
 
 
@@ -172,3 +176,66 @@ async def test_sessionmaker_keeps_objects_readable_after_commit(
         assert build_sessionmaker(engine).kw["expire_on_commit"] is False
     finally:
         await engine.dispose()
+
+
+class _FailingCommitTransaction(_FakeTransaction):
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        if exc_type is None:
+            self.log.append("commit-attempt")
+            raise RuntimeError("commit failed")
+        await super().__aexit__(exc_type, exc, tb)
+
+
+class _FailingCommitSession(_FakeSession):
+    def begin(self) -> "_FakeTransaction":
+        return _FailingCommitTransaction(self.log)
+
+
+def _client(log: list[str], session_cls: type[_FakeSession]) -> httpx.AsyncClient:
+    def factory() -> _FakeSession:
+        return session_cls(log)
+
+    app = FastAPI()
+
+    @app.get("/ok")
+    async def ok(
+        session: Annotated[_FakeSession, session_depends(factory)],
+    ) -> dict[str, str]:
+        log.append("handler")
+        return {"status": "ok"}
+
+    async def recording(scope: Scope, receive: Receive, send: Send) -> None:
+        async def spy(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                log.append(f"response.start:{message['status']}")
+            await send(message)
+
+        await app(scope, receive, spy)
+
+    asgi: ASGIApp = recording
+    transport = httpx.ASGITransport(app=asgi, raise_app_exceptions=False)
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
+
+
+@pytest.mark.req("SR-17")
+async def test_session_commits_before_the_response_starts() -> None:
+    log: list[str] = []
+    async with _client(log, _FakeSession) as client:
+        response = await client.get("/ok")
+    assert response.status_code == 200
+    assert log == ["begin", "handler", "commit", "close", "response.start:200"]
+
+
+@pytest.mark.req("SR-17")
+async def test_a_failing_commit_returns_an_error_response_not_200() -> None:
+    log: list[str] = []
+    async with _client(log, _FailingCommitSession) as client:
+        response = await client.get("/ok")
+    assert response.status_code == 500
+    assert "response.start:200" not in log
+    assert log.index("commit-attempt") < log.index("response.start:500")

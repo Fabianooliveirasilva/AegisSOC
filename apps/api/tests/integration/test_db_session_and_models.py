@@ -4,6 +4,7 @@ import os
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 import pytest
 import pytest_asyncio
@@ -163,3 +164,63 @@ async def test_username_and_email_are_unique_case_insensitively(
         with pytest.raises(DBAPIError, match="uq_users_email"):
             await session.commit()
     assert new_id().version == 7
+
+
+@pytest.mark.req("SR-17")
+async def test_commit_happens_before_the_response_and_a_failing_commit_is_not_a_200(
+    sessionmaker_: async_sessionmaker[AsyncSession],
+) -> None:
+    import httpx
+    from fastapi import FastAPI
+    from sqlalchemy import event
+    from starlette.types import Message, Receive, Scope, Send
+
+    from aegissoc.core.db import session_depends
+
+    log: list[str] = []
+    fail_commit = False
+
+    def _on_before_commit(_session: object) -> None:
+        if fail_commit:
+            raise RuntimeError("commit failed")
+
+    def _on_after_commit(_session: object) -> None:
+        log.append("commit")
+
+    event.listen(sessionmaker_.class_.sync_session_class, "before_commit", _on_before_commit)
+    event.listen(sessionmaker_.class_.sync_session_class, "after_commit", _on_after_commit)
+
+    app = FastAPI()
+
+    @app.post("/users/{name}")
+    async def create(
+        name: str, session: Annotated[AsyncSession, session_depends(sessionmaker_)]
+    ) -> dict[str, str]:
+        session.add(_user(name))
+        return {"created": name}
+
+    async def recording(scope: Scope, receive: Receive, send: Send) -> None:
+        async def spy(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                log.append(f"response.start:{message['status']}")
+            await send(message)
+
+        await app(scope, receive, spy)
+
+    transport = httpx.ASGITransport(app=recording, raise_app_exceptions=False)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            ok = await client.post("/users/stored.user")
+            fail_commit = True
+            bad = await client.post("/users/lost.user")
+    finally:
+        event.remove(sessionmaker_.class_.sync_session_class, "before_commit", _on_before_commit)
+        event.remove(sessionmaker_.class_.sync_session_class, "after_commit", _on_after_commit)
+
+    assert ok.status_code == 200
+    assert log[:2] == ["commit", "response.start:200"]
+    assert bad.status_code == 500
+    assert log[2:] == ["response.start:500"]
+    async with sessionmaker_() as check:
+        names = set((await check.execute(select(User.username))).scalars())
+    assert names == {"stored.user"}
