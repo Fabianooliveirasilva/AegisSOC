@@ -17,6 +17,9 @@ from aegissoc.core.db import Base
 
 ACTOR_TYPES = ("user", "api_key", "system", "ai_suggested_user")
 OUTCOMES = ("success", "denied", "failure")
+# Lower-case dotted identifiers (auth.login.success); mirrors migration 0001_platform.
+ACTION_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$"
+ACTION_CHECK = "action ~ '" + ACTION_PATTERN + "' AND length(action) <= 100"
 
 
 class AuditLog(Base):
@@ -26,6 +29,7 @@ class AuditLog(Base):
             "actor_type IN ('user', 'api_key', 'system', 'ai_suggested_user')", name="actor_type"
         ),
         CheckConstraint("outcome IN ('success', 'denied', 'failure')", name="outcome"),
+        CheckConstraint(ACTION_CHECK, name="action_format"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

@@ -1,4 +1,4 @@
-"""platform: users and audit_log with database-enforced immutability.
+r"""platform: users and audit_log with database-enforced immutability.
 
 data_loss: none   (creates objects only; downgrade drops them, which is safe on the empty
                    or disposable database this revision is validated on, protocol section 6)
@@ -24,15 +24,23 @@ Security model of the objects created here (HC-3 privilege model):
   shadow a real one), schema-qualifies every name, refuses a cutoff inside the 90-day
   floor, and records an ``audit.retention.purge`` summary row. Execute is revoked from
   PUBLIC and granted to ``aegis_app`` only.
-* TEMP on the database is revoked from PUBLIC (``aegis_app`` creates no temporary objects).
-* ``downgrade`` refuses to drop ``users``/``audit_log`` while they hold rows, unless the
-  environment variable ``AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE=1`` is set (a deliberate opt-in
+* TEMP on the database is revoked from PUBLIC (``aegis_app`` creates no temporary objects);
+  ``downgrade`` grants it back so the base state equals the pre-upgrade state.
+* ``audit_log.action`` is constrained to ``^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`` and at most 100
+  characters (lower-case dotted identifiers such as ``auth.login.success``), so no
+  upper-case, whitespace, tab or zero-width lookalike of the reserved action can exist.
+* ``downgrade`` takes ACCESS EXCLUSIVE locks on both tables before its emptiness check (no
+  insert can slip in between check and drop) and refuses to drop ``users``/``audit_log``
+  while they hold rows, unless the environment variable
+  ``AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE=1`` is set (a deliberate opt-in
   that no code path sets by itself; only the disposable-DB test harness does).
 * ``audit_log_insert_guard`` (row level, BEFORE INSERT, ``ENABLE ALWAYS``, SECURITY INVOKER,
   ``search_path`` pinned) makes ``id`` and ``occurred_at`` server-controlled. For any caller
   other than ``aegis_owner`` it OVERRIDES a supplied ``id`` (taken from the identity
   sequence, so ``OVERRIDING SYSTEM VALUE`` cannot forge or pre-claim ids) and sets
-  ``occurred_at = now()`` (no backdating); it rejects the reserved action
+  ``occurred_at = clock_timestamp()`` (no backdating; wall clock, so rows inserted by one
+  long transaction still get increasing timestamps, unlike ``now()``); it rejects the reserved
+  action
   ``audit.retention.purge`` (only the purge function, which runs as the owner, may write
   it). Choice: override rather than reject, so a mapper that sends values still works and
   the stored row is always the trusted one. ``aegis_app`` has USAGE on the identity sequence
@@ -55,6 +63,10 @@ revision: str = "0001"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
+
+# Lower-case dotted identifiers; ``$`` matches only at the very end of the string in
+# PostgreSQL, so a trailing newline does not slip through.
+ACTION_CHECK = "action ~ '^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$' AND length(action) <= 100"
 
 _GUARD = """
 DO $$
@@ -99,12 +111,15 @@ BEGIN
     IF current_user = 'aegis_owner' THEN
         RETURN NEW;
     END IF;
-    IF NEW.action = 'audit.retention.purge' THEN
+    -- Compared on a normalised form so a case/whitespace lookalike gets the clear reserved
+    -- error; the ck_audit_log_action_format CHECK (evaluated after this trigger) guarantees
+    -- that no lookalike can be stored anyway (QA-S1T04-011, SEC-14).
+    IF pg_catalog.lower(pg_catalog.btrim(NEW.action, E' \t\r\n')) = 'audit.retention.purge' THEN
         RAISE EXCEPTION 'audit action audit.retention.purge is reserved for the purge function'
             USING ERRCODE = 'insufficient_privilege';
     END IF;
     NEW.id := pg_catalog.nextval('public.audit_log_id_seq'::pg_catalog.regclass);
-    NEW.occurred_at := pg_catalog.now();
+    NEW.occurred_at := pg_catalog.clock_timestamp();
     RETURN NEW;
 END
 $$
@@ -191,8 +206,9 @@ def upgrade() -> None:
             "role IN ('admin', 'detection_engineer', 'analyst', 'viewer')",
             name=op.f("ck_users_role"),
         ),
+        # Rejects '' and whitespace-only (\s covers space, tab, newline...).
         sa.CheckConstraint(
-            "email IS NULL OR length(email::text) > 0", name=op.f("ck_users_email_not_empty")
+            "email IS NULL OR email::text !~ '^\\s*$'", name=op.f("ck_users_email_not_empty")
         ),
     )
 
@@ -220,6 +236,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "outcome IN ('success', 'denied', 'failure')", name=op.f("ck_audit_log_outcome")
         ),
+        sa.CheckConstraint(ACTION_CHECK, name=op.f("ck_audit_log_action_format")),
     )
 
     op.execute(_TRIGGER_FUNCTION)
@@ -270,6 +287,8 @@ _REFUSAL = (
 
 
 def downgrade() -> None:
+    # Race-free: nobody can insert between the emptiness check and the drops.
+    op.execute("LOCK TABLE public.users, public.audit_log IN ACCESS EXCLUSIVE MODE")
     if os.environ.get("AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE") != "1":
         bind = op.get_bind()
         has_rows = bind.execute(
@@ -289,3 +308,8 @@ def downgrade() -> None:
     op.drop_table("audit_log")
     op.drop_table("users")
     op.execute("DROP EXTENSION IF EXISTS citext")
+    op.execute(
+        "DO $$ BEGIN EXECUTE pg_catalog.format("
+        "'GRANT TEMPORARY ON DATABASE %I TO PUBLIC', pg_catalog.current_database()); "
+        "END $$"
+    )

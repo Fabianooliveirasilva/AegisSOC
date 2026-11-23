@@ -115,11 +115,11 @@ async def test_models_round_trip_and_database_checks_apply(
         assert stored.created_at is not None
 
     async with sessionmaker_() as session:
-        session.add(AuditLog(actor_type="bogus", action="x", outcome="success"))
+        session.add(AuditLog(actor_type="bogus", action="x.y", outcome="success"))
         with pytest.raises(DBAPIError, match="ck_audit_log_actor_type"):
             await session.commit()
     async with sessionmaker_() as session:
-        session.add(AuditLog(actor_type="system", action="x", outcome="bogus"))
+        session.add(AuditLog(actor_type="system", action="x.y", outcome="bogus"))
         with pytest.raises(DBAPIError, match="ck_audit_log_outcome"):
             await session.commit()
 

@@ -222,6 +222,7 @@ async def assert_platform_schema(db: Db) -> None:
         "pk_audit_log",
         "ck_audit_log_actor_type",
         "ck_audit_log_outcome",
+        "ck_audit_log_action_format",
     }
 
     triggers = {

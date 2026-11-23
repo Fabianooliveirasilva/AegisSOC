@@ -40,7 +40,7 @@ async def test_app_can_select_and_insert_audit_rows(app: Db) -> None:
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE public.audit_log SET action = 'tampered'",
+        "UPDATE public.audit_log SET action = 'tampered.row'",
         "DELETE FROM public.audit_log",
         "TRUNCATE public.audit_log",
     ],
@@ -60,7 +60,7 @@ async def test_app_cannot_update_delete_or_truncate_audit_log(
 @pytest.mark.parametrize(
     ("statement", "fragment"),
     [
-        ("UPDATE public.audit_log SET action = 'tampered'", "UPDATE denied"),
+        ("UPDATE public.audit_log SET action = 'tampered.row'", "UPDATE denied"),
         ("DELETE FROM public.audit_log", "DELETE denied"),
         ("TRUNCATE public.audit_log", "TRUNCATE denied"),
     ],
@@ -98,7 +98,7 @@ async def test_owner_direct_dml_is_permitted_by_design(owner: Db) -> None:
 
 @pytest.mark.req("TC-SEC-19")
 async def test_purge_refuses_a_cutoff_inside_the_90_day_floor(app: Db, owner: Db) -> None:
-    await _insert(owner, "old", 200)
+    await _insert(owner, "old.row", 200)
     for age in (0, 30, 89):
         cutoff = datetime.now(UTC) - timedelta(days=age)
         with raises_pg(INVALID_PARAMETER_VALUE, match="90-day"):
@@ -115,14 +115,14 @@ async def test_purge_deletes_only_older_rows_and_writes_a_summary_row(app: Db, o
     for _ in range(3):
         await _insert(owner, "very.old", 120)
     await _insert(owner, "old.enough.to.keep", 95)
-    await _insert(owner, "recent", 10)
+    await _insert(owner, "recent.row", 10)
     cutoff = datetime.now(UTC) - timedelta(days=100)
 
     deleted = await app.fetchval("SELECT public.aegis_purge_audit_before(:a)", a=cutoff)
 
     assert deleted == 3
     assert await _count(owner, "action = 'very.old'") == 0
-    assert await _count(owner, "action IN ('old.enough.to.keep', 'recent')") == 2
+    assert await _count(owner, "action IN ('old.enough.to.keep', 'recent.row')") == 2
     summary = await owner.fetchrow(
         "SELECT actor_type, actor_id, outcome, details::text AS d, "
         "(details->>'deleted_count')::bigint AS n, (details->>'cutoff')::timestamptz AS c, "
@@ -143,14 +143,14 @@ async def test_purge_deletes_only_older_rows_and_writes_a_summary_row(app: Db, o
 async def test_purge_works_in_batches(app: Db, owner: Db) -> None:
     await owner.execute(
         "INSERT INTO public.audit_log (actor_type, action, outcome, occurred_at) "
-        "SELECT 'system', 'bulk', 'success', now() - interval '200 days' "
+        "SELECT 'system', 'bulk.row', 'success', now() - interval '200 days' "
         "FROM generate_series(1, 5100)"
     )
     deleted = await app.fetchval(
         "SELECT public.aegis_purge_audit_before(now() - interval '150 days')"
     )
     assert deleted == 5100
-    assert await _count(owner, "action = 'bulk'") == 0
+    assert await _count(owner, "action = 'bulk.row'") == 0
 
 
 @pytest.mark.req("TC-SEC-19")
@@ -298,18 +298,20 @@ async def test_app_supplied_id_and_occurred_at_are_overridden(app: Db, owner: Db
     row = await app.fetchrow(
         "INSERT INTO public.audit_log (id, occurred_at, actor_type, action, outcome) "
         "OVERRIDING SYSTEM VALUE "
-        "VALUES (999999, now() - interval '400 days', 'system', 'forged', 'success') "
-        "RETURNING id, occurred_at, now() AS tx_now"
+        "VALUES (999999, now() - interval '400 days', 'system', 'forged.row', 'success') "
+        "RETURNING id, occurred_at, now() AS tx_now, clock_timestamp() AS wall_now"
     )
     assert row is not None
     assert row["id"] != 999999
-    assert row["occurred_at"] == row["tx_now"]  # not backdated
+    # not backdated: server wall clock (clock_timestamp, S1-T04-SEC-11), at or after the
+    # transaction start and not after the end of the statement
+    assert row["tx_now"] <= row["occurred_at"] <= row["wall_now"]
     stored = await owner.fetchrow("SELECT id, occurred_at FROM public.audit_log")
     assert stored is not None
     assert stored["id"] == row["id"]
     assert stored["occurred_at"] == row["occurred_at"]
     # The forged id was not reserved: later inserts keep working and ids keep increasing.
-    await _insert(app, "after", 0)
+    await _insert(app, "after.row", 0)
     first = await owner.fetchval("SELECT min(id) FROM public.audit_log")
     last = await owner.fetchval("SELECT max(id) FROM public.audit_log")
     assert last > first
@@ -320,7 +322,7 @@ async def test_app_cannot_pre_claim_ids_or_break_later_inserts(app: Db, owner: D
     for forged in (1, 2, 3, 10**12):
         await app.execute(
             "INSERT INTO public.audit_log (id, actor_type, action, outcome) "
-            "OVERRIDING SYSTEM VALUE VALUES (:i, 'system', 'claim', 'success')",
+            "OVERRIDING SYSTEM VALUE VALUES (:i, 'system', 'claim.row', 'success')",
             i=forged,
         )
     for n in range(5):

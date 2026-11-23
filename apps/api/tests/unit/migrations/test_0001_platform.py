@@ -57,7 +57,7 @@ def test_insert_guard_is_invoker_pinned_and_forces_server_values() -> None:
     assert "SET search_path = pg_catalog, pg_temp" in sql
     assert "current_user = 'aegis_owner'" in sql
     assert "NEW.id := pg_catalog.nextval" in sql
-    assert "NEW.occurred_at := pg_catalog.now()" in sql
+    assert "NEW.occurred_at := pg_catalog.clock_timestamp()" in sql
     assert "audit.retention.purge" in sql
     assert "current_setting" not in sql
 

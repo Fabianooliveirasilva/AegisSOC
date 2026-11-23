@@ -13,6 +13,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aegissoc.core.config import Settings
 from aegissoc.core.db import (
+    IDLE_IN_TRANSACTION_TIMEOUT_MS,
     POOL_SIZE,
     STATEMENT_TIMEOUT_MS,
     Base,
@@ -100,6 +101,21 @@ async def test_engine_has_pool_size_10_and_15s_statement_timeout(
         assert STATEMENT_TIMEOUT_MS == 15_000
         assert engine.url.username == "aegis_app"
         assert "app-pw-synthetic" not in repr(engine)
+        server_settings = engine.dialect.create_connect_args(engine.url)[1]
+        assert server_settings["user"] == "aegis_app"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.req("SR-17")
+async def test_engine_sets_statement_and_idle_in_transaction_timeouts_and_hides_parameters(
+    settings_factory: Callable[..., Settings],
+) -> None:
+    engine = build_engine(settings_factory())
+    try:
+        assert IDLE_IN_TRANSACTION_TIMEOUT_MS == 30_000
+        # hide_parameters: DB error text never includes bound values (SEC-12)
+        assert engine.sync_engine.hide_parameters is True
     finally:
         await engine.dispose()
 

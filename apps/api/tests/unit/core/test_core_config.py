@@ -216,6 +216,71 @@ def test_harmless_query_parameters_are_still_accepted(
 
 
 @pytest.mark.req("SR-16")
+@pytest.mark.parametrize(
+    ("variable", "url"),
+    [
+        # fragment smuggling (QA-S1T04-012 / SEC-02): urlsplit and make_url disagreed
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h/db#?user=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h/db?ssl=require#&host=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h/db#"),
+        ("AEGIS_REDIS_URL", "redis://r:6379/0#&password=PWLEAK"),
+        ("AEGIS_DATABASE_URL", "postgresql+asyncpg://aegis_app@h/db?ssl=require\n"),
+    ],
+)
+def test_fragment_and_control_characters_are_rejected_outright(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str, url: str
+) -> None:
+    with pytest.raises(ValidationError, match=variable) as exc:
+        _load(monkeypatch, _secrets(tmp_path) | {variable: url})
+    assert "PWLEAK" not in str(exc.value)
+
+
+@pytest.mark.req("SR-16")
+@pytest.mark.parametrize(
+    "query",
+    [
+        "ssl=disable",
+        "ssl=prefer",
+        "ssl=require&ssl=disable",
+        "SSL=require",
+        "sslmode=disable",
+        "direct_tls=true",
+        "server_settings=x",
+        "command_timeout=1",
+        "dsn=postgresql://evil/x",
+        "application_name=x",
+        "connect_timeout=5",
+        "x=1",
+    ],
+)
+def test_database_url_query_is_an_allow_list_not_a_deny_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, query: str
+) -> None:
+    url = "postgresql+asyncpg://aegis_app@h/db?" + query
+    with pytest.raises(ValidationError, match="AEGIS_DATABASE_URL") as exc:
+        _load(monkeypatch, _secrets(tmp_path) | {"AEGIS_DATABASE_URL": url})
+    assert "query string" in str(exc.value)
+    assert query not in str(exc.value)
+
+
+@pytest.mark.req("SR-16")
+@pytest.mark.parametrize("mode", ["require", "verify-ca", "verify-full"])
+def test_database_url_accepts_only_encrypting_ssl_modes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str
+) -> None:
+    env = _secrets(tmp_path) | {
+        "AEGIS_DATABASE_URL": f"postgresql+asyncpg://aegis_app@h/db?ssl={mode}"
+    }
+    assert _load(monkeypatch, env).database_url.endswith(f"ssl={mode}")
+
+
+@pytest.mark.req("SR-16")
+def test_redis_url_takes_no_query_string(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    with pytest.raises(ValidationError, match="AEGIS_REDIS_URL"):
+        _load(monkeypatch, _secrets(tmp_path) | {"AEGIS_REDIS_URL": "redis://r:6379/0?db=3"})
+
+
+@pytest.mark.req("SR-16")
 def test_urls_with_a_username_but_no_password_are_accepted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -10,9 +10,20 @@ Security reasoning (SR-16, SR-17, DATABASE_DESIGN section 6):
   TRUNCATE, SELECT/INSERT only on ``audit_log``). Migrations connect as ``aegis_owner``;
   its password is read only through ``Settings.database_owner_password`` by the Alembic
   environment. ``build_engine`` never touches the owner password.
-* ``statement_timeout`` of 15 s is applied per connection from the application
-  (``server_settings``) because ``ALTER ROLE aegis_app SET statement_timeout`` needs
-  CREATEROLE/superuser, which ``aegis_owner`` deliberately lacks.
+* ``statement_timeout`` (15 s) and ``idle_in_transaction_session_timeout`` (30 s, so a
+  stalled handler holding a transaction open cannot pin locks or a pool slot) are applied per
+  connection from the application (``server_settings``) because ``ALTER ROLE aegis_app SET
+  ...`` needs CREATEROLE/superuser, which ``aegis_owner`` deliberately lacks.
+* ``hide_parameters=True``: a database error never renders the bound parameter values, so a
+  value bound in a failing statement cannot reach a log line or an error message.
+
+SESSION LIFETIME (QA-S1T04-015): ``session_depends`` uses ``scope="function"``, so the
+session is committed and closed when the route function returns, BEFORE the response is
+streamed. Streaming responses (``StreamingResponse``, SSE) and background tasks therefore
+MUST NOT use the injected session; they open their own from the sessionmaker. The only
+ready-made ``Depends`` is ``session_depends``; ``session_dependency`` is only the building
+block (a plain callable, never a module-level ``Depends``), kept public for tests. Never wrap
+it in a bare ``Depends(...)``: that loses ``scope="function"`` and commits after the response.
 """
 
 from collections.abc import AsyncGenerator, Callable
@@ -34,6 +45,7 @@ from aegissoc.core.config import Settings
 
 POOL_SIZE: Final = 10
 STATEMENT_TIMEOUT_MS: Final = 15_000
+IDLE_IN_TRANSACTION_TIMEOUT_MS: Final = 30_000
 OWNER_ROLE: Final = "aegis_owner"
 
 NAMING_CONVENTION: Final = {
@@ -75,14 +87,20 @@ def build_owner_url(settings: Settings) -> URL:
 
 
 def build_engine(settings: Settings) -> AsyncEngine:
-    """Async engine for the api/worker: pool of 10, 15 s statement timeout, pre-ping."""
+    """Async engine for the api/worker: pool of 10, statement and idle-in-transaction timeouts."""
     return create_async_engine(
         build_app_url(settings),
         pool_size=POOL_SIZE,
         max_overflow=0,
         pool_timeout=10,
         pool_pre_ping=True,
-        connect_args={"server_settings": {"statement_timeout": str(STATEMENT_TIMEOUT_MS)}},
+        hide_parameters=True,
+        connect_args={
+            "server_settings": {
+                "statement_timeout": str(STATEMENT_TIMEOUT_MS),
+                "idle_in_transaction_session_timeout": str(IDLE_IN_TRANSACTION_TIMEOUT_MS),
+            }
+        },
     )
 
 

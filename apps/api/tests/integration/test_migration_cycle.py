@@ -66,7 +66,7 @@ async def test_migration_refuses_to_run_without_the_owner_password(migrated: PgE
 async def _seed_one_row(owner: Db) -> None:
     await owner.execute(
         "INSERT INTO public.audit_log (actor_type, action, outcome) "
-        "VALUES ('system', 'SECRET-MARKER', 'success')"
+        "VALUES ('system', 'secret.marker', 'success')"
     )
 
 
@@ -81,7 +81,7 @@ async def test_downgrade_refuses_when_tables_hold_rows_and_echoes_no_data(
         result = migrated.alembic("downgrade", "base")
         assert result.returncode != 0
         assert "AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE" in result.stderr
-        assert "SECRET-MARKER" not in result.stdout + result.stderr
+        assert "secret.marker" not in result.stdout + result.stderr
         await assert_platform_schema(owner)  # nothing dropped
         assert await owner.fetchval("SELECT count(*) FROM public.audit_log") == 1
         # users alone is enough to refuse as well
