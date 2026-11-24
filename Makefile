@@ -20,10 +20,13 @@ override TEST_GUARD := rt="$${XDG_RUNTIME_DIR:-}"; \
   if [ ! -d "$$rt" ] || [ -L "$$rt" ] || [ ! -O "$$rt" ]; then echo 'test-db: XDG_RUNTIME_DIR must be a real directory owned by you' >&2; exit 1; fi; \
   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
   if [ -L "$$sn" ] || { [ -e "$$sn" ] && { [ ! -d "$$sn" ] || [ ! -O "$$sn" ]; }; }; then echo "test-db: $$sn exists but is a symlink, not a directory or not owned by you; refusing" >&2; exit 1; fi; \
-  lw="$${AEGIS_TEST_LOCK_WAIT:-0}"; \
-  case "$$lw" in *[!0-9]*|?????*) echo 'test-db: AEGIS_TEST_LOCK_WAIT must be a whole number of seconds (0-9999)' >&2; exit 1;; esac; \
-  exec 9> .aegissoc-test.lock; \
-  if ! flock -w "$$lw" 9; then echo 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' >&2; exit 1; fi
+  if [ "$${AEGIS_CYCLE_LOCK:-}" != 1 ]; then \
+    lw="$${AEGIS_TEST_LOCK_WAIT:-0}"; \
+    bad="$$(LC_ALL=C; case "$$lw" in *[!0-9]*|?????*) echo bad;; esac)"; \
+    if [ -n "$$bad" ]; then echo 'test-db: AEGIS_TEST_LOCK_WAIT must be a whole number of seconds (0-9999)' >&2; exit 1; fi; \
+    exec 9> .aegissoc-test.lock; \
+    if ! flock -w "$$lw" 9; then echo 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' >&2; exit 1; fi; \
+  fi
 override API_DIR      := apps/api
 override WEB_DIR      := apps/web
 override GITLEAKS_IMG := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
@@ -79,7 +82,7 @@ down: _need-compose ## Stop the stack (keeps volumes)
 
 test-db-up: _need-compose ## Start disposable Postgres/Redis (tmpfs, throwaway passwords), wait healthy
 	@set -eu; $(TEST_GUARD); \
-	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) down --volumes --remove-orphans >/dev/null 2>&1 || true; \
+	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) down --volumes --remove-orphans >/dev/null 2>&1 9>&- || true; \
 	cd -- "$$rt"; \
 	if [ -d "$$sn" ]; then for n in $(TEST_SECRET_NAMES); do rm -f -- "$$sn/$$n"; done; rmdir -- "$$sn"; fi; \
 	umask 077; mkdir -m 700 -- "$$sn"; \
@@ -88,11 +91,11 @@ test-db-up: _need-compose ## Start disposable Postgres/Redis (tmpfs, throwaway p
 	  chmod 644 -- "$$sn/$$n"; \
 	done; \
 	echo "test-db: throwaway secrets in $$sd (dir mode 700; files readable by the container UID, never printed)"; \
-	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) up -d --wait --wait-timeout 120
+	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) up -d --wait --wait-timeout 120 9>&-
 
 test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
 	@set -eu; $(TEST_GUARD); \
-	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) down --volumes --remove-orphans; \
+	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) down --volumes --remove-orphans 9>&-; \
 	cd -- "$$rt"; \
 	if [ -d "$$sn" ]; then \
 	  for n in $(TEST_SECRET_NAMES); do rm -f -- "$$sn/$$n"; done; \
@@ -127,30 +130,27 @@ test-db-env: _need-compose ## Print container IPs and connection values (no pass
 # (read with sed per name, no eval, so a path with spaces still works); AEGIS_REQUIRE_DB=1
 # makes the fixtures fail instead of skip; and the pytest summary line must report passed
 # tests and nothing skipped, failed or errored, so a vacuous run (exit 0 or 5 with nothing
-# executed) fails.
+# executed) fails. One lock covers the whole cycle (taken first, by the guard; the sub-targets
+# run with AEGIS_CYCLE_LOCK=1, passed as a command-line variable, and skip locking), so a second
+# cycle refuses at once and never reaches a teardown (S1-T04-SEC-18, QA-S1T04-022/-024).
+# The lock descriptor is closed (9>&-) for the sub-makes so no orphaned child can keep it.
 override CYCLE_VARS := AEGIS_TEST_PG_HOST AEGIS_TEST_PG_PORT AEGIS_TEST_PG_DB \
   AEGIS_TEST_PG_OWNER_PASSWORD_FILE AEGIS_TEST_PG_APP_PASSWORD_FILE
 test-db-migrate-cycle: _need-compose _need-api ## Migration cycle + TC-SEC-19 on a fresh disposable DB (always torn down)
-	@set -eu; \
-	ef="$$(mktemp)"; skip=0; \
-	trap 'rc=$$?; trap - EXIT; trap "" INT TERM HUP; rm -f -- "$$ef"; \
-	  if [ "$$skip" = 1 ]; then exit $$rc; fi; \
-	  down() { AEGIS_TEST_LOCK_WAIT=20 setsid -w $(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down; }; \
+	@set -eu; $(TEST_GUARD); \
+	trap 'rc=$$?; trap - EXIT; trap "" INT TERM HUP; \
+	  down() { setsid -w $(MAKE) --no-print-directory -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-down 9>&-; }; \
 	  down || down || { echo "test-db-migrate-cycle: teardown failed; run make test-db-down" >&2; rc=1; }; exit $$rc' EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
-	up=0; $(MAKE) --no-print-directory test-db-up 2>"$$ef" || up=$$?; cat -- "$$ef" >&2; \
-	if [ "$$up" -ne 0 ]; then \
-	  if grep -q 'run is in progress (lock held)' "$$ef"; then skip=1; echo "test-db-migrate-cycle: another run holds the lock; not tearing its stack down" >&2; fi; \
-	  exit 1; \
-	fi; \
-	vars="$$($(MAKE) --no-print-directory -s test-db-env)"; \
+	$(MAKE) --no-print-directory -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-up 9>&-; \
+	vars="$$($(MAKE) --no-print-directory -s -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-env 9>&-)"; \
 	for k in $(CYCLE_VARS); do \
 	  v="$$(printf '%s\n' "$$vars" | sed -n "s/^$$k=//p")"; \
 	  if [ -z "$$v" ]; then echo "test-db-migrate-cycle: $$k missing from test-db-env output; aborting" >&2; exit 1; fi; \
 	  export "$$k=$$v"; \
 	done; \
 	export AEGIS_REQUIRE_DB=1; \
-	rc=0; out="$$(cd -- "$(API_DIR)" && uv run pytest tests/integration -v --no-cov -p no:cacheprovider 2>&1)" || rc=$$?; \
+	rc=0; out="$$(cd -- "$(CURDIR)/$(API_DIR)" && uv run pytest tests/integration -v --no-cov -p no:cacheprovider 2>&1)" || rc=$$?; \
 	printf '%s\n' "$$out"; \
 	[ "$$rc" -eq 0 ] || { echo "test-db-migrate-cycle: pytest exit status $$rc" >&2; exit 1; }; \
 	last="$$(printf '%s\n' "$$out" | tail -n 1)"; \

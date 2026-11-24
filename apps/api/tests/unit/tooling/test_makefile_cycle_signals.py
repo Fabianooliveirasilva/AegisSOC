@@ -36,6 +36,12 @@ echo "== 1 passed in 3s =="
 """
 
 
+def _runtime_dir(tmp_path: Path) -> Path:
+    rt = tmp_path / "run"
+    rt.mkdir(mode=0o700, exist_ok=True)
+    return rt
+
+
 @pytest.mark.req("AC-PLAT-08")
 @pytest.mark.skipif(shutil.which("make") is None, reason="make not available")
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
@@ -57,6 +63,7 @@ def test_signal_during_the_run_still_tears_down_and_exits_non_zero(
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(tmp_path / "home"),
+        "XDG_RUNTIME_DIR": str(_runtime_dir(tmp_path)),
         "FAKE_LOG": str(log),
         "FAKE_ENV_FILE": str(env_file),
     }
@@ -81,48 +88,61 @@ def test_signal_during_the_run_still_tears_down_and_exits_non_zero(
 FAKE_MAKE_UP_FAILS = """#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
-  *test-db-up*) echo "$FAKE_UP_MESSAGE" >&2; exit 1;;
+  *test-db-up*) exit 1;;
   *test-db-down*) exit 0;;
 esac
 exit 99
 """
 
 
-def _run_cycle_with_failing_up(tmp_path: Path, message: str) -> tuple[int, str]:
+def _run_cycle(tmp_path: Path, fake: str, hold_lock: bool = False) -> tuple[int, str, str]:
     fake_make = tmp_path / "fakemake"
-    fake_make.write_text(FAKE_MAKE_UP_FAILS)
+    fake_make.write_text(fake)
     fake_make.chmod(0o700)
     log = tmp_path / "log"
     log.write_text("")
-    env = {"PATH": os.environ["PATH"], "FAKE_LOG": str(log), "FAKE_UP_MESSAGE": message}
-    result = subprocess.run(  # noqa: S603
-        ["make", "-C", str(ROOT), f"MAKE={fake_make}", "test-db-migrate-cycle"],  # noqa: S607
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    return result.returncode, log.read_text()
+    rt = _runtime_dir(tmp_path)
+    env = {"PATH": os.environ["PATH"], "FAKE_LOG": str(log), "XDG_RUNTIME_DIR": str(rt)}
+    holder = None
+    if hold_lock:
+        holder = subprocess.Popen(  # noqa: S603
+            ["flock", str(rt / ".aegissoc-test.lock"), "sleep", "30"],  # noqa: S607
+        )
+        time.sleep(0.5)
+    try:
+        result = subprocess.run(  # noqa: S603
+            ["make", "-C", str(ROOT), f"MAKE={fake_make}", "test-db-migrate-cycle"],  # noqa: S607
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        if holder is not None:
+            holder.kill()
+            holder.wait()
+    return result.returncode, log.read_text(), result.stderr
 
 
 @pytest.mark.req("AC-PLAT-08")
-@pytest.mark.skipif(shutil.which("make") is None, reason="make not available")
-def test_cycle_does_not_tear_down_another_runs_stack_when_up_fails_on_the_lock(
+@pytest.mark.skipif(shutil.which("make") is None or shutil.which("flock") is None, reason="tools")
+def test_cycle_refuses_at_once_when_another_run_holds_the_lock_and_touches_nothing(
     tmp_path: Path,
 ) -> None:
-    """QA-S1T04-022: this run created nothing, so it must not wait for the lock and remove."""
-    rc, log = _run_cycle_with_failing_up(
-        tmp_path,
-        "test-db: another make test-db-* run is in progress (lock held); retry when it finishes",
-    )
+    """S1-T04-SEC-18 / QA-S1T04-022: the lock is taken first, so no sub-make and no teardown."""
+    rc, log, err = _run_cycle(tmp_path, FAKE_MAKE_UP_FAILS, hold_lock=True)
     assert rc != 0
-    assert "test-db-down" not in log
+    assert "lock held" in err
+    assert log == ""
 
 
 @pytest.mark.req("AC-PLAT-08")
-@pytest.mark.skipif(shutil.which("make") is None, reason="make not available")
-def test_cycle_still_tears_down_when_up_fails_for_another_reason(tmp_path: Path) -> None:
-    rc, log = _run_cycle_with_failing_up(tmp_path, "compose: something else went wrong")
+@pytest.mark.skipif(shutil.which("make") is None or shutil.which("flock") is None, reason="tools")
+def test_cycle_tears_down_once_when_up_fails_and_passes_the_cycle_lock_marker(
+    tmp_path: Path,
+) -> None:
+    rc, log, _ = _run_cycle(tmp_path, FAKE_MAKE_UP_FAILS)
     assert rc != 0
     assert log.count("test-db-down") == 1
+    assert all("AEGIS_CYCLE_LOCK=1" in line for line in log.splitlines())
