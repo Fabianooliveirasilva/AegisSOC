@@ -3,6 +3,7 @@
 Requirements: AC-PLAT-08, SR-17, B-5, HC-3. Runs against the disposable database only.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -378,3 +379,23 @@ async def test_owner_inserts_keep_their_own_id_and_timestamp(owner: Db) -> None:
     )
     age = await owner.fetchval("SELECT now() - occurred_at FROM public.audit_log")
     assert age >= timedelta(days=29)
+
+
+@pytest.mark.req("TC-SEC-19")
+async def test_purge_summary_row_is_not_backdated_by_a_long_transaction(app: Db, owner: Db) -> None:
+    """S1-T04-SEC-16: the summary row gets the wall clock, not the transaction start."""
+    await _insert(owner, "very.old", 120)
+    await app.execute("BEGIN")
+    try:
+        await app.fetchval("SELECT now()")  # fixes the transaction start
+        await asyncio.sleep(2)
+        await app.fetchval(
+            "SELECT public.aegis_purge_audit_before(:a)", a=datetime.now(UTC) - timedelta(days=100)
+        )
+    finally:
+        await app.execute("COMMIT")
+    lag = await owner.fetchval(
+        "SELECT extract(epoch FROM clock_timestamp() - occurred_at) "
+        "FROM public.audit_log WHERE action = 'audit.retention.purge'"
+    )
+    assert lag < 1.5  # a transaction-start stamp would be about 2 s behind or more

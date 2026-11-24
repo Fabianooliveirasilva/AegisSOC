@@ -157,8 +157,13 @@ BEGIN
         total_deleted := total_deleted + batch_deleted;
         EXIT WHEN batch_deleted < batch_size;
     END LOOP;
-    INSERT INTO public.audit_log (actor_type, actor_label, action, target_type, outcome, details)
+    -- occurred_at from the wall clock: the column default now() is the transaction start, so
+    -- a caller holding a transaction open could backdate this record (S1-T04-SEC-16).
+    INSERT INTO public.audit_log (
+        occurred_at, actor_type, actor_label, action, target_type, outcome, details
+    )
     VALUES (
+        pg_catalog.clock_timestamp(),
         'system', 'aegis_purge_audit_before', 'audit.retention.purge', 'audit_log', 'success',
         pg_catalog.jsonb_build_object(
             'deleted_count', total_deleted,
