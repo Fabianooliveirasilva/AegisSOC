@@ -130,7 +130,7 @@ override CYCLE_VARS := AEGIS_TEST_PG_HOST AEGIS_TEST_PG_PORT AEGIS_TEST_PG_DB \
   AEGIS_TEST_PG_OWNER_PASSWORD_FILE AEGIS_TEST_PG_APP_PASSWORD_FILE
 test-db-migrate-cycle: _need-compose _need-api ## Migration cycle + TC-SEC-19 on a fresh disposable DB (always torn down)
 	@set -eu; \
-	trap 'rc=$$?; trap - EXIT; $(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down || rc=1; exit $$rc' EXIT; \
+	trap 'rc=$$?; trap - EXIT; trap "" INT TERM HUP; $(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down || rc=1; exit $$rc' EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
 	$(MAKE) --no-print-directory test-db-up; \
 	vars="$$($(MAKE) --no-print-directory -s test-db-env)"; \

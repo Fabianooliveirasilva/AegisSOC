@@ -27,7 +27,10 @@ MAX_SECRET_BYTES = 4096
 # database_url: only ``ssl`` and only with a verifying/encrypting mode (no ``disable``,
 # ``allow`` or ``prefer``, which can fall back to plaintext). redis_url: no query at all
 # (TLS is chosen by the ``rediss://`` scheme). Keys are compared exactly after percent
-# decoding; ``SSL`` or ``%73sl`` is not ``ssl`` and is rejected like any other unknown key.
+# decoding (``%73sl`` decodes to ``ssl`` and is accepted, as the engine reads it the same way);
+# ``SSL`` is not ``ssl`` and is rejected like any other unknown key. A key without a value
+# (``?ssl``, ``?ssl=``) is rejected: ``make_url`` drops it and the driver would fall back to
+# ``prefer`` (QA-S1T04-018).
 _ALLOWED_URL_QUERY: dict[str, dict[str, frozenset[str]]] = {
     "database_url": {"ssl": frozenset({"require", "verify-ca", "verify-full"})},
     "redis_url": {},
@@ -46,13 +49,13 @@ def _check_url(value: str, field: str, variable: str) -> None:
         raise ValueError(f"{variable} must not contain '#' or control characters")
     try:
         url = make_url(value)
-        raw_keys = [k for k, _ in parse_qsl(urlsplit(value).query, keep_blank_values=True)]
+        raw_pairs = parse_qsl(urlsplit(value).query, keep_blank_values=True)
     except (ArgumentError, ValueError):
         raise ValueError(f"{variable} is not a valid URL") from None
     allowed = _ALLOWED_URL_QUERY[field]
-    # make_url silently drops blank values (``?password=``); judge the raw keys too, so
-    # nothing outside the allow-list is accepted even when it would be inert today.
-    if any(k not in allowed for k in raw_keys):
+    # make_url silently drops blank values (``?password=``, ``?ssl=``); judge the raw pairs
+    # too, so nothing outside the allow-list is accepted even when it would be inert today.
+    if any(k not in allowed or v not in allowed[k] for k, v in raw_pairs):
         names = ", ".join(sorted(allowed)) or "none"
         raise ValueError(
             f"{variable} query string is restricted to an allow-list (allowed keys: {names})"

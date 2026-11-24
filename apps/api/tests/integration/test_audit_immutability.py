@@ -399,3 +399,63 @@ async def test_purge_summary_row_is_not_backdated_by_a_long_transaction(app: Db,
         "FROM public.audit_log WHERE action = 'audit.retention.purge'"
     )
     assert lag < 1.5  # a transaction-start stamp would be about 2 s behind or more
+
+
+# ---- ck_audit_log_action_format and guard normalisation (QA-S1T04-011/-021, SEC-14) ----
+
+_VALID_ACTIONS = ["auth.login.success", "a.b", "a_b.c_d", "a.0", "a." + "b" * 98]
+_INVALID_ACTIONS = [
+    "",
+    "x",
+    "a.",
+    ".a",
+    "a..b",
+    "A.b",
+    "a.B",
+    "1a.b",
+    "a-b.c",
+    "a b.c",
+    "a.b ",
+    "a.b\n",  # `$` must not accept a trailing newline
+    "\na.b",
+    "a.b\t",
+    "a.\u200bb",  # zero-width space
+    "a.b\u00a0",  # no-break space
+    "\u0430.b",  # Cyrillic a
+    "a." + "b" * 99,  # 101 characters
+]
+_INSERT_ACTION = (
+    "INSERT INTO public.audit_log (actor_type, action, outcome) VALUES ('system', :a, 'success')"
+)
+
+
+@pytest.mark.req("TC-SEC-19")
+@pytest.mark.parametrize("who", ["app", "owner"])
+async def test_action_check_accepts_valid_and_rejects_everything_else(
+    app: Db, owner: Db, who: str
+) -> None:
+    db = app if who == "app" else owner
+    for action in _VALID_ACTIONS:
+        assert await db.execute(_INSERT_ACTION, a=action) == 1
+    for action in _INVALID_ACTIONS:
+        with raises_pg("23514"):
+            await db.execute(_INSERT_ACTION, a=action)
+    assert await _count(owner) == len(_VALID_ACTIONS)
+
+
+@pytest.mark.req("TC-SEC-19")
+@pytest.mark.parametrize(
+    "action",
+    [
+        "AUDIT.RETENTION.PURGE",
+        "Audit.Retention.Purge",
+        " audit.retention.purge",
+        "audit.retention.purge\n",
+    ],
+)
+async def test_reserved_action_lookalikes_are_refused_not_stored(
+    app: Db, owner: Db, action: str
+) -> None:
+    with raises_pg(INSUFFICIENT_PRIVILEGE, "23514"):
+        await app.execute(_INSERT_ACTION, a=action)
+    assert await _count(owner) == 0

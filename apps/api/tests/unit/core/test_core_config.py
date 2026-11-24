@@ -410,3 +410,17 @@ def test_unreadable_or_empty_owner_password_file_fails_fast(
     empty.write_text("")
     with pytest.raises(ValidationError, match="empty"):
         _load(monkeypatch, _secrets(tmp_path) | {"AEGIS_DATABASE_OWNER_PASSWORD_FILE": str(empty)})
+
+
+@pytest.mark.req("SR-16")
+@pytest.mark.parametrize("query", ["ssl", "ssl=", "ssl=&x=1"])
+def test_database_url_ssl_without_a_value_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, query: str
+) -> None:
+    """QA-S1T04-018: make_url drops a blank value and the driver would fall back to prefer."""
+    with pytest.raises(ValidationError, match="allow-list"):
+        _load(
+            monkeypatch,
+            _secrets(tmp_path)
+            | {"AEGIS_DATABASE_URL": "postgresql+asyncpg://aegis_app@h/db?" + query},
+        )
