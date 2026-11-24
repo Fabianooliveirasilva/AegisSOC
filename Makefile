@@ -20,8 +20,10 @@ override TEST_GUARD := rt="$${XDG_RUNTIME_DIR:-}"; \
   if [ ! -d "$$rt" ] || [ -L "$$rt" ] || [ ! -O "$$rt" ]; then echo 'test-db: XDG_RUNTIME_DIR must be a real directory owned by you' >&2; exit 1; fi; \
   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
   if [ -L "$$sn" ] || { [ -e "$$sn" ] && { [ ! -d "$$sn" ] || [ ! -O "$$sn" ]; }; }; then echo "test-db: $$sn exists but is a symlink, not a directory or not owned by you; refusing" >&2; exit 1; fi; \
+  lw="$${AEGIS_TEST_LOCK_WAIT:-0}"; \
+  case "$$lw" in *[!0-9]*|?????*) echo 'test-db: AEGIS_TEST_LOCK_WAIT must be a whole number of seconds (0-9999)' >&2; exit 1;; esac; \
   exec 9> .aegissoc-test.lock; \
-  if ! flock -w "$${AEGIS_TEST_LOCK_WAIT:-0}" 9; then echo 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' >&2; exit 1; fi
+  if ! flock -w "$$lw" 9; then echo 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' >&2; exit 1; fi
 override API_DIR      := apps/api
 override WEB_DIR      := apps/web
 override GITLEAKS_IMG := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
@@ -130,11 +132,17 @@ override CYCLE_VARS := AEGIS_TEST_PG_HOST AEGIS_TEST_PG_PORT AEGIS_TEST_PG_DB \
   AEGIS_TEST_PG_OWNER_PASSWORD_FILE AEGIS_TEST_PG_APP_PASSWORD_FILE
 test-db-migrate-cycle: _need-compose _need-api ## Migration cycle + TC-SEC-19 on a fresh disposable DB (always torn down)
 	@set -eu; \
-	trap 'rc=$$?; trap - EXIT; trap "" INT TERM HUP; \
+	ef="$$(mktemp)"; skip=0; \
+	trap 'rc=$$?; trap - EXIT; trap "" INT TERM HUP; rm -f -- "$$ef"; \
+	  if [ "$$skip" = 1 ]; then exit $$rc; fi; \
 	  down() { AEGIS_TEST_LOCK_WAIT=20 setsid -w $(MAKE) --no-print-directory -C "$(CURDIR)" test-db-down; }; \
 	  down || down || { echo "test-db-migrate-cycle: teardown failed; run make test-db-down" >&2; rc=1; }; exit $$rc' EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
-	$(MAKE) --no-print-directory test-db-up; \
+	up=0; $(MAKE) --no-print-directory test-db-up 2>"$$ef" || up=$$?; cat -- "$$ef" >&2; \
+	if [ "$$up" -ne 0 ]; then \
+	  if grep -q 'run is in progress (lock held)' "$$ef"; then skip=1; echo "test-db-migrate-cycle: another run holds the lock; not tearing its stack down" >&2; fi; \
+	  exit 1; \
+	fi; \
 	vars="$$($(MAKE) --no-print-directory -s test-db-env)"; \
 	for k in $(CYCLE_VARS); do \
 	  v="$$(printf '%s\n' "$$vars" | sed -n "s/^$$k=//p")"; \

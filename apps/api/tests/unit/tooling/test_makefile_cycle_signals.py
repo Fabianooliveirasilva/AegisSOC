@@ -76,3 +76,53 @@ def test_signal_during_the_run_still_tears_down_and_exits_non_zero(
     out, _ = proc.communicate(timeout=60)
     assert proc.returncode != 0, out
     assert log.read_text().count("test-db-down") == 1, log.read_text()
+
+
+FAKE_MAKE_UP_FAILS = """#!/bin/sh
+echo "$*" >> "$FAKE_LOG"
+case "$*" in
+  *test-db-up*) echo "$FAKE_UP_MESSAGE" >&2; exit 1;;
+  *test-db-down*) exit 0;;
+esac
+exit 99
+"""
+
+
+def _run_cycle_with_failing_up(tmp_path: Path, message: str) -> tuple[int, str]:
+    fake_make = tmp_path / "fakemake"
+    fake_make.write_text(FAKE_MAKE_UP_FAILS)
+    fake_make.chmod(0o700)
+    log = tmp_path / "log"
+    log.write_text("")
+    env = {"PATH": os.environ["PATH"], "FAKE_LOG": str(log), "FAKE_UP_MESSAGE": message}
+    result = subprocess.run(  # noqa: S603
+        ["make", "-C", str(ROOT), f"MAKE={fake_make}", "test-db-migrate-cycle"],  # noqa: S607
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return result.returncode, log.read_text()
+
+
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.skipif(shutil.which("make") is None, reason="make not available")
+def test_cycle_does_not_tear_down_another_runs_stack_when_up_fails_on_the_lock(
+    tmp_path: Path,
+) -> None:
+    """QA-S1T04-022: this run created nothing, so it must not wait for the lock and remove."""
+    rc, log = _run_cycle_with_failing_up(
+        tmp_path,
+        "test-db: another make test-db-* run is in progress (lock held); retry when it finishes",
+    )
+    assert rc != 0
+    assert "test-db-down" not in log
+
+
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.skipif(shutil.which("make") is None, reason="make not available")
+def test_cycle_still_tears_down_when_up_fails_for_another_reason(tmp_path: Path) -> None:
+    rc, log = _run_cycle_with_failing_up(tmp_path, "compose: something else went wrong")
+    assert rc != 0
+    assert log.count("test-db-down") == 1
