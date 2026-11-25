@@ -451,11 +451,17 @@ async def test_action_check_accepts_valid_and_rejects_everything_else(
         "Audit.Retention.Purge",
         " audit.retention.purge",
         "audit.retention.purge\n",
+        "\taudit.retention.purge",
+        "audit.retention.purge\r",
+        "\r\n Audit.Retention.PURGE \t",
     ],
 )
 async def test_reserved_action_lookalikes_are_refused_not_stored(
     app: Db, owner: Db, action: str
 ) -> None:
-    with raises_pg(INSUFFICIENT_PRIVILEGE, "23514"):
+    # The insert guard (BEFORE INSERT, runs before the CHECK) normalises with
+    # lower(btrim(action, ' \t\r\n')), so every lookalike gets the reserved error itself,
+    # not only the action CHECK violation (QA-S1T04-021 residual: A08, A09, A15).
+    with raises_pg(INSUFFICIENT_PRIVILEGE, match="reserved"):
         await app.execute(_INSERT_ACTION, a=action)
     assert await _count(owner) == 0

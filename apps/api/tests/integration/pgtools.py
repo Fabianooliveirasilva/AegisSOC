@@ -126,8 +126,36 @@ class PgEnv:
         *args: str,
         with_owner_password: bool = True,
         allow_destructive: bool = False,
+        opt_in_value: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         """Run alembic in a subprocess (env.py uses asyncio.run) as aegis_owner."""
+        return subprocess.run(  # noqa: S603  fixed argv, no shell
+            self.alembic_argv(*args),
+            cwd=API_DIR,
+            env=self.alembic_env(
+                with_owner_password=with_owner_password,
+                allow_destructive=allow_destructive,
+                opt_in_value=opt_in_value,
+            ),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    @staticmethod
+    def alembic_argv(*args: str) -> list[str]:
+        return [sys.executable, "-m", "alembic", *args]
+
+    def alembic_env(
+        self,
+        *,
+        with_owner_password: bool = True,
+        allow_destructive: bool = False,
+        opt_in_value: str | None = None,
+    ) -> dict[str, str]:
+        """Environment for an alembic subprocess. ``opt_in_value`` sets
+        AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE to an arbitrary value (to test non-opt-ins)."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
         env |= {
             "AEGIS_ENV": "ci",
@@ -135,17 +163,11 @@ class PgEnv:
         }
         if allow_destructive:  # harness-only opt-in; every other AEGIS_ variable is stripped
             env["AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE"] = "1"
+        elif opt_in_value is not None:
+            env["AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE"] = opt_in_value
         if with_owner_password:
             env["AEGIS_DATABASE_OWNER_PASSWORD_FILE"] = str(self.owner_password_file)
-        return subprocess.run(  # noqa: S603  fixed argv, no shell
-            [sys.executable, "-m", "alembic", *args],
-            cwd=API_DIR,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
+        return env
 
 
 async def assert_platform_schema(db: Db) -> None:

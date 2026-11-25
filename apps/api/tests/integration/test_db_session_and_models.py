@@ -8,7 +8,7 @@ from typing import Annotated
 
 import pytest
 import pytest_asyncio
-from pgtools import Db, PgEnv
+from pgtools import CHECK_VIOLATION, Db, PgEnv, raises_pg
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -224,3 +224,27 @@ async def test_commit_happens_before_the_response_and_a_failing_commit_is_not_a_
     async with sessionmaker_() as check:
         names = set((await check.execute(select(User.username))).scalars())
     assert names == {"stored.user"}
+
+
+_INSERT_USER_EMAIL = (
+    "INSERT INTO public.users (id, username, display_name, email, password_hash, role, "
+    "password_changed_at) VALUES (gen_random_uuid(), :u, 'X', :e, 'h', 'viewer', now())"
+)
+
+
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.parametrize("email", ["", " ", "\t", "\n", " \r\n\t "])
+async def test_email_check_rejects_empty_and_whitespace_only(
+    app: Db, owner: Db, email: str
+) -> None:
+    # ck_users_email_not_empty is a whitespace regex, not length() > 0 (QA-S1T04-021: A11).
+    with raises_pg(CHECK_VIOLATION, match="ck_users_email_not_empty"):
+        await app.execute(_INSERT_USER_EMAIL, u="blank.mail", e=email)
+    assert await owner.fetchval("SELECT count(*) FROM public.users") == 0
+
+
+@pytest.mark.req("AC-PLAT-08")
+async def test_email_check_accepts_null_and_a_real_address(app: Db, owner: Db) -> None:
+    assert await app.execute(_INSERT_USER_EMAIL, u="no.mail", e=None) == 1
+    assert await app.execute(_INSERT_USER_EMAIL, u="has.mail", e=" a@example.test") == 1
+    assert await owner.fetchval("SELECT count(*) FROM public.users") == 2
