@@ -15,12 +15,19 @@ override TEST_SECRET_NAMES := postgres_superuser_password postgres_owner_passwor
 # relative to it (cwd), never through a raw path. Sets rt, sn (secrets dir name,
 # relative to rt) and sd (absolute path, passed to compose). Runs are serialised
 # with flock so concurrent runs fail with a clear message instead of colliding.
+# AEGIS_CYCLE_LOCK=1 (set only by test-db-migrate-cycle for its sub-makes) is not
+# trusted as given: it skips taking the lock only when fd 9 is this lock file and
+# flock -n 9 succeeds, i.e. the caller already holds it through the inherited
+# descriptor; a user-set marker without the held lock is refused (S1-T04-SEC-19,
+# QA-S1T04-025).
 override TEST_GUARD := rt="$${XDG_RUNTIME_DIR:-}"; \
   if [ -z "$$rt" ]; then echo 'test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp' >&2; exit 1; fi; \
   if [ ! -d "$$rt" ] || [ -L "$$rt" ] || [ ! -O "$$rt" ]; then echo 'test-db: XDG_RUNTIME_DIR must be a real directory owned by you' >&2; exit 1; fi; \
   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
   if [ -L "$$sn" ] || { [ -e "$$sn" ] && { [ ! -d "$$sn" ] || [ ! -O "$$sn" ]; }; }; then echo "test-db: $$sn exists but is a symlink, not a directory or not owned by you; refusing" >&2; exit 1; fi; \
-  if [ "$${AEGIS_CYCLE_LOCK:-}" != 1 ]; then \
+  if [ "$${AEGIS_CYCLE_LOCK:-}" = 1 ]; then \
+    if [ ! /proc/self/fd/9 -ef .aegissoc-test.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+  else \
     lw="$${AEGIS_TEST_LOCK_WAIT:-0}"; \
     bad="$$(LC_ALL=C; case "$$lw" in *[!0-9]*|?????*) echo bad;; esac)"; \
     if [ -n "$$bad" ]; then echo 'test-db: AEGIS_TEST_LOCK_WAIT must be a whole number of seconds (0-9999)' >&2; exit 1; fi; \
@@ -111,11 +118,11 @@ test-db-env: _need-compose ## Print container IPs and connection values (no pass
 	@set -eu; $(TEST_GUARD); \
 	[ -d "$$sn" ] || { echo 'test-db-env: test DB is not up (run make test-db-up)' >&2; exit 1; }; \
 	cd -- "$(CURDIR)"; \
-	cid="$$(AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) ps -q postgres)"; \
-	rid="$$(AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) ps -q redis)"; \
+	cid="$$(AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) ps -q postgres 9>&-)"; \
+	rid="$$(AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) ps -q redis 9>&-)"; \
 	[ -n "$$cid" ] && [ -n "$$rid" ] || { echo 'test-db-env: containers not running (run make test-db-up)' >&2; exit 1; }; \
-	pip="$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$$cid")"; \
-	rip="$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$$rid")"; \
+	pip="$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$$cid" 9>&-)"; \
+	rip="$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$$rid" 9>&-)"; \
 	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
 	echo "AEGIS_TEST_PG_HOST=$$pip"; echo "AEGIS_TEST_PG_PORT=5432"; echo "AEGIS_TEST_PG_DB=aegissoc"; \
 	echo "# migrations (DDL):"; echo "AEGIS_TEST_PG_OWNER_USER=aegis_owner"; echo "AEGIS_TEST_PG_OWNER_PASSWORD_FILE=$$sd/postgres_owner_password"; \
@@ -131,26 +138,28 @@ test-db-env: _need-compose ## Print container IPs and connection values (no pass
 # makes the fixtures fail instead of skip; and the pytest summary line must report passed
 # tests and nothing skipped, failed or errored, so a vacuous run (exit 0 or 5 with nothing
 # executed) fails. One lock covers the whole cycle (taken first, by the guard; the sub-targets
-# run with AEGIS_CYCLE_LOCK=1, passed as a command-line variable, and skip locking), so a second
-# cycle refuses at once and never reaches a teardown (S1-T04-SEC-18, QA-S1T04-022/-024).
-# The lock descriptor is closed (9>&-) for the sub-makes so no orphaned child can keep it.
+# run with AEGIS_CYCLE_LOCK=1, passed as a command-line variable, and inherit the locked fd 9,
+# which the guard verifies before skipping), so a second cycle refuses at once and never reaches
+# a teardown (S1-T04-SEC-18, QA-S1T04-022/-024). The teardown inherits fd 9 as well, so even an
+# orphaned teardown (cycle shell SIGKILLed) keeps the lock until it finishes (S1-T04-SEC-20).
+# Docker and pytest get fd 9 closed (9>&-), so no long-lived child keeps the lock (SEC-21).
 override CYCLE_VARS := AEGIS_TEST_PG_HOST AEGIS_TEST_PG_PORT AEGIS_TEST_PG_DB \
   AEGIS_TEST_PG_OWNER_PASSWORD_FILE AEGIS_TEST_PG_APP_PASSWORD_FILE
 test-db-migrate-cycle: _need-compose _need-api ## Migration cycle + TC-SEC-19 on a fresh disposable DB (always torn down)
 	@set -eu; $(TEST_GUARD); \
 	trap 'rc=$$?; trap - EXIT; trap "" INT TERM HUP; \
-	  down() { setsid -w $(MAKE) --no-print-directory -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-down 9>&-; }; \
+	  down() { setsid -w $(MAKE) --no-print-directory -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-down; }; \
 	  down || down || { echo "test-db-migrate-cycle: teardown failed; run make test-db-down" >&2; rc=1; }; exit $$rc' EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
-	$(MAKE) --no-print-directory -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-up 9>&-; \
-	vars="$$($(MAKE) --no-print-directory -s -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-env 9>&-)"; \
+	$(MAKE) --no-print-directory -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-up; \
+	vars="$$($(MAKE) --no-print-directory -s -C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 test-db-env)"; \
 	for k in $(CYCLE_VARS); do \
 	  v="$$(printf '%s\n' "$$vars" | sed -n "s/^$$k=//p")"; \
 	  if [ -z "$$v" ]; then echo "test-db-migrate-cycle: $$k missing from test-db-env output; aborting" >&2; exit 1; fi; \
 	  export "$$k=$$v"; \
 	done; \
 	export AEGIS_REQUIRE_DB=1; \
-	rc=0; out="$$(cd -- "$(CURDIR)/$(API_DIR)" && uv run pytest tests/integration -v --no-cov -p no:cacheprovider 2>&1)" || rc=$$?; \
+	rc=0; out="$$(cd -- "$(CURDIR)/$(API_DIR)" && uv run pytest tests/integration -v --no-cov -p no:cacheprovider 2>&1 9>&-)" || rc=$$?; \
 	printf '%s\n' "$$out"; \
 	[ "$$rc" -eq 0 ] || { echo "test-db-migrate-cycle: pytest exit status $$rc" >&2; exit 1; }; \
 	last="$$(printf '%s\n' "$$out" | tail -n 1)"; \
