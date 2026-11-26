@@ -1,0 +1,3 @@
+TERM before_containers 2 rc -15 after_containers 0 secrets 0 lockfree True
+INT before_containers 2 rc -2 after_containers 0 secrets 0 lockfree True
+HUP before_containers 2 rc -1 after_containers 0 secrets 0 lockfree True

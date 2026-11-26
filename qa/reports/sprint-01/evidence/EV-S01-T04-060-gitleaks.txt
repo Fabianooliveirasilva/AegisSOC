@@ -1,0 +1,20 @@
+# EV-S01-T04-060 gitleaks at 504116f (security re-review, 2026-11-25T00:31:05Z)
+# image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f ; --network none ; repo mounted read-only
+$ gitleaks git /repo --log-opts=2ac47f3..504116f --redact --no-banner
+12:31AM INF 1 commits scanned.
+12:31AM INF scanned ~3536 bytes (3.54 KB) in 63.9ms
+12:31AM INF no leaks found
+exit=0
+$ gitleaks git /repo --log-opts=main..504116f --redact --no-banner
+12:31AM INF 14 commits scanned.
+12:31AM INF scanned ~117588 bytes (117.59 KB) in 116ms
+12:31AM INF no leaks found
+exit=0
+$ gitleaks dir /repo --redact --no-banner   (clean git archive 504116f)
+12:31AM INF scanned ~1583598 bytes (1.58 MB) in 766ms
+12:31AM INF no leaks found
+exit=0
+$ gitleaks dir /repo --redact --no-banner   (working tree, = make scan; includes untracked evidence)
+12:31AM INF scanned ~4808334 bytes (4.81 MB) in 2.22s
+12:31AM INF no leaks found
+exit=0

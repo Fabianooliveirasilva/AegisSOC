@@ -1,0 +1,8 @@
+Re-validation 7, commit 413fea6 (clean git archive, project aegissoc-qa11, private XDG_RUNTIME_DIR). Transcript of the
+attempts made 14 s into a running `make test-db-migrate-cycle` (cycle output: EV-S01-T04-082). Copied from the terminal.
+== make test-db-down                       -> "test-db: another make test-db-* run is in progress (lock held); ..." rc 2, containers=2
+== make AEGIS_CYCLE_LOCK=1 test-db-down    -> "test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry" rc 2, containers=2
+== make test-db-up                         -> lock held message, rc 2, containers=2
+== make test-db-migrate-cycle              -> lock held message, rc 2, containers=2
+== AEGIS_CYCLE_LOCK=1 make test-db-down (environment) -> internal-marker refusal, containers=2 secrets=1
+Cycle A finished: cycle-rc=0, 76 passed, torn down.

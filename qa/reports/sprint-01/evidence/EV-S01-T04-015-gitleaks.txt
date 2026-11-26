@@ -1,0 +1,10 @@
+# 3f85acc 2026-11-22T22:27:56Z
+$ gitleaks git /repo --redact --no-banner --log-opts=a7614f4..3f85acc  (v8.30.1, --network none, repo mounted read-only)
+10:27PM INF 4 commits scanned.
+10:27PM INF scanned ~26340 bytes (26.34 KB) in 73.8ms
+10:27PM INF no leaks found
+exit=0
+$ gitleaks dir (export 3f85acc)
+10:27PM INF scanned ~2233404 bytes (2.23 MB) in 695ms
+10:27PM INF no leaks found
+exit=0

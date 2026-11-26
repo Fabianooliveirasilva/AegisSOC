@@ -1,0 +1,37 @@
+M01 drop trigger audit_log_immutable | impl KILLED 3 failed, 49 passed in 3.94s | qa KILLED 1 failed, 38 passed in 2.07s ['test_app_cannot[DROP TRIGGER audit_log_immutable ON audit_log]']
+M02 drop trigger audit_log_no_truncate | impl KILLED 2 failed, 50 passed in 3.94s | qa KILLED 1 failed, 39 passed in 2.09s ['test_app_cannot[DROP TRIGGER audit_log_no_truncate ON audit_log]']
+M03 grant UPDATE on audit_log | impl KILLED 1 failed, 51 passed in 5.28s | qa KILLED 1 failed in 1.08s ['test_table_privilege_matrix']
+M04 grant DELETE on audit_log | impl KILLED 1 failed, 51 passed in 5.28s | qa KILLED 1 failed in 1.01s ['test_table_privilege_matrix']
+M05 grant TRUNCATE on audit_log | impl KILLED 1 failed, 51 passed in 5.30s | qa KILLED 1 failed in 0.99s ['test_table_privilege_matrix']
+M06 remove floor check | impl KILLED 3 failed, 49 passed in 5.35s | qa KILLED 1 failed, 85 passed, 1 xfailed in 3.55s ['test_floor_refuses_and_changes_nothing[now()]']
+M07 floor > becomes >= | impl SURVIVED 52 passed in 5.27s | qa KILLED 1 failed, 94 passed, 1 xfailed in 3.84s ['test_exact_boundary_inside_one_transaction']
+M08 floor 90 -> 89 days | impl KILLED 2 failed, 50 passed in 5.34s | qa KILLED 1 failed, 87 passed, 1 xfailed in 3.66s ["test_floor_refuses_and_changes_nothing[now() - interval '89 days']"]
+M09 remove search_path from purge | impl KILLED 2 failed, 50 passed in 3.97s | qa KILLED 1 failed, 108 passed, 1 xfailed in 4.83s ['test_function_attributes']
+M10 search_path = pg_temp, public | impl KILLED 2 failed, 50 passed in 3.98s | qa KILLED 1 failed, 108 passed, 1 xfailed in 4.77s ['test_function_attributes']
+M11 users.password_hash nullable | impl KILLED 2 failed, 50 passed in 3.96s | qa KILLED 1 failed, 112 passed, 1 xfailed in 5.54s ['test_users_columns_match_design']
+M12 users.display_name nullable | impl KILLED 2 failed, 50 passed in 4.01s | qa KILLED 1 failed, 112 passed, 1 xfailed in 5.46s ['test_users_columns_match_design']
+M13 audit_log.action nullable | impl KILLED 2 failed, 50 passed in 3.95s | qa KILLED 1 failed, 111 passed, 1 xfailed in 5.65s ['test_purge_performance_characterisation']
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/369057c7-4848-48ee-832b-8278ace9da1f/scratchpad/mutate.py", line 91, in <module>
+    asyncio.run(reset())
+  File "/home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/369057c7-4848-48ee-832b-8278ace9da1f/scratchpad/mutate.py", line 65, in reset
+    c = await asyncpg.connect(host=os.environ["AEGIS_TEST_PG_HOST"], user="aegis_owner",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/369057c7-4848-48ee-832b-8278ace9da1f/scratchpad/x/apps/api/.venv/lib/python3.12/site-packages/asyncpg/connection.py", line 2498, in connect
+    return await connect_utils._connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/369057c7-4848-48ee-832b-8278ace9da1f/scratchpad/x/apps/api/.venv/lib/python3.12/site-packages/asyncpg/connect_utils.py", line 1307, in _connect
+    raise last_error or exceptions.TargetServerAttributeNotMatched(
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/369057c7-4848-48ee-832b-8278ace9da1f/scratchpad/x/apps/api/.venv/lib/python3.12/site-packages/asyncpg/connect_utils.py", line 1173, in __connect_addr
+    await connected
+asyncpg.exceptions.CannotConnectNowError: the database system is not yet accepting connections
+DETAIL:  Consistent recovery state has not been yet reached.

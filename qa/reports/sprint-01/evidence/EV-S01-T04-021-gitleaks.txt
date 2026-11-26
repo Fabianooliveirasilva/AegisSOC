@@ -1,0 +1,14 @@
+# 8f4221f 2026-11-24T00:38:40Z
+$ gitleaks git /repo --redact --no-banner --log-opts=3f85acc..8f4221f (ghcr.io/gitleaks/gitleaks:v8.30.1, --network none, repo read-only)
+12:38AM INF 1 commits scanned.
+12:38AM INF scanned ~14069 bytes (14.07 KB) in 45.6ms
+12:38AM INF no leaks found
+$ gitleaks dir qa/api/db_s1t04 (final QA suite, repo copy)
+12:38AM INF scanned ~683226 bytes (683.23 KB) in 139ms
+12:38AM INF no leaks found
+exit=0
+$ gitleaks dir clean export of 8f4221f (apps, infrastructure, Makefile; no QA overlay)
+12:38AM INF scanned ~1046625 bytes (1.05 MB) in 344ms
+12:38AM INF no leaks found
+exit=0
+# note: an earlier scan of the QA suite flagged 1 generic-api-key false positive (variable named secret_marker holding a synthetic marker, test_qa_insert_guard.py); renamed to row_marker, rescanned clean

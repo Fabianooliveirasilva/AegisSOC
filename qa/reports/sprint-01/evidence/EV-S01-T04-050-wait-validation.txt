@@ -1,0 +1,23 @@
+## baseline 2026-11-25T00:27:42Z
+containers=0 secretdirs=0
+## S2 wait validation (timeout 5 s per call; rc 124 means validation passed and the target started)
+test-db-up wait=[abc] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[abc] rc=2 whole-number-msg=1
+test-db-up wait=[12345] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[12345] rc=2 whole-number-msg=1
+test-db-up wait=[1\ 2] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[1\ 2] rc=2 whole-number-msg=1
+test-db-up wait=[-1] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[-1] rc=2 whole-number-msg=1
+test-db-up wait=[''] rc=124 whole-number-msg=0
+test-db-migrate-cycle wait=[''] rc=124 whole-number-msg=0
+test-db-up wait=[٣] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[٣] rc=2 whole-number-msg=1
+test-db-up wait=[5.0] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[5.0] rc=2 whole-number-msg=1
+test-db-up wait=[$'1\n2'] rc=2 whole-number-msg=1
+test-db-migrate-cycle wait=[$'1\n2'] rc=2 whole-number-msg=1
+test-db-up wait=[0] rc=124 whole-number-msg=0
+test-db-migrate-cycle wait=[0] rc=124 whole-number-msg=0
+cleanup:
+containers=0 secretdirs=0

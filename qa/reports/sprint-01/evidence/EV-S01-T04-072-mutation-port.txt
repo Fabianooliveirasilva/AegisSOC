@@ -1,0 +1,48 @@
+# EV-S01-T04-072 mutation check of the ported implementer tests (base 504116f + port), 2026-11-25 UTC
+# Worktree copy; one mutant at a time; Makefile mutants: tests/unit/tooling/test_makefile_lock_wait.py;
+# migration mutants: full real 'AEGIS_TEST_LOCK_WAIT=900 make test-db-migrate-cycle' per mutant (fresh disposable DB). KILLED = target fails.
+
+## Makefile (AEGIS_TEST_LOCK_WAIT validation; EV-S01-T04-046 names)
+M5-validation-removed: KILLED
+M6-length-limit-removed: KILLED
+M6b-limit-5: KILLED
+M7-digits-check-removed: KILLED
+M8-allow-dot: KILLED
+M8b-allow-space: KILLED
+M8c-allow-minus: KILLED
+M14-message-changed: KILLED
+M15-wait-ignores-lw: KILLED
+M16-validation-exit-0: KILLED
+
+## Migration 0001_platform (EV-S01-T04-031 names)
+A08-no-lower: KILLED | 3 failed, 73 passed in 59.70s 
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[AUDIT.RETENTION.PURGE]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[Audit.Retention.Purge]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\r\n Audit.Retention.PURGE \
+A09-no-btrim: KILLED | 5 failed, 71 passed in 47.01s 
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[ audit.retention.purge]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\n]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\taudit.retention.purge]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\r]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\r\n Audit.Retention.PURGE \
+A15-btrim-spaces-only: KILLED | 4 failed, 72 passed in 89.01s (0:01:29) 
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\n]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\taudit.retention.purge]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\r]
+    FAILED tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\r\n Audit.Retention.PURGE \
+A11-email-length: KILLED | 4 failed, 72 passed in 31.56s 
+    FAILED tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ ]
+    FAILED tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\t]
+    FAILED tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\n]
+    FAILED tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ \r\n\t ]
+A12-no-lock: KILLED | 2 failed, 74 passed in 31.71s 
+    FAILED tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log]
+    FAILED tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[users]
+A13-access-share: KILLED | 2 failed, 74 passed in 31.63s 
+    FAILED tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log]
+    FAILED tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[users]
+D03-opt-in-stripped: KILLED | 2 failed, 74 passed in 21.02s 
+    FAILED tests/integration/test_migration_cycle.py::test_downgrade_proceeds_with_the_explicit_opt_in
+    FAILED tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log]
+
+Unmutated baseline: 76 passed (EV-S01-T04-071); unit 386 passed (EV-S01-T04-070).

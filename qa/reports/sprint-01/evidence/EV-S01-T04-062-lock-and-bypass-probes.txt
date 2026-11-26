@@ -1,0 +1,107 @@
+# EV-S01-T04-062-lock-and-bypass-probes — security-reviewer re-review of S1-T04 at 504116f; produced 2026-11-25T00:31:47Z
+# Method: clean git archive 504116f in the session scratchpad (<S>), project/secrets/lock renamed aegissoc-test -> aegissoc-sec504, own XDG_RUNTIME_DIR <S>/xdg (0700),
+# fake docker and uv on PATH (see EV-S01-T04-066). No real container, no real lock, no real secrets touched. <S> = /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/3500f5be-dc14-48ad-9c79-1fb74cc0ad97/scratchpad/r504
+
+### P0 tools: GNU Make 4.3; flock de util-linux 2.37.2; sh=/usr/bin/dash
+
+### P1 baseline cycle (no holder)
+rc=0
+== 1 passed in 0.1s ==
+test-db-migrate-cycle: OK (== 1 passed in 0.1s ==)
+test-db: removed <S>/xdg/aegissoc-sec504-secrets
+1795566461.210392676 tag= docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566461.211620139 tag= docker-down-finished
+1795566461.220749583 tag= docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml up -d --wait --wait-timeout 120 | fd9=closed | CYCLE_LOCK=1
+1795566461.226310299 tag= docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q postgres | fd9=closed | CYCLE_LOCK=1
+1795566461.228634822 tag= docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q redis | fd9=closed | CYCLE_LOCK=1
+1795566461.231001574 tag= docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid | fd9=closed | CYCLE_LOCK=1
+1795566461.232930935 tag= docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid | fd9=closed | CYCLE_LOCK=1
+1795566461.246056319 tag= uv run pytest tests/integration -v --no-cov -p no:cacheprovider | fd9=OPEN:<S>/xdg/.aegissoc-sec504.lock | CYCLE_LOCK=unset
+1795566461.252218073 tag= docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566461.254253874 tag= docker-down-finished
+secrets dir: absent
+
+### P2 second cycle while first holds the lock (first in pytest 4 s)
+B rc=2 in .008297342 s; B stderr:
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+A rc=0
+test-db: removed <S>/xdg/aegissoc-sec504-secrets
+B docker/uv calls: 0
+1795566461.271867641 tag=A docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566461.273712403 tag=A docker-down-finished
+1795566461.284663827 tag=A docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml up -d --wait --wait-timeout 120 | fd9=closed | CYCLE_LOCK=1
+1795566461.290759217 tag=A docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q postgres | fd9=closed | CYCLE_LOCK=1
+1795566461.293099649 tag=A docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q redis | fd9=closed | CYCLE_LOCK=1
+1795566461.294985999 tag=A docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid | fd9=closed | CYCLE_LOCK=1
+1795566461.296555044 tag=A docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid | fd9=closed | CYCLE_LOCK=1
+1795566461.310008293 tag=A uv run pytest tests/integration -v --no-cov -p no:cacheprovider | fd9=OPEN:<S>/xdg/.aegissoc-sec504.lock | CYCLE_LOCK=unset
+1795566465.318869089 tag=A docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566465.321829656 tag=A docker-down-finished
+secrets dir: absent
+
+### P3 B starts while A is still in compose up (3 s)
+B rc=2
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+A rc=0
+test-db: removed <S>/xdg/aegissoc-sec504-secrets
+B calls: 0
+
+### P4 manual test-db-down / test-db-up / test-db-env while a cycle holds the lock
+test-db-down rc=2 : test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:97: test-db-down] Error 1
+test-db-up rc=2 : test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:84: test-db-up] Error 1
+test-db-env rc=2 : test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:111: test-db-env] Error 1
+A rc=0
+M calls: 0
+
+### P5 BYPASS: AEGIS_CYCLE_LOCK=1 on the command line / env / MAKEFLAGS while a cycle holds the lock
+[cmdline] test-db-down rc=0 out: test-db: removed <S>/xdg/aegissoc-sec504-secrets
+secrets dir: absent
+[cmdline] A rc=0
+1795566472.582486640 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566472.584063540 tag=X docker-down-finished
+[env] test-db-down rc=0 out: test-db: removed <S>/xdg/aegissoc-sec504-secrets
+secrets dir: absent
+[env] A rc=0
+1795566476.654480099 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566476.656333928 tag=X docker-down-finished
+[makeflags] test-db-down rc=0 out: test-db: removed <S>/xdg/aegissoc-sec504-secrets
+secrets dir: absent
+[makeflags] A rc=0
+1795566480.714549265 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOCK=1
+1795566480.716055582 tag=X docker-down-finished
+
+### P6 BYPASS on a whole cycle: AEGIS_CYCLE_LOCK=1 make test-db-migrate-cycle while A holds the lock
+X rc=0
+test-db: removed <S>/xdg/aegissoc-sec504-secrets
+A rc=0
+1795566484.778886779 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOC
+1795566484.780686727 tag=X docker-down-finished
+1795566484.794841143 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml up -d --wait --wait-timeout 120 | fd9=closed | CYCLE_LOC
+1795566484.799991389 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q postgres | fd9=closed | CYCLE_LOCK=1
+1795566484.802240279 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q redis | fd9=closed | CYCLE_LOCK=1
+1795566484.804476727 tag=X docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid | fd9=closed | CYCLE_LOCK=1
+1795566484.806040953 tag=X docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid | fd9=closed | CYCLE_LOCK=1
+1795566484.815835616 tag=X uv run pytest tests/integration -v --no-cov -p no:cacheprovider | fd9=closed | CYCLE_LOCK=1
+1795566484.824086471 tag=X docker compose -p aegissoc-sec504 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans | fd9=closed | CYCLE_LOC
+1795566484.825985846 tag=X docker-down-finished
+
+### P7 AEGIS_CYCLE_LOCK=0 (or other values) on the cycle command line: sub-make argument wins?
+rc=0
+test-db-migrate-cycle: OK (== 1 passed in 0.1s ==)
+test-db: removed <S>/xdg/aegissoc-sec504-secrets
+7
+MAKEFLAGS=0 rc=0
+test-db: removed <S>/xdg/aegissoc-sec504-secrets
+
+### P8 fd 9 inheritance: orphan child of pytest keeps the lock after the cycle exits
+A rc=0
+next run rc=2 : test-db-env: test DB is not up (run make test-db-up)
+make: *** [Makefile:111: test-db-env] Error 1
+holders of the lock now:
+after orphan exit rc=2 (secrets absent, so the not-up message is expected): test-db-env: test DB is not up (run make test-db-up)
+make: *** [Makefile:111: test-db-env] Error 1

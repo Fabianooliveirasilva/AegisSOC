@@ -1,0 +1,20 @@
+# EV-S01-T04-073 implementer gates with the SEC-19/-20/-21 Makefile fix (base 87a18ce + fix), 2026-11-25T01:44:36Z
+$ uv run ruff check .
+All checks passed!
+rc=0
+$ uv run ruff format --check .
+58 files already formatted
+rc=0
+$ uv run mypy
+Success: no issues found in 57 source files
+rc=0
+$ uv run lint-imports
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+rc=0
+$ uv run pytest -q -p no:cacheprovider tests/unit
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+408 passed, 1 warning in 15.26s
+rc=0

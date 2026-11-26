@@ -1,0 +1,227 @@
+# EV-S01-T04-066-harness — security-reviewer re-review of S1-T04 at 504116f; produced 2026-11-25T00:31:47Z
+# Method: clean git archive 504116f in the session scratchpad (<S>), project/secrets/lock renamed aegissoc-test -> aegissoc-sec504, own XDG_RUNTIME_DIR <S>/xdg (0700),
+# fake docker and uv on PATH (see EV-S01-T04-066). No real container, no real lock, no real secrets touched. <S> = /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/3500f5be-dc14-48ad-9c79-1fb74cc0ad97/scratchpad/r504
+
+===== <S>/home/.local/bin/docker  sha256=fe887c81e215dc8e3d1939df4be8b0ebac162fdd6df44255cb0e9ef6bc67a3b4
+#!/bin/sh
+fd9=closed; [ -e /proc/$$/fd/9 ] && fd9="OPEN:$(readlink /proc/$$/fd/9)"
+echo "$(date +%s.%N) tag=${FAKE_TAG:-} docker $* | fd9=$fd9 | CYCLE_LOCK=${AEGIS_CYCLE_LOCK:-unset}" >> "$FAKE_LOG"
+case "$*" in
+  *" up "*) sleep "${FAKE_UP_SLEEP:-0}";;
+  *" down "*) sleep "${FAKE_DOWN_SLEEP:-0}"; echo "$(date +%s.%N) tag=${FAKE_TAG:-} docker-down-finished" >> "$FAKE_LOG";;
+  *" ps -q "*) echo cid;;
+  inspect*) echo 10.0.0.9;;
+esac
+exit 0
+
+===== <S>/home/.local/bin/uv  sha256=be9cc6f8998797e5aeab5976c87768c2ca9e5e8d451134c38729fb134bb39d9f
+#!/bin/sh
+fd9=closed; [ -e /proc/$$/fd/9 ] && fd9="OPEN:$(readlink /proc/$$/fd/9)"
+echo "$(date +%s.%N) tag=${FAKE_TAG:-} uv $* | fd9=$fd9 | CYCLE_LOCK=${AEGIS_CYCLE_LOCK:-unset}" >> "$FAKE_LOG"
+if [ -n "${FAKE_ORPHAN:-}" ]; then (sleep "$FAKE_ORPHAN" </dev/null >/dev/null 2>&1 &) ; fi
+sleep "${FAKE_PYTEST_SLEEP:-0}"
+echo "== 1 passed in 0.1s =="
+
+===== <S>/attack/static.sh  sha256=3b10f6287afb3818a1c61366dc83b753ea893aed4ea56123439e5a18b4adb10b
+#!/bin/bash
+# Static/fake-docker probes of the 504116f Makefile cycle lock (security re-review).
+S="$1"; W="$S/wt"; X="$S/xdg"; LOCK="$X/.aegissoc-sec504.lock"
+E() { env -i HOME="$S/home" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$X" LANG=C FAKE_LOG="$S/log" "$@"; }
+reset() { : > "$S/log"; }
+show() { sed "s#$S#<S>#g" "$S/log"; }
+st() { if [ -e "$X/aegissoc-sec504-secrets" ]; then echo "secrets dir: present"; else echo "secrets dir: absent"; fi; }
+echo "### P0 tools: $(make --version | head -1); $(flock --version 2>&1 | head -1); sh=$(readlink -f /bin/sh)"
+
+echo; echo "### P1 baseline cycle (no holder)"; reset
+E make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/out" 2>&1; echo "rc=$?"; tail -n 3 "$S/out"; show; st
+
+echo; echo "### P2 second cycle while first holds the lock (first in pytest 4 s)"; reset
+E FAKE_TAG=A FAKE_PYTEST_SLEEP=4 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1 & pa=$!
+for i in $(seq 50); do grep -q 'tag=A uv' "$S/log" && break; sleep 0.1; done
+t0=$(date +%s.%N); E FAKE_TAG=B make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outB" 2>&1; rb=$?; t1=$(date +%s.%N)
+echo "B rc=$rb in $(echo "$t1 - $t0" | bc) s; B stderr:"; cat "$S/outB"
+wait $pa; echo "A rc=$?"; tail -n1 "$S/outA"; echo "B docker/uv calls: $(grep -c 'tag=B' "$S/log")"; show; st
+
+echo; echo "### P3 B starts while A is still in compose up (3 s)"; reset
+E FAKE_TAG=A FAKE_UP_SLEEP=3 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1 & pa=$!
+for i in $(seq 50); do grep -q 'tag=A docker compose.* up ' "$S/log" && break; sleep 0.1; done
+E FAKE_TAG=B make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outB" 2>&1; echo "B rc=$?"; cat "$S/outB"
+wait $pa; echo "A rc=$?"; tail -n1 "$S/outA"; echo "B calls: $(grep -c 'tag=B' "$S/log")"
+
+echo; echo "### P4 manual test-db-down / test-db-up / test-db-env while a cycle holds the lock"; reset
+E FAKE_TAG=A FAKE_PYTEST_SLEEP=4 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1 & pa=$!
+for i in $(seq 50); do grep -q 'tag=A uv' "$S/log" && break; sleep 0.1; done
+for t in test-db-down test-db-up test-db-env; do E FAKE_TAG=M make --no-print-directory -C "$W" $t >"$S/outM" 2>&1; echo "$t rc=$? : $(cat "$S/outM")"; done
+wait $pa; echo "A rc=$?"; echo "M calls: $(grep -c 'tag=M' "$S/log")"
+
+echo; echo "### P5 BYPASS: AEGIS_CYCLE_LOCK=1 on the command line / env / MAKEFLAGS while a cycle holds the lock"
+for form in cmdline env makeflags; do reset
+  E FAKE_TAG=A FAKE_PYTEST_SLEEP=4 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1 & pa=$!
+  for i in $(seq 50); do grep -q 'tag=A uv' "$S/log" && break; sleep 0.1; done
+  case $form in
+    cmdline) E FAKE_TAG=X make --no-print-directory -C "$W" AEGIS_CYCLE_LOCK=1 test-db-down >"$S/outX" 2>&1;;
+    env) E FAKE_TAG=X AEGIS_CYCLE_LOCK=1 make --no-print-directory -C "$W" test-db-down >"$S/outX" 2>&1;;
+    makeflags) E FAKE_TAG=X MAKEFLAGS='AEGIS_CYCLE_LOCK=1' make --no-print-directory -C "$W" test-db-down >"$S/outX" 2>&1;;
+  esac
+  echo "[$form] test-db-down rc=$? out: $(cat "$S/outX" | sed "s#$S#<S>#g")"; st
+  wait $pa; echo "[$form] A rc=$?"; grep 'tag=X' "$S/log" | sed "s#$S#<S>#g"
+done
+
+echo; echo "### P6 BYPASS on a whole cycle: AEGIS_CYCLE_LOCK=1 make test-db-migrate-cycle while A holds the lock"; reset
+E FAKE_TAG=A FAKE_PYTEST_SLEEP=4 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1 & pa=$!
+for i in $(seq 50); do grep -q 'tag=A uv' "$S/log" && break; sleep 0.1; done
+E FAKE_TAG=X AEGIS_CYCLE_LOCK=1 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outX" 2>&1; echo "X rc=$?"; tail -n1 "$S/outX"
+wait $pa; echo "A rc=$?"; grep -E 'tag=X' "$S/log" | sed "s#$S#<S>#g" | cut -c1-200
+
+echo; echo "### P7 AEGIS_CYCLE_LOCK=0 (or other values) on the cycle command line: sub-make argument wins?"; reset
+E FAKE_TAG=Z make --no-print-directory -C "$W" AEGIS_CYCLE_LOCK=0 test-db-migrate-cycle >"$S/out" 2>&1; echo "rc=$?"; tail -n2 "$S/out"; grep -c 'CYCLE_LOCK=1' "$S/log"
+reset; E FAKE_TAG=Z MAKEFLAGS='AEGIS_CYCLE_LOCK=0' make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/out" 2>&1; echo "MAKEFLAGS=0 rc=$?"; tail -n1 "$S/out"
+
+echo; echo "### P8 fd 9 inheritance: orphan child of pytest keeps the lock after the cycle exits"; reset
+E FAKE_TAG=A FAKE_ORPHAN=6 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1; echo "A rc=$?"
+E FAKE_TAG=B make --no-print-directory -C "$W" test-db-env >"$S/outB" 2>&1; echo "next run rc=$? : $(cat "$S/outB")"
+echo "holders of the lock now:"; for p in /proc/[0-9]*; do for f in $p/fd/*; do [ "$(readlink $f 2>/dev/null)" = "$LOCK" ] && echo "  pid ${p#/proc/} $(tr '\0' ' ' < $p/cmdline)"; done; done 2>/dev/null
+sleep 7; E FAKE_TAG=B make --no-print-directory -C "$W" test-db-env >"$S/outB" 2>&1; echo "after orphan exit rc=$? (secrets absent, so the not-up message is expected): $(cat "$S/outB")"
+
+===== <S>/attack/p8.sh  sha256=c3257d25b05d689aa41b7e8b600747207db217037ee3a5867b121e400d43ad2b
+#!/bin/bash
+S="$1"; W="$S/wt"; X="$S/xdg"; LOCK="$X/.aegissoc-sec504.lock"
+E() { env -i HOME="$S/home" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$X" LANG=C FAKE_LOG="$S/log" "$@"; }
+echo "### P8b fd 9 inheritance: a detached child of pytest (stdio redirected) keeps fd 9 after the cycle exits"; : > "$S/log"
+t0=$(date +%s); E FAKE_TAG=A FAKE_ORPHAN=8 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1; echo "A rc=$? after $(( $(date +%s)-t0 )) s"
+echo "holders of the lock now:"; for p in /proc/[0-9]*; do for f in $p/fd/*; do [ "$(readlink $f 2>/dev/null)" = "$LOCK" ] && echo "  pid ${p#/proc/} fd ${f##*/} cmd: $(tr '\0' ' ' < $p/cmdline)"; done; done 2>/dev/null
+E FAKE_TAG=B make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outB" 2>&1; echo "next cycle rc=$? : $(head -1 "$S/outB")"
+sleep 9; E FAKE_TAG=B make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outB" 2>&1; echo "after the orphan exits: rc=$? : $(tail -1 "$S/outB" | sed "s#$S#<S>#g")"
+
+===== <S>/attack/sig.py  sha256=beebea29e125309f79bf3a0c652c9f9467d47266fcdee0b252574d0d44a01245
+#!/usr/bin/env python3
+"""Signal probes on the 504116f cycle (fake docker/uv). Run is in its own session, INT/QUIT default."""
+import os, signal, subprocess, sys, time
+S = sys.argv[1]; W = f"{S}/wt"; X = f"{S}/xdg"; LOG = f"{S}/log"
+def env(tag, **kw):
+    e = {"HOME": f"{S}/home", "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": X, "LANG": "C", "FAKE_LOG": LOG, "FAKE_TAG": tag}
+    e.update({k: str(v) for k, v in kw.items()}); return e
+def start(tag, **kw):
+    return subprocess.Popen(["make", "--no-print-directory", "-C", W, "test-db-migrate-cycle"], env=env(tag, **kw),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, text=True)
+def wait_log(pat, t=15):
+    end = time.time() + t
+    while time.time() < end:
+        if pat in open(LOG).read(): return True
+        time.sleep(0.05)
+    return False
+def calls(tag): return [l for l in open(LOG).read().splitlines() if f"tag={tag} " in l]
+def secrets(): return os.path.exists(f"{X}/aegissoc-sec504-secrets")
+def b_try():
+    r = subprocess.run(["make", "--no-print-directory", "-C", W, "test-db-migrate-cycle"], env=env("B"), capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+for name, sig, phase, kw in [
+    ("INT to group during pytest", signal.SIGINT, "tag=A uv", {"FAKE_PYTEST_SLEEP": 3}),
+    ("TERM to group during pytest", signal.SIGTERM, "tag=A uv", {"FAKE_PYTEST_SLEEP": 3}),
+    ("HUP to group during compose up", signal.SIGHUP, " up -d", {"FAKE_UP_SLEEP": 3}),
+    ("INT to group during pytest + 3 INT during teardown, B tries during teardown", signal.SIGINT, "tag=A uv", {"FAKE_PYTEST_SLEEP": 3, "FAKE_DOWN_SLEEP": 3}),
+]:
+    open(LOG, "w").close()
+    p = start("A", **kw); assert wait_log(phase); time.sleep(0.3)
+    os.killpg(p.pid, sig)
+    extra = ""
+    if "teardown" in name:
+        # wait for the teardown's down (second down call of A)
+        end = time.time() + 10
+        while time.time() < end and sum(" down " in l for l in calls("A")) < 2: time.sleep(0.05)
+        for _ in range(3): os.killpg(p.pid, signal.SIGINT); time.sleep(0.2)
+        rb, ob = b_try(); extra = f"; B during teardown rc={rb} msg={ob.strip().splitlines()[0]!r}; B calls={len(calls('B'))}"
+    out, _ = p.communicate(timeout=30)
+    downs = sum(" down " in l for l in calls("A")); fin = sum("docker-down-finished" in l for l in calls("A"))
+    print(f"[{name}] A rc={p.returncode} downs={downs} downs_finished={fin} secrets_left={secrets()}{extra}")
+# SIGKILL of the cycle's process group while its setsid'd teardown is running; B starts at once
+open(LOG, "w").close()
+p = start("A", FAKE_PYTEST_SLEEP=2, FAKE_DOWN_SLEEP=4); assert wait_log("tag=A uv")
+os.killpg(p.pid, signal.SIGINT)
+end = time.time() + 10
+while time.time() < end and sum(" down " in l for l in calls("A")) < 2: time.sleep(0.05)
+os.killpg(p.pid, signal.SIGKILL); p.wait()
+time.sleep(0.2)
+q = subprocess.Popen(["make", "--no-print-directory", "-C", W, "test-db-migrate-cycle"], env=env("B", FAKE_UP_SLEEP=1, FAKE_PYTEST_SLEEP=5),
+                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+time.sleep(5)
+print(f"[SIGKILL during teardown] A rc={p.returncode}; B started 0.2 s later")
+for l in open(LOG).read().splitlines():
+    print("   ", l.split(" | ")[0].replace(S, "<S>").replace(" -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml", ""))
+print(f"   secrets dir present while B is in pytest: {secrets()}")
+out, _ = q.communicate(timeout=30); print(f"   B rc={q.returncode} last={out.strip().splitlines()[-1].replace(S,'<S>')!r}")
+
+===== <S>/attack/r12.sh  sha256=c9bd36f647ee541c0973062cdbc0ad0993ea6f664df44792035ba3255583ecf9
+#!/bin/bash
+# SEC-18 residuals R1/R2 re-test at 504116f (fake docker/uv)
+S="$1"; W="$S/wt"; X="$S/xdg"
+E() { env -i HOME="$S/home" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$X" LANG=C FAKE_LOG="$S/log" "$@"; }
+echo "### R1: A waits on the lock (AEGIS_TEST_LOCK_WAIT=30) during B's cycle, then one INT to A"; : > "$S/log"
+E FAKE_TAG=B FAKE_UP_SLEEP=2 FAKE_PYTEST_SLEEP=3 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outB" 2>&1 & pb=$!
+sleep 0.5
+setsid env -i HOME="$S/home" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$X" LANG=C FAKE_LOG="$S/log" FAKE_TAG=A AEGIS_TEST_LOCK_WAIT=30 \
+  python3 -I -c 'import signal,os;signal.signal(signal.SIGINT,signal.SIG_DFL);os.execvp("make",["make","--no-print-directory","-C",os.environ["W"],"test-db-migrate-cycle"])' >"$S/outA" 2>&1 &
+pa=$!; sleep 1; pg=$(ps -o pgid= -p $pa | tr -d ' '); kill -INT -- -"$pg"; wait $pa; echo "A rc=$? (after INT while waiting); A calls: $(grep -c 'tag=A' "$S/log")"
+wait $pb; echo "B rc=$? last: $(tail -1 "$S/outB" | cut -c1-60)"
+echo "### R2: A waits (AEGIS_TEST_LOCK_WAIT=30) during B's cycle, no signal"; : > "$S/log"
+E FAKE_TAG=B FAKE_UP_SLEEP=2 FAKE_PYTEST_SLEEP=3 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outB" 2>&1 & pb=$!
+sleep 0.5; E FAKE_TAG=A AEGIS_TEST_LOCK_WAIT=30 make --no-print-directory -C "$W" test-db-migrate-cycle >"$S/outA" 2>&1; echo "A rc=$? last: $(tail -1 "$S/outA" | cut -c1-60)"
+wait $pb; echo "B rc=$? last: $(tail -1 "$S/outB"| cut -c1-60)"
+lastB=$(grep -n 'tag=B docker-down-finished' "$S/log" | tail -1 | cut -d: -f1); firstA=$(grep -n 'tag=A' "$S/log" | head -1 | cut -d: -f1)
+echo "line of B's final teardown end: $lastB; line of A's first call: $firstA (A starts only after B finished: $([ "$firstA" -gt "$lastB" ] && echo yes || echo NO))"
+echo "### SEC-18 (2): make test-db-migrate-cycle AEGIS_TEST_LOCK_WAIT=0 — teardown no longer depends on any wait"; : > "$S/log"
+E make --no-print-directory -C "$W" AEGIS_TEST_LOCK_WAIT=0 test-db-migrate-cycle >"$S/out" 2>&1; echo "rc=$? downs=$(grep -c ' down ' "$S/log") last: $(tail -1 "$S/out" | sed "s#$S#<S>#g")"
+
+===== <S>/attack/r1.py  sha256=4d837e25dd1c9bc148d5e4b6181bf008a14762f98d331e73ec18e4a2e7e5c445
+#!/usr/bin/env python3
+"""R1 re-test at 504116f: A waits on the lock during B's cycle and gets one INT (own session, INT default)."""
+import os, signal, subprocess, sys, time
+S = sys.argv[1]; W = f"{S}/wt"; LOG = f"{S}/log"
+def env(tag, **kw):
+    e = {"HOME": f"{S}/home", "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": f"{S}/xdg", "LANG": "C", "FAKE_LOG": LOG, "FAKE_TAG": tag}
+    e.update({k: str(v) for k, v in kw.items()}); return e
+cmd = ["make", "--no-print-directory", "-C", W, "test-db-migrate-cycle"]
+open(LOG, "w").close()
+b = subprocess.Popen(cmd, env=env("B", FAKE_UP_SLEEP=2, FAKE_PYTEST_SLEEP=3), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+time.sleep(0.5)
+a = subprocess.Popen(cmd, env=env("A", AEGIS_TEST_LOCK_WAIT=30), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+time.sleep(1.0)
+os.killpg(a.pid, signal.SIGINT)
+oa, _ = a.communicate(timeout=20)
+print(f"R1: A rc={a.returncode} (INT while waiting on the lock); A docker/uv calls: {sum('tag=A ' in l for l in open(LOG))}")
+ob, _ = b.communicate(timeout=30)
+print(f"R1: B rc={b.returncode}; B last line: {ob.strip().splitlines()[-1].replace(S, '<S>')!r}")
+
+===== diff git show 504116f:Makefile vs <S>/wt/Makefile (the only changes in the copy)
+11c11
+< override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+---
+> override TEST_COMPOSE := docker compose -p aegissoc-sec504 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+21c21
+<   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
+---
+>   cd -- "$$rt"; sn=aegissoc-sec504-secrets; sd="$$rt/$$sn"; \
+27c27
+<     exec 9> .aegissoc-test.lock; \
+---
+>     exec 9> .aegissoc-sec504.lock; \
+80c80
+< # Project aegissoc-test, data on tmpfs, throwaway passwords in a private temp
+---
+> # Project aegissoc-sec504, data on tmpfs, throwaway passwords in a private temp
+96c96
+< test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
+---
+> test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-sec504 only)
+119c119
+< 	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
+---
+> 	echo "# disposable DB (project aegissoc-sec504); container IPs change on every up"; \
+4c4
+< # AEGIS_TEST_SECRETS_DIR. Project name: aegissoc-test. Data lives on tmpfs-backed
+---
+> # AEGIS_TEST_SECRETS_DIR. Project name: aegissoc-sec504. Data lives on tmpfs-backed
+6c6
+< name: aegissoc-test
+---
+> name: aegissoc-sec504

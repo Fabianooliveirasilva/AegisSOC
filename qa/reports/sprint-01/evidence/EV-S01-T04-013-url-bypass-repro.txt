@@ -1,0 +1,40 @@
+# URL validator vs SQLAlchemy parse (probe_url.py) at 3f85acc
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?x=1#&user=evil'                                   sqla_query={'x': '1#', 'user': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d#?user=evil'                                       sqla_query={'user': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?x=1#user=evil'                                    sqla_query={'x': '1#user=evil'}
+reject  'postgresql+asyncpg://aegis_app@h:5432/d?user=evil'                                        sqla_query={'user': 'evil'}
+reject  'postgresql+asyncpg://aegis_app@h:5432/d?USER=evil'                                        sqla_query={'USER': 'evil'}
+reject  'postgresql+asyncpg://aegis_app@h:5432/d?%75ser=evil'                                      sqla_query={'user': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?%2575ser=evil'                                    sqla_query={'%75ser': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?x=1;user=evil'                                    sqla_query={'x': '1;user=evil'}
+reject  'postgresql+asyncpg://aegis_app@h:5432/d?x=1&&user=evil'                                   sqla_query={'x': '1', 'user': 'evil'}
+reject  'postgresql+asyncpg://aegis_app@h:5432/d?user'                                             sqla_query={}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?+user=evil'                                       sqla_query={' user': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d? user=evil'                                       sqla_query={' user': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?user%00=evil'                                     sqla_query={'user\x00': 'evil'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?ssl=disable'                                      sqla_query={'ssl': 'disable'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?sslmode=disable'                                  sqla_query={'sslmode': 'disable'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?server_settings=x'                                sqla_query={'server_settings': 'x'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?target_session_attrs=any'                         sqla_query={'target_session_attrs': 'any'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?application_name=x'                               sqla_query={'application_name': 'x'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?krbsrvname=x'                                     sqla_query={'krbsrvname': 'x'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?sslrootcert=/x'                                   sqla_query={'sslrootcert': '/x'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?statement_cache_size=0&command_timeout=0'         sqla_query={'statement_cache_size': '0', 'command_timeout': '0'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?Key=1'                                            sqla_query={'Key': '1'}
+ACCEPT  'postgresql+asyncpg://aegis_app@h:5432/d?ｕser=evil'                                        sqla_query={'ｕser': 'evil'}
+reject  'redis://r:6379/0?password=x'                                                              sqla_query={}
+reject  'redis://r:6379/0?username=x'                                                              sqla_query={}
+reject  'redis://r:6379/0?db=3'                                                                    sqla_query={}
+ACCEPT  'redis://r:6379/0?ssl_cert_reqs=none'                                                      sqla_query={}
+ACCEPT  'redis://r:6379/0?socket_timeout=0'                                                        sqla_query={}
+reject  'redis://r:6379/0?unix_socket_path=/tmp/x'                                                 sqla_query={}
+ACCEPT  'redis://r:6379/0#?password=x'                                                             sqla_query={}
+ACCEPT  'redis://r:6379/0?x=1#&password=evil'                                                      sqla_query={}
+reject  'redis://:p@r:6379/0'                                                                      sqla_query={}
+ACCEPT  'redis://r:6379/0?client_name=x'                                                           sqla_query={}
+
+# effective connect kwargs after the fragment bypass (probe_url2.py; password masked)
+build_app_url {'host': 'evil.example', 'database': 'aegissoc#', 'user': 'evil', 'password': '<pw>', 'port': 5432, 'dbname': 'other', 'options': '-c role=x'}
+build_owner_url {'host': 'evil.example', 'database': 'aegissoc#', 'user': 'evil', 'password': '<pw>', 'port': 5432, 'dbname': 'other', 'options': '-c role=x'}
+build_app_url {'host': 'h', 'database': 'aegissoc', 'user': 'postgres', 'password': '<pw>', 'port': 5432, 'x': '1#'}
+build_owner_url {'host': 'h', 'database': 'aegissoc', 'user': 'postgres', 'password': '<pw>', 'port': 5432, 'x': '1#'}

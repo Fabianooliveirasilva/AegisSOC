@@ -1,0 +1,19 @@
+# Mutants of the fix against test_makefile_cycle_lock_marker.py
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+# Mutants of the SEC-19/-20/-21 fix, each on its own copy of the renamed tree; test file test_makefile_cycle_lock_marker.py. 2026-11-26T00:06:48Z
+## M1-no-ef: sed 's#\[ ! /proc/self/fd/9 -ef .aegissoc-sec11.lock \] || ##' ; changed lines: 1
+1 failed, 21 passed in 7.28s
+## M2-no-flock-n: sed 's#|| ! flock -n 9; then#; then#' ; changed lines: 1
+1 failed, 21 passed in 7.26s
+## M3-old-marker: sed 's#if \[ ! /proc/self/fd/9 -ef .aegissoc-sec11.lock \] || ! flock -n 9; then echo#if false; then echo#' ; changed lines: 1
+20 failed, 2 passed in 7.41s
+## M4-teardown-closes-fd9: sed 's#AEGIS_CYCLE_LOCK=1 test-db-down; }#AEGIS_CYCLE_LOCK=1 test-db-down 9>\&-; }#' ; changed lines: 1
+2 failed, 20 passed in 19.26s
+## M5-pytest-keeps-fd9: sed 's#2>\&1 9>\&-)"#2>\&1)"#' ; changed lines: 1
+1 failed, 21 passed in 7.26s
+## M6-up-compose-keeps-fd9: sed 's#--wait-timeout 120 9>\&-#--wait-timeout 120#' ; changed lines: 1
+1 failed, 21 passed in 7.27s
+## M7-down-compose-keeps-fd9: sed 's#--remove-orphans 9>\&-;#--remove-orphans;#' ; changed lines: 1
+1 failed, 21 passed in 7.30s

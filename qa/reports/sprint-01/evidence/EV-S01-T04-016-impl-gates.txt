@@ -1,0 +1,30 @@
+$ uv run ruff check .
+All checks passed!
+exit 0
+$ uv run ruff format --check .
+56 files already formatted
+exit 0
+$ uv run mypy
+Success: no issues found in 55 source files
+exit 0
+$ uv run lint-imports
+Only platform.auth touches platform.auth models and repository KEPT
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+exit 0
+
+# 8f4221f 2026-11-24T00:2xZ
+$ uv run pytest tests/unit --cov --cov-report=xml:../../../cov.xml --junitxml=../../../impl-unit.xml -q
+
+Coverage XML written to file ../../../cov.xml
+Required test coverage of 80.0% reached. Total coverage: 95.37%
+360 passed, 1 warning in 6.63s
+exit 0
+$ AEGIS_REQUIRE_DB=1 uv run pytest tests/integration -q --no-cov
+..........................................................               [100%]
+58 passed in 11.96s
+exit 0
+$ uv run bandit -r src -f json
+exit 0
+bandit results 0

@@ -769,3 +769,1038 @@ Proposals 1–3 of the S1-T12a review stand. Addition to proposal 3 (local host)
 | **S1-T12a** | **No blocking findings: nothing blocks the merge of S1-T12a from the security side** | **0** | **1**: SEC-01, **deferred** to S1-T12 (owner devops, maintainer-approved ACL direction). It is not exploitable in S1-T12a and blocks only the first `make up` of the persistent stack | Low: **SEC-13 (new)**. Fixed: SEC-02 (doc residual), SEC-03, SEC-04, SEC-11. Partially fixed: SEC-06, SEC-08, SEC-09. Info open: SEC-05, SEC-07, SEC-10 (accepted), SEC-12, **SEC-14, SEC-15 (new)** |
 
 This review approves nothing. Merge stays with the maintainer, and the QA note is separate.
+
+## S1-T04: Database layer (async engine and session, migration `0001_platform`, owner-password setting)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `a7614f4`. Diff reviewed: `git diff main..a7614f4` (17 files, +1708/−5; 4 commits `5fa91a1`, `270c48d`, `63d13b4`, `a7614f4`) |
+| Date (UTC) | 2026-11-22T21:00Z to 21:25Z |
+| Environment | Ubuntu 22.04, Linux 6.8.0-149; Docker 29.1.3; Compose 2.40.3; PostgreSQL 16.16 (`postgres:16-alpine@sha256:f2f98726…afb6d`); Python 3.12.16, venv from `uv sync --frozen` (offline) in the export; Bandit 1.9.4; pip-audit 2.10.1; Gitleaks v8.30.1 (Makefile digest); ShellCheck (`koalaman/shellcheck:stable`) |
+| Method | Clean export (`git archive a7614f4`) into the session scratchpad. The **only** change to the copy: `aegissoc-test` became `aegis-sec-t04` in `Makefile` (project, secrets dir name, lock name) and `compose.test.yaml` (`name:`). I used my own `XDG_RUNTIME_DIR` (a 0700 scratchpad dir), so I had my own lock and throwaway secrets. QA's `aegissoc-test` stack was running the whole time. I never touched it (`docker ps` before, during and after) and never touched project `aegissoc`. Migrations ran **only** against my `aegis-sec-t04` DB. I never read the real `infrastructure/compose/secrets/`. Probes never print passwords. Leak checks use `grep -cF "$(cat <throwaway file>)"`. Teardown: `make test-db-down` in the copy, and no `aegis-sec-*` container, volume or network is left |
+| Requirements | SR-16, SR-17, SR-18, SR-24, SR-27; DATABASE_DESIGN §2.1, §5, §6; protocol §3 (row S1-T04), §6; AC-PLAT-08; B-5 |
+| Threats | T-21 (audit tampering), T-25 (secret leakage), T-20 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, **1 Medium**, 3 Low, 6 Info).
+
+I recommend fixing SEC-01 **in `0001_platform` before merge**. Once the revision is applied to the persistent DB, changing it costs a new migration. It is not High because it needs the `aegis_app` credential and it cannot change or remove existing rows.
+
+**Process note (transparency):** my first commit-range Gitleaks run bind-mounted `$PWD/.gitleaks.toml`, which does not exist in the repo. Docker created an empty root-owned **directory** `.gitleaks.toml` in the real working tree. I removed it at once with `rmdir`. It was empty, and no `rm -r` was used. `git status` afterwards shows only QA's untracked `qa/api/db_s1t04/`, which is not mine. No file content changed.
+
+### File-bounds check (§3) and dependencies
+
+`git diff --name-only main..a7614f4` lists:
+- `core/db.py`, `migrations/env.py`, `migrations/script.py.mako`, `migrations/versions/0001_platform.py`;
+- `platform/auth/models.py`, `platform/audit/models.py`;
+- 9 test files under `apps/api/tests/{unit,integration}`;
+- `core/config.py` (the maintainer-approved `database_owner_password_file` setting only: field, private attr, loader branch, property);
+- `Makefile` (the `.PHONY` entry and the `test-db-migrate-cycle` target only).
+
+All are inside the S1-T04 row plus the two approved extensions. `apps/api/pyproject.toml` and `apps/api/uv.lock` are unchanged (`git diff --quiet` → 0), so no dependency was added. No new shell script.
+
+### Migration cycle (protocol §6) on my own DB
+
+`make test-db-migrate-cycle` in the copy exited 0: **48 passed**, then teardown ran (`migrate-cycle.txt`). That covers upgrade → assert → downgrade base → assert gone → upgrade → assert, TC-SEC-19, and the refusal to run without the owner password.
+
+### What was verified (no finding)
+
+- **Ownership and roles:**
+  - `aegis_owner` owns `users`, `audit_log`, `audit_log_id_seq`, `alembic_version`, both functions, schema `public` and DB `aegissoc`.
+  - Both roles are `NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS` with no role memberships.
+  - Owner cannot `CREATE ROLE`, `ALTER ROLE aegis_app …` (also `IN DATABASE`), or `SET session_replication_role` (`owner-probes.txt`).
+  - Schema `public` ACL is `{aegis_owner=UC, =U}`. `pg_default_acl` is empty, so future objects get no implicit grants and fail closed.
+- **`aegis_app`, direct tampering, all `42501`:**
+  - `UPDATE`, `DELETE`, `TRUNCATE` on `audit_log`; `DELETE` and `TRUNCATE` on `users`.
+  - `INSERT … ON CONFLICT DO UPDATE`, `SELECT … FOR UPDATE`, `FOR KEY SHARE`, `MERGE … DELETE`, `UPDATE … FROM users`, writable-CTE `DELETE`, `LOCK … ACCESS EXCLUSIVE` on `audit_log`.
+  - `COPY … FROM PROGRAM`, `pg_read_file`, `lo_import`, `pg_terminate_backend` of owner sessions (`probe-app-1.txt`).
+- **`aegis_app`, bypass of the triggers and DDL, all refused:**
+  - `CREATE TABLE`, `CREATE FUNCTION` or `CREATE OR REPLACE` of either function in `public`; `CREATE SCHEMA`; `DROP TRIGGER`; `DROP FUNCTION … CASCADE`.
+  - `ALTER TABLE … DISABLE TRIGGER` and `ENABLE REPLICA TRIGGER`; `CREATE RULE`; enabling RLS; `COMMENT`; `ALTER FUNCTION … RESET search_path` / `SECURITY INVOKER`.
+  - `INHERITS (audit_log)` (`must be owner`), temp `PARTITION OF` (`42809`), `ATTACH PARTITION`, temp FK to `audit_log` (`42P16`).
+  - `SET session_replication_role`, `SET ROLE aegis_owner`, `SET SESSION AUTHORIZATION`, `GRANT aegis_owner TO aegis_app`, `CREATE EXTENSION`, `DROP EXTENSION citext`, read or update of `alembic_version`.
+  - `GRANT DELETE ON audit_log TO aegis_app` returns `WARNING: no privileges were granted`, and `has_table_privilege(…,'DELETE')` stays `false` (`probe-app-2.txt`).
+- **Trigger defence in depth:** both triggers are `tgenabled = 'A'` (ALWAYS). The QA test that grants `UPDATE/DELETE/TRUNCATE` to `aegis_app` by mistake shows the triggers still refuse. The guard uses `current_user` (a keyword, not a GUC), `SET search_path = pg_catalog, pg_temp`, `EXECUTE` revoked from PUBLIC.
+- **Purge function (SECURITY DEFINER):**
+  - Refused: cutoffs `now()-89d` (also after `SET TimeZone='Etc/GMT-14'` and `SET IntervalStyle`), `NULL` (`22004`), `'infinity'`, `'now'`.
+  - Accepted: `-infinity` (a no-op, still writes a summary row) and exactly `now()-90d`.
+  - Shadowing has no effect: `CREATE FUNCTION pg_temp.now()` returning `infinity`, a temp table `audit_log`, and `SET LOCAL search_path = pg_temp, public` before the call. Reasons: `pg_catalog` is searched implicitly first, every relation and function is schema-qualified, functions and operators are never looked up in `pg_temp`, and each operator (`>`, `-`, `<`, `+`, `IN` on timestamptz/interval/bigint) has an exact match in `pg_catalog`.
+  - No dynamic SQL, no caller-supplied identifier. The summary `details` is built with `jsonb_build_object` from typed values, so it cannot be injected. `invoked_by` is `session_user` (`aegis_app`), which cannot be spoofed.
+  - TOCTOU: `now()` is the transaction start, so a long transaction makes the floor stricter, never looser. The cutoff is an immutable parameter.
+  - Counts are correct (12,001 deleted plus one summary row), and two concurrent purges finished without error (`probe-app-2/3.txt`).
+- **Migration entry points:**
+  - Offline mode raises `RuntimeError`.
+  - A missing owner file raises `ValueError` naming the setting.
+  - A wrong owner password gives `password authentication failed for user "aegis_owner"`. The 180-line traceback has 0 occurrences of either password (`wrong-owner-password.txt`).
+  - Forcing the role to `aegis_app` (SEC-02 vector) fails closed with `permission denied for table alembic_version`, before the in-migration `_GUARD` is even reached (`user-override.txt`, 0 password occurrences). The `_GUARD` itself also stops the superuser.
+- **Owner-password setting (SR-16/SR-18):**
+  - With a password containing `@ : / % ? # & =` and a space, there are no leaks in `repr(settings)`, `str`, `model_dump()`, `model_dump_json()`, `repr`/`str` of the owner and app `URL`, `repr(engine)` or `str(engine.url)`.
+  - The `URL` object carries the exact password with no re-parsing, so special characters are safe.
+  - An `AEGIS_DATABASE_OWNER_PASSWORD` env var is ignored, because the private attr cannot be set from the environment.
+  - Error messages name the file, never its content, and `from None` cuts the chain. The password reaches asyncpg as a keyword argument: it is not in argv, the env or `alembic.ini`. `env.py` does not call `fileConfig`, so SQLAlchemy engine logging stays off.
+- **`ALTER ROLE aegis_app SET statement_timeout = 0` is allowed** for the app on itself, as for any non-superuser GUC. It has no effect on engine connections, because startup-packet `server_settings` (source "client") take priority over role settings. It is consistent with HC-3 point 5.
+- **citext:** a trusted extension created by `aegis_owner` (extension owner `aegis_owner`). Its 47 member functions are owned by the bootstrap superuser, are plain C/SQL, are not SECURITY DEFINER, and have the default PUBLIC `EXECUTE`. `aegis_app` cannot drop or alter it. The `::text` cast in the username CHECK correctly avoids citext's case-insensitive regex (QA test `Upper.Case` rejected).
+- **Pool and timeouts:** `pool_size=10`, `max_overflow=0`, `pool_timeout=10`, `pre_ping`, `statement_timeout=15000` per connection, all bounded. Session dependency: commit on success, rollback on any exception (QA test).
+- **Makefile target:** ShellCheck is clean on the expanded recipe. `eval` only receives lines matching `^AEGIS_TEST_[A-Z_]+=[A-Za-z0-9_./:-]+$`, so no shell metacharacter can reach it. Teardown runs from `trap … EXIT`.
+
+### Findings
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| **S1-T04-SEC-01** | **Medium** | `0001_platform`: `audit_log.id` (`GENERATED ALWAYS AS IDENTITY`), `occurred_at` (`DEFAULT now()`), `GRANT SELECT, INSERT` | SR-17, T-21, THREAT_MODEL A6 ("must be tamper-evident"), DATABASE_DESIGN §2.1 ("id … monotonic ordering") | **`aegis_app` chooses `id` and `occurred_at` of the rows it inserts.** `INSERT … OVERRIDING SYSTEM VALUE` is allowed to anyone with `INSERT`, and `occurred_at` is a plain default. Verified (`probe-app-1/2.txt`): (a) a backdated row (2 years), a future row (`9999-01-01`, never purged) and a negative id are all accepted. (b) **Gap filling:** after a rolled-back insert left id 13 unused, a forged `user.role.change` row with `id=13` and `occurred_at` 1 ms before the real row 14 was accepted. By id and by time it is indistinguishable from a genuine earlier event. (c) **Squatting:** inserting ids `last_value+1 … +5` makes every later legitimate insert fail with `23505 duplicate key`, until the sequence passes the range. That includes the purge's own summary insert, so **the purge fails and retention stops**. (d) A forged `audit.retention.purge` summary row (`actor_label='aegis_purge_audit_before'`) is accepted. Existing rows stay immutable, but forged history is no longer detectable, and audit writes can be denied | In `0001_platform`, add a row-level `BEFORE INSERT` trigger `audit_log_stamp` (ENABLE ALWAYS, function `SET search_path = pg_catalog, pg_temp`, `EXECUTE` revoked from PUBLIC). Unless `current_user = 'aegis_owner'`, it sets `NEW.id := pg_catalog.nextval('public.audit_log_id_seq'::regclass)` and `NEW.occurred_at := pg_catalog.now()` (or `clock_timestamp()`), and raises when `NEW.action = 'audit.retention.purge'`. The value of an explicit override is discarded, so squatting and gap filling become impossible. The cost is that each app insert consumes two sequence values. That is cosmetic, or it can be avoided by rejecting rows where `NEW.id <> currval(seq)`. Tests to add (TC-SEC-19 extension): `OVERRIDING SYSTEM VALUE` id and an explicit `occurred_at` are ignored; a forged purge-summary row is refused; the purge still writes its own summary. Update the `models.py` docstring accordingly |
+| S1-T04-SEC-02 | Low | `core/config.py` `_no_password_in_url`; `core/db.py` `build_app_url`, `build_owner_url` (`make_url(...).set(...)`) | SR-16, SR-18 (extends S1-T03-SEC-07) | **URL query parameters override the role and the credential.** SQLAlchemy's asyncpg dialect merges `url.query` into the connect kwargs after username and password. With `AEGIS_DATABASE_URL=…/aegissoc?user=evil&password=zz` the validator passes, because it only checks the userinfo. The owner URL then connects as `user='evil'` with the password `zz` from the URL (`leak2.py` output: kwargs `{'user': 'evil', 'password': 'zz'}`). `?passfile=` and `?host=` are also honoured. Consequences: a password in a plain env var (SR-16), shown by `repr(settings)`, and `env.py`'s "connects as aegis_owner" invariant broken. It fails closed for a non-owner role (`alembic_version` denied, `_GUARD`), and it needs control of the configuration | In the validator, reject the query keys `user`, `password`, `passfile`, `sslpassword` (case-insensitive) with a message that does not echo the value. Better, use an allow-list (e.g. `ssl`, `sslmode`, `application_name`, `connect_timeout`). As defence in depth, `build_*_url` calls `url.difference_update_query(["user", "password", "passfile"])`. Unit tests for both |
+| S1-T04-SEC-03 | Low | `0001_platform.downgrade()` | protocol §6, SR-17, T-21 | **`alembic downgrade base` silently destroys the whole audit trail and all users.** Verified on my DB: 100 audit rows, `downgrade base` exit 0, then after `upgrade head` 0 rows (`owner-probes.txt`). `DROP TABLE` fires no row trigger, so this is the one-command owner path around SR-17. The only control is procedural (§6 forbids downgrade on the persistent DB without approval). `data_loss: none` is accurate for `upgrade` only. `DROP EXTENSION IF EXISTS citext` also drops an extension that `CREATE EXTENSION IF NOT EXISTS` may not have created | In `downgrade()`, refuse (`RAISE EXCEPTION`) when `public.audit_log` or `public.users` holds any row, unless `alembic -x allow_data_loss=yes downgrade …` is given (`context.get_x_argument(as_dictionary=True)`). The disposable cycle runs on empty tables, so it stays green. In the docstring, state `data_loss: none (upgrade); downgrade: refuses on non-empty tables`. Optional: drop `citext` only when no other object depends on it (no `IF EXISTS` masking) |
+| S1-T04-SEC-04 | Low | `Makefile` `test-db-migrate-cycle`; `tests/integration/conftest.py` (`pytest.skip` when a variable is missing) | protocol §6 (cycle is a gate), TC-SEC-19 | **The validation gate fails open.** If any of the five `AEGIS_TEST_PG_*` values does not match the `eval` filter, the line is dropped silently. That happens when the runtime dir path contains a space or a non-ASCII character, as the repo path here does (`Área de Trabalho`). Every integration test then **skips**, and pytest exits **0**. Verified: without `AEGIS_TEST_PG_OWNER_PASSWORD_FILE`, `48 skipped`, `pytest_exit=0`. The filter itself dropped a path with a space. CI or QA could then record a passing migration cycle that ran nothing. Also, the `trap` is installed only after `test-db-up` returns, so a `test-db-up` that fails after starting containers leaves them running (tmpfs, throwaway: Info) | The target exports `AEGIS_TEST_REQUIRE_DB=1`, and the `pg` fixture calls `pytest.fail` (not `skip`) when that is set and a variable is missing. Alternatively, the recipe checks that all five variables are non-empty before `uv run pytest`. Install the `trap` before `test-db-up`. QA should add a negative test (a missing variable makes the target exit non-zero) |
+| S1-T04-SEC-05 | Info | `aegis_purge_audit_before` (one statement, one transaction) + 15 s `statement_timeout` | DATABASE_DESIGN §4, SR-17 (retention runs) | The batch loop does not commit between batches, so batching limits nothing but per-statement work. Measured: 400,000 rows purged in 3.2 s (`probe-app-3.txt`). A backlog above roughly 1.5 to 2 M rows cannot be purged in one call under the app's 15 s timeout, and the call rolls back completely, including the summary row. A compromised app can also keep the loop running by inserting backdated rows concurrently; that is self-DoS and is removed by SEC-01. Concurrent purges may deadlock (one errors) | For the retention worker task: call it with stepwise cutoffs (oldest day first), or `SET LOCAL statement_timeout` for the job transaction. Optionally add a `max_rows` argument, capped server-side |
+| S1-T04-SEC-06 | Info | DB `aegissoc` ACL `=T/aegis_owner`; `template1` `=c/postgres` | DATABASE_DESIGN §6, SR-27 (S1-T12a-SEC-06 residual) | PUBLIC keeps `TEMP` on `aegissoc`, so `aegis_app` creates temp tables and functions. `aegis_app` can still connect to `template1`. `REVOKE CONNECT ON DATABASE template1` by the owner is a silent no-op (datacl unchanged), because it needs the superuser. `statement_timeout`: the per-connection choice is sound (owner is `NOCREATEROLE`, and `ALTER ROLE` was denied). Note that `ALTER DATABASE aegissoc SET statement_timeout = '15s'` **is** allowed to the owner (verified) and would cover connections not made through `build_engine` | **TEMP:** recommended. Add `REVOKE TEMP ON DATABASE aegissoc FROM PUBLIC` to `0001_platform` (verified the owner can; nothing in the app needs temp objects). It removes the `pg_temp` shadowing class and temp-file disk use by the app. **template1:** `01-roles.sh` (superuser) in the next S1-T12 touch. **Timeout:** optional `ALTER DATABASE … SET statement_timeout` as a server-side default, with `env.py` issuing `SET statement_timeout = 0` for long DDL. Maintainer decides |
+| S1-T04-SEC-07 | Info | `audit_log.details jsonb` (no size or content limit) | SR-17 ("details never contains secrets"), SR-18 | Accepted: `repeat('A', 50 MiB)` in `details` (0.7 s, 600 KB after TOAST compression). Whether secrets get into `details` is decided entirely by the writer | **S1-T08:** pass `details` through the S1-T03 redaction denylist and a size cap (e.g. 8 KiB serialised) before insert. Test that a `password`/`token` key is redacted. Optional DB backstop: `CHECK (pg_column_size(details) <= 65536)` |
+| S1-T04-SEC-08 | Info | `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO aegis_app` | least privilege | It is not needed for identity inserts: with `USAGE` revoked, an app insert still succeeded (`probe-app-2.txt`). It lets the app burn ids with `nextval()`, which creates the gaps SEC-01(b) exploits. `ALL SEQUENCES` is also broader than intended | Grant by name only where required. If the SEC-01 trigger calls `nextval` as invoker, keep `USAGE` on `public.audit_log_id_seq` only. Otherwise drop the grant |
+| S1-T04-SEC-09 | Info | `core/config.py` `database_owner_password_file` (optional for every process) | SR-16, DATABASE_DESIGN §6 | Any process that is given `AEGIS_DATABASE_OWNER_PASSWORD_FILE` loads the owner password into memory, including a mis-deployed api or worker. Nothing fails closed on that mistake | **S1-T12:** compose gives the owner secret to `postgres` (init) and `migrate` only. `check-compose` asserts that `api`/`worker` neither mount it nor set the variable. Optionally, the api/worker entrypoint refuses to start when `settings.database_owner_password is not None` |
+| S1-T04-SEC-10 | Info | `aegis_app` `UPDATE` on `users` | — | `LOCK TABLE public.users IN ACCESS EXCLUSIVE MODE` is allowed to the app, because PG grants it with `UPDATE`. That is inherent to the grant and needs the app credential | None now. Covered by the pool and statement timeouts |
+
+### HC-3: opinion on each point of the privilege model (for the maintainer; I approve nothing)
+
+1. **`aegis_owner` owns everything; only the migrate job holds its password.** **Sound; I support it.** Verified: every object, the schema and the DB are owner-owned. The owner is not superuser and cannot create or alter roles or set `session_replication_role`, so a stolen owner password stays inside `aegissoc`. `env.py` forces the username to `aegis_owner` (but see SEC-02), and a non-owner fails closed twice: on `alembic_version` and on `_GUARD`. Condition: the "only the migrate job" half is not enforced yet. It becomes real only with S1-T12 compose and `check-compose` (SEC-09).
+2. **`aegis_app` DML without DDL/TRUNCATE; `audit_log` SELECT+INSERT only.** **Sound; I support it,** with one gap. Grants are exactly `aegis_app=ar` on `audit_log` and SELECT/INSERT/UPDATE on `users`. No DELETE on `users` is stricter than DATABASE_DESIGN §6 ("DELETE on module tables"), and it is justified by deactivation (the doc text should note the exception). There is no CREATE anywhere, and the 40+ bypass probes above were all refused. The gap: INSERT includes control over `id` and `occurred_at` (SEC-01), and `USAGE ON ALL SEQUENCES` is broader than needed (SEC-08).
+3. **Triggers blocking anyone but `aegis_owner`; the owner can UPDATE/DELETE directly.** **Acceptable, and the right design.** The table owner can `ALTER TABLE … DISABLE TRIGGER ALL` or `DROP TABLE` (both verified), so no trigger can bind the owner. Excluding the owner from the trigger would add friction, not protection, and would break the purge path. The residual risk is real: **a compromised owner credential means full, undetectable audit tampering**, and `alembic downgrade base` does it in one command (SEC-03). Mitigations, in order:
+   - (a) credential isolation: owner secret only for `postgres` init and `migrate` (SEC-09);
+   - (b) the downgrade refusal of SEC-03;
+   - (c) owner activity logged off-DB, e.g. `ALTER ROLE aegis_owner SET log_statement = 'all'` in `01-roles.sh` (superuser), with the logs shipped by Fluent Bit later;
+   - (d) longer term, tamper evidence that does not depend on the DB: a hash chain over `audit_log` rows, or a periodic export to append-only storage.
+
+   (c) and (d) are threat-model proposals below, not Sprint 1 requirements.
+4. **Purge function SECURITY DEFINER, `search_path = public, pg_temp`, REVOKE FROM PUBLIC then EXECUTE to `aegis_app`, 90-day floor.** **Sound; I support it.** Every attack class I tried had no effect: search_path, `pg_temp`, function, table and operator shadowing; NULL, infinity and text-coercion arguments; TimeZone and IntervalStyle; the TOCTOU window. The floor does not depend on `retention_policies`. The residual is inherent: a compromised app can purge everything older than 90 days, regardless of policy. It is recorded by an owner-written summary row that the app cannot remove. It is weakened today by SEC-01(c)/(d): the app can stop the purge or forge summary rows, and the SEC-01 fix closes both. `public, pg_temp` without an explicit `pg_catalog` is safe because `pg_catalog` is implicitly first. Writing `pg_catalog, public, pg_temp` would make that explicit, but it is cosmetic.
+5. **`statement_timeout` 15 s per connection from the engine, not at role level; not a security boundary.** **Agree with the reasoning and the label.** `ALTER ROLE` needs CREATEROLE (verified denied to the owner). The app can override it (`SET`, or `ALTER ROLE` on itself, which loses to startup-packet settings for engine connections). It is an availability and safety default. Optional server-side default: `ALTER DATABASE … SET` (SEC-06).
+
+### Scanner results at `a7614f4`
+
+| Scanner | Command | Exit | Result | Raw artefact (scratchpad `…/scratchpad/t04/evidence/`, SHA-256 prefix…suffix) |
+|---|---|---|---|---|
+| Bandit 1.9.4 (src) | `bandit -c pyproject.toml -r src` (export venv) | 0 | No issues; 1,067 LOC; 0 `#nosec` | `bandit.txt` `ada93ece…b3e1d916` |
+| Bandit 1.9.4 (tests) | `bandit -q -s B101 -r tests` | 1 | 5 Low, all test-only and expected: B404/B603 (fixed-argv `subprocess` in `pgtools.py`), B608 (`_count` f-string with constant `where` from the tests, `noqa: S608`), B105/B106 (synthetic `'$argon2id$synthetic'`, `'plain-text-in-env'`) | `bandit-tests.txt` `cf3f7a43…78265977` |
+| pip-audit 2.10.1 (env) | `pip-audit --local` | 0 | No known vulnerabilities (`aegissoc` 0.0.0 skipped, not on PyPI) | `pip-audit-env.txt` `c0c7d417…1e76fd38` |
+| pip-audit 2.10.1 (lock) | `uv export --frozen --no-emit-project` → `pip-audit -r … --no-deps --disable-pip` | 0 | No known vulnerabilities | `pip-audit-lock.txt` `79d30422…3ca07e1e`; `req-lock.txt` `ec973e3a…df962ba7` |
+| Gitleaks v8.30.1 (tree) | `make scan` in the export (`--network none`, ro) | 0 | `no leaks found` | `gitleaks-dir.txt` `9907449a…1864288a` |
+| Gitleaks v8.30.1 (range) | `docker run --rm --network none -v "$PWD/.git:/repo/.git:ro" … git /repo --log-opts=main..a7614f4 --redact` | 0 | `4 commits scanned`, `no leaks found` | `gitleaks-range.txt` `699d3815…cf7594a7` |
+| ShellCheck | expanded `test-db-migrate-cycle` recipe, `-s sh` | 0 | no findings (no new `.sh` files in the diff) | `migrate-cycle.sh` `cf08a541…9879ee3d`; `shellcheck.txt` (empty) |
+| Semgrep, Trivy (fs/image/config), pnpm audit | — | — | **Not run.** Semgrep and Trivy arrive with S1-T13. pnpm audit does not apply (no JS change) | — |
+
+Probe artefacts: `migrate-cycle.txt` `7a4d4293…fee70432`, `probe-app-1.txt` `580ac644…636dcb86`, `probe-app-2.txt` `e2a78219…02f32ea0`, `probe-app-3.txt` `200ae6a6…4aebec85`, `owner-probes.txt` `34af408c…203d6f3c`, `wrong-owner-password.txt` `8f57f7e4…12bf3d76`, `user-override.txt` `e0210d61…e80a6331`. Probe scripts are in `…/scratchpad/t04/attack/`.
+
+`probe-app-1.txt` ends in a traceback because my own script continued after the squat and hit it (SEC-01c). `probe-app-2.txt` ends with `No space left on device` from my 1.5 M-row insert on the 256 MB tmpfs. That was my load test, not a product finding, and the DB was recreated for `probe-app-3.txt`. None of the artefacts contains a secret value. They are in the session scratchpad only, so the retention gap noted in earlier rounds applies.
+
+### Threat-model change proposals (for the maintainer; not applied)
+
+1. **T-21:** add "forged or backdated audit rows by the application role", with the mitigation "the database assigns `id` and `occurred_at`; non-owners cannot write purge-summary rows" (SEC-01). Add TC-SEC-19 cases for it.
+2. **T-21 residual (new line or note):** "compromise of the `aegis_owner` credential allows complete audit tampering (owner bypasses triggers, DROP/downgrade)". Mitigations: owner secret only in init and migrate (SEC-09), downgrade refusal (SEC-03), owner statement logging off-DB, and later off-DB tamper evidence (hash chain or export).
+3. **SR-16:** "connection URLs carry no credential or role in userinfo **or query parameters**" (SEC-02, together with S1-T03-SEC-07).
+4. **Protocol §6:** "the migration-cycle target fails, not skips, when the disposable DB is not configured" (SEC-04).
+
+### Verdict (S1-T04 at `a7614f4`)
+
+| Task | Verdict | Open ≥ High | Open Medium | Open Low / Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **1**: SEC-01 (app controls `id`/`occurred_at`: undetectable backdated forgeries, PK squatting that also stops the purge). Recommended fix in `0001_platform` before merge, while the revision has not been applied anywhere persistent | Low: SEC-02 (query-string `user`/`password` override), SEC-03 (unguarded destructive downgrade), SEC-04 (migration-cycle gate fails open). Info: SEC-05 … SEC-10 |
+
+HC-3 opinion: points 1, 2, 4 and 5 are sound as designed. Point 3 is acceptable with the residual and mitigations stated above. Point 2 should be tightened by SEC-01 and SEC-08. This review approves nothing. HC-3 and the merge stay with the maintainer, and the QA note is separate.
+
+## Re-verification at `3f85acc`: S1-T04 (fix cycle 1 for S1-T04-SEC-01 … SEC-10)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `3f85acc`. Fix diff reviewed: `git diff a7614f4..3f85acc` (14 files, +625/−24; 4 commits `d3f8d41`, `5ecd46f`, `f82c86e`, `3f85acc`) |
+| Date (UTC) | 2026-11-22T21:45Z to 22:10Z |
+| Environment | As in the S1-T04 section: PostgreSQL 16.16, Python 3.12.16 (export venv from `uv sync --frozen --offline`), FastAPI 0.165.0, SQLAlchemy 2.1.9, asyncpg 0.32.0; Bandit 1.9.4; pip-audit 2.10.1; Gitleaks v8.30.1 (Makefile digest); ShellCheck `koalaman/shellcheck:stable` |
+| Method | Clean `git archive 3f85acc` export in the session scratchpad (`…/scratchpad/t04r/repo`). The **only** change: `aegissoc-test` → `aegis-sec-t04` in `Makefile` and `compose.test.yaml`. Own `XDG_RUNTIME_DIR` (0700 scratchpad dirs, so own lock and throwaway secrets). QA's `aegissoc-test` stack ran throughout and was never touched (`docker ps` before, during and after; it is on 172.18.0.0/16, mine on 172.19.0.0/16, and I checked the container IP before every probe). Project `aegissoc` and the real `infrastructure/compose/secrets/` were never touched or read. No `rm -r`. **No bind mount of a non-existent path**: I checked that `.gitleaks.toml` does not exist (it does not, in the repo or the export) and did not mount it. `git status` of the real tree afterwards shows no stray file. A second export (`repo-neg`) with one extra name in `CYCLE_VARS` was used only for the SEC-04 negative probe. Teardown: 0 `aegis-sec-*` containers, volumes or networks left; the throwaway secrets dirs are removed |
+| Requirements / threats | SR-16, SR-17, SR-18, SR-27; DATABASE_DESIGN §2.1, §6; protocol §3, §6; AC-PLAT-08; B-5 / T-21, T-25, T-20 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium; open: 3 Low, Info items listed below).
+
+SEC-01 (the Medium) is **fixed**. Nothing in this cycle blocks the merge of S1-T04. I do recommend two small changes in `0001_platform` **before its first apply to the persistent DB**, because after that they cost a new migration: SEC-11 (use `clock_timestamp()` in the insert guard) and optionally SEC-13 (lock before the emptiness check).
+
+### File-bounds check (§3) and dependencies
+
+`git diff --name-only main..3f85acc` lists 18 paths: `core/db.py`, `migrations/{env.py, script.py.mako, versions/0001_platform.py}`, `platform/{auth,audit}/models.py`, 10 test files under `apps/api/tests/`, `core/config.py`, `Makefile`. `git diff --quiet main..3f85acc -- apps/api/pyproject.toml apps/api/uv.lock` → 0: **no dependency change**. No new shell script.
+
+- `Makefile`: the change stays inside the `test-db-migrate-cycle` target plus its new `override CYCLE_VARS` list.
+- `core/config.py`: **process note.** Commit `5ecd46f` changes the URL validator (`_FORBIDDEN_URL_PARAMS`, `parse_qsl`). That is the SEC-02 fix I recommended, but it goes beyond the maintainer-approved extension (the `database_owner_password_file` setting). The orchestrator or maintainer needs to acknowledge it (compare QA-S1T04-006). This is about scope only, not security.
+- `core/db.py`: `session_depends` imports `fastapi`. That adds a web-framework import to `core.db` (an existing dependency). Whether import-linter contracts allow `core` → `fastapi` is a QA/architecture question, not a security one.
+
+### Status of each finding
+
+| ID | Was | Status at `3f85acc` | Attack-run evidence |
+|---|---|---|---|
+| **S1-T04-SEC-01** | Medium | **Fixed.** Every route I tried now gets a server-assigned `id` and `occurred_at`. The app can no longer forge rows into gaps, squat ids or write the exact purge action. Residual: SEC-11 (new, Low) | `sec01-probes.txt`, `session-probes.txt` (details below) |
+| S1-T04-SEC-02 | Low | **Partially fixed, still Low.** Query-string keys are rejected case-insensitively and after percent-decoding (`USER`, `%75ser`, `u%73er`, `Password`, `host`, `options`, a duplicated key), and the error does not echo the value. **Bypass: the fragment parser differential.** The validator uses `urlsplit`, while the consumer uses SQLAlchemy `make_url`, whose regex does not treat `#` as a delimiter. `…/aegissoc#?password=<pw>&database=aegissoc` passes the validator. SQLAlchemy then hands `password` and `database` to asyncpg, the engine **connected as `aegis_app` to `aegissoc` with the password from the URL** and no password file, and `repr(settings)` contains the password. `…#?user=aegis_owner&database=aegissoc` overrides the role the same way (it failed only for lack of the owner password). Also: a deny-list leaves other asyncpg kwargs reachable (`ssl=disable`, `direct_tls`, `command_timeout`, `timeout`, `server_settings`, `krbsrvname`, `target_session_attrs`). With `?dsn=postgresql://evil:zz@other/db`, the two parsers disagree on the **host** (validator `db`, SQLAlchemy `other`) and on the password. Keys with `\x00`, a leading space or `İ` reach asyncpg but fail closed (unknown kwarg). `build_*_url` still does not call `difference_update_query` | `sec02-url.txt`, `sec02-fragment.txt` (0 occurrences of the password) |
+| S1-T04-SEC-03 | Low | **Fixed** for the reported case. Residual race: SEC-13 (new, Info) | `sec03-downgrade.txt`, `sec03-race.txt` |
+| S1-T04-SEC-04 | Low | **Fixed** | `migrate-cycle.txt`, `sec04-*.txt` |
+| S1-T04-SEC-05 | Info | Unchanged (retention worker task) | — |
+| S1-T04-SEC-06 | Info | **TEMP part fixed.** `datacl` is `{aegis_owner=CTc/aegis_owner,aegis_app=c/aegis_owner}`, and `CREATE TEMP TABLE`, `TEMP VIEW` and `pg_temp.now()` are all refused with `42501`. That removes the whole `pg_temp` shadowing class. `downgrade` does not restore TEMP, which is harmless (stricter). `template1` CONNECT is still open (superuser fix in S1-T12; `CREATE TEMP` there is denied to the app) | `sec01-probes.txt`, `misc-probes.txt` |
+| S1-T04-SEC-07 | Info | Unchanged (S1-T08) | — |
+| S1-T04-SEC-08 | Info | **Fixed.** `REVOKE ALL … FROM PUBLIC` and `GRANT USAGE` on `public.audit_log_id_seq` only, which is the only sequence in `public`. The sequence ACL is `{aegis_owner=rwU/aegis_owner,aegis_app=U/aegis_owner}`. App: USAGE true, SELECT false, UPDATE false. `setval`, `ALTER SEQUENCE … RESTART/MAXVALUE` and `ALTER TABLE … ALTER id RESTART` are all refused. The new `nextval` privilege is assessed below and is not a usable DoS | `sec01-probes.txt` |
+| S1-T04-SEC-09 | Info | Unchanged (S1-T12) | — |
+| S1-T04-SEC-10 | Info | Unchanged (inherent) | — |
+
+### SEC-01 in detail: the `audit_log_insert_guard` trigger
+
+**Forgery routes (as `aegis_app`), all neutralised:**
+- **Plain `INSERT`:**
+  - An explicit `occurred_at = '9999-01-01'` is replaced by `now()`.
+  - `OVERRIDING SYSTEM VALUE` with a forged id and `occurred_at = 2000-01-01` is stored with a fresh id and the current time.
+  - `OVERRIDING USER VALUE` with `id = -5` and 1999 is stored the same way.
+- **`INSERT … SELECT`** squatting six future ids (`last_value+1 … +6`): the six rows got fresh ids, and the **next legitimate insert succeeded** (previously `23505`).
+- **`ON CONFLICT (id) DO NOTHING`** on an existing id: the id is overridden before the conflict check, so the row is stored under a new id. **`ON CONFLICT DO UPDATE`** is refused (`42501`, no UPDATE privilege).
+- **`COPY … FROM STDIN`** with `id` and `occurred_at` columns: the row trigger fires and both values are replaced. `COPY` of the reserved action is refused with `42501`.
+- **Gap filling:** an id burned with `nextval()` cannot be claimed afterwards. The insert with `OVERRIDING SYSTEM VALUE id=<hole>` was stored as `<hole>+1`.
+- **Reserved action:** exactly `audit.retention.purge` is refused with `42501`, also with `actor_label='aegis_purge_audit_before'`. Look-alikes are accepted (SEC-14, Info).
+- **Views, rules, partitions, inheritance, own triggers:** `CREATE VIEW` in `public`, `CREATE TEMP VIEW`, `CREATE RULE`, `CREATE TABLE … INHERITS`, `CREATE OPERATOR` and `CREATE SCHEMA` are all refused. So is a second `BEFORE INSERT` trigger that would sort after the guard (`zz_…`): `42501`, since the app lacks the TRIGGER privilege. No schema exists where `aegis_app` has CREATE, and it has neither TEMP nor CREATE on the DB. So there is no object through which it could route an insert.
+
+**Disabling or replacing the guard: all refused.** `DISABLE TRIGGER`, `ENABLE REPLICA TRIGGER`, `DROP TRIGGER`, `CREATE OR REPLACE FUNCTION`, `ALTER FUNCTION … SET search_path` / `OWNER TO`, and `SET session_replication_role`. All three triggers are `tgenabled = 'A'`.
+
+**Trigger ordering:** `audit_log_insert_guard` is the only `BEFORE INSERT` trigger. `audit_log_immutable` (UPDATE/DELETE) and `audit_log_no_truncate` (TRUNCATE) fire on other events, so they cannot interact. UPDATE, DELETE and TRUNCATE by the app are still `42501`.
+
+**SECURITY INVOKER and `search_path = pg_catalog, pg_temp`: the right choice.**
+- Invoker rights are needed for the `current_user = 'aegis_owner'` test. Under DEFINER, `current_user` would always be the owner.
+- Invoker rights are also why USAGE on the sequence is needed.
+- `nextval`, `now` and the `regclass` cast are schema-qualified to `pg_catalog`, and the sequence name is qualified (`public.audit_log_id_seq`).
+- Operators (`name = unknown`, `text = text`) resolve in `pg_catalog`, which is first. Functions and operators are never looked up in `pg_temp` anyway, and the app can no longer create anything in `pg_temp` (TEMP revoked).
+- A `SET LOCAL search_path = pg_temp, public` before the insert had no effect.
+- `current_user` is a keyword. The only definer function owned by `aegis_owner` is the purge (`proconfig search_path=public, pg_temp`). So the app can reach `current_user = aegis_owner` only through the purge.
+- `EXECUTE` on the guard is owner-only (`{aegis_owner=X}`). Triggers do not need the caller's `EXECUTE`.
+- If the owner role were ever renamed, the guard fails closed: the purge's summary insert would be refused.
+
+**Purge still works and stays correct.** I seeded 25 rows 200 days old, then called `aegis_purge_audit_before(now()-91d)` as the app. It returned 25, left 0 old rows, and wrote a summary row (`actor_type system`, `actor_label aegis_purge_audit_before`, server-assigned id and time). `now()-89d` is still refused (`22023`). The owner path keeps explicit values (`OVERRIDING SYSTEM VALUE id=900000000, occurred_at=2004` is honoured as the owner). That is intended: the owner is trusted and unbound by design (HC-3 point 3).
+
+**Ids are no longer contiguous.**
+- Each app insert consumes two sequence values: the identity default, then the trigger's `nextval`. Consecutive single-row inserts step by 2, and a 7-row ORM batch got ids `…78, 80, …, 90`.
+- Ordering is still **monotonic in insertion order**, which is what DATABASE_DESIGN §2.1 asks ("monotonic ordering"). Commit order was never guaranteed by an identity column.
+- I found nothing that relies on contiguity. `grep` for contiguous, gapless, "no gaps" and "sequential id" in `docs/` and `SECURITY.md` finds only an unrelated AI-output criterion.
+- Purge and pagination are by `occurred_at` and `id` ranges, not counts.
+- Gaps were already normal (rollbacks), and they are now harmless because they cannot be filled.
+- SQLAlchemy batch inserts still map ids correctly: the objects' ids matched the DB rows after `flush()`.
+
+**`nextval` as a new privilege: not a usable DoS.**
+- The sequence is `bigint`, `seqmax = 2^63−1`, no CYCLE, cache 1.
+- Measured burn rate: 1.64 M `nextval`/s in one session. Exhausting the range takes about 178,000 years per session, or about 1,780 years with 100 parallel sessions. Each session is also capped by the 15 s statement timeout and the pool.
+- Burning values only creates gaps, which can no longer be exploited. The app cannot `setval` (no UPDATE) and cannot read `last_value` (no SELECT).
+- `currval`/`lastval` reveal only values the session itself obtained. It can `SELECT` `audit_log` anyway.
+
+**ORM / RETURNING.** `RETURNING id, occurred_at` returns the trigger-modified values. But an ORM object whose `occurred_at` was set client-side keeps the client value in memory after `flush()` (SEC-15, Info).
+
+### Focus checks on the other fixes
+
+- **SEC-03, downgrade guard (`AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE`):**
+  - The comparison is `os.environ.get(...) != "1"`: exact string, no parsing. `true`, `yes`, ` 1`, `1 ` and `01` are all refused (rc 1, tables intact), so the opt-in is hard to trigger by accident.
+  - The check is constant SQL with no interpolation, so it has no injection surface. It tests `EXISTS` rows in `public.users` **or** `public.audit_log`. Both the audit-only case (9 rows) and the users-only case (1 user) were refused.
+  - Empty tables without the variable: downgrade proceeds. With `=1`: tables, functions and triggers are dropped, and `alembic_version` is emptied. Downgrade at base again: rc 0. `upgrade head` afterwards: rc 0.
+  - The refusal message names the variable, not data. No output contained the owner password (0 occurrences).
+  - The harness strips every other `AEGIS_*` variable and sets the opt-in only when `allow_destructive=True`.
+  - Choosing an env var over `-x` is acceptable, but an env var can leak into a long-lived container environment. Proposal for S1-T12: `check-compose` asserts that no service sets it.
+  - Residual: the check-then-drop race (SEC-13).
+- **SEC-02, `session_depends` (commit before response):**
+  - With `scope="function"`, a commit that fails at flush time (CHECK violation) returns **500** with the body `Internal Server Error`: no SQL, no constraint name, no parameter marker.
+  - Contrast: the same route with a bare `Depends(session_dependency(...))` returns **200 `{"status":"ok"}`** for work that was never stored. So the docstring warning is accurate, and `session_depends` is the only safe form. Proposal for QA/S1-T05+: a lint or test that forbids a bare `Depends(get_session)`.
+  - Cancellation: throwing `CancelledError` into the dependency at the `yield` rolls back (a flushed user row was not committed, 0 rows).
+  - Error text: SQLAlchemy `DBAPIError` messages carry the bound parameters (SEC-12, new, Low).
+- **SEC-04, fail-closed Makefile target:**
+  - Full cycle with a runtime dir containing a space and `Área`: 58 passed, `test-db-migrate-cycle: OK`. This used to drop the variable silently.
+  - Full cycle with the runtime dir ``rt $(touch PWNED) `touch PWNED2` ;x' "q" &``: 58 passed, and 0 `PWNED*` files anywhere. There is no `eval`. Values are only `export "$k=$v"`, the `sed` pattern uses fixed names from an `override` list (not overridable on the command line), and the replacement is empty.
+  - Negative copy with an extra required name: `AEGIS_TEST_PG_NOPE missing from test-db-env output; aborting`, make exit 2, and teardown ran.
+  - Lock held by another run: `test-db-up` fails, the trap's `test-db-down` also refuses (lock), make exit 2, and my running stack was **not** torn down. Since the trap is now installed before `test-db-up`, it cannot destroy another run's stack through the lock.
+  - Fixture: `AEGIS_REQUIRE_DB=1` with no `AEGIS_TEST_PG_*` gives `58 errors`, exit 1. Without it, the developer default (`58 skipped`) is unchanged.
+  - Summary-line logic, tested with the exact `case` patterns:
+    - pass: `N passed`, `N passed, M warnings`, `passed + xpassed`;
+    - fail: `skipped`, `failed`, `errors`, `deselected`, `xfailed`, `no tests ran`, `xpassed` only.
+  - `rc` is preserved through the trap (`rc=$?; … || rc=1; exit $rc`).
+  - ShellCheck is clean on the expanded recipe.
+  - Residual (Info, pre-existing design): the lock is held per sub-make, not for the whole cycle, so a concurrent `test-db-up` in the same runtime dir could replace the DB mid-run. That fails the run (closed), it does not pass it.
+- **`ck_users_email_not_empty`:** `''` is rejected (`23514`). `' '` and `'\t'` are accepted. Format validation belongs in the app (S1-T06/T07), so this is not a finding.
+- **Migration cycle:** `make test-db-migrate-cycle` (copy) → **58 passed**, then teardown.
+
+### New findings in `3f85acc`
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T04-SEC-11 | Low | `0001_platform` `audit_log_insert_guard`: `NEW.occurred_at := pg_catalog.now()` | SR-17, T-21 (residual of SEC-01) | `now()` is the **transaction start time**. A connection that opens a transaction and inserts later gets rows stamped with the earlier time, and nothing bounds the transaction age: `idle_in_transaction_session_timeout = 0`, no `transaction_timeout`, and `statement_timeout` does not apply while idle. Verified: in a transaction 3 s old, `clock_timestamp() - occurred_at = 3.005 s`. Session A begins, B inserts and commits 1.2 s later, then A inserts: **A has the higher id (…44 vs …42) but the earlier `occurred_at`**. A compromised app can therefore backdate rows to any moment at which it held a transaction open, up to hours or days. It cannot reach arbitrary past times or fill old gaps. The inversion against id order is detectable, but only if someone checks | In the guard: `NEW.occurred_at := pg_catalog.clock_timestamp()` (or `statement_timestamp()`, which is bounded by the statement). Defence in depth: add `idle_in_transaction_session_timeout` (e.g. `60000`) to the engine's `server_settings`, next to `statement_timeout`. Test: in a transaction older than N s, `occurred_at` is within 1 s of `clock_timestamp()`. Do it before the first persistent apply (it is a migration change) |
+| S1-T04-SEC-12 | Low | `core/db.py` `build_engine` (no `hide_parameters=True`; present since `270c48d`, missed in my first pass) | SR-18, T-25 | SQLAlchemy `DBAPIError` text includes `[parameters: (…)]` with every bound value. Verified with a synthetic marker in `password_hash`: `str(IntegrityError)` contains it (`params-leak.txt`). Wherever the exception text is logged (uvicorn's re-raised traceback, see S1-T03-SEC-01, or any future `logger.exception`/`str(e)`), password hashes, emails and later session or API-key hashes reach the logs. The 500 response itself is clean | `create_async_engine(…, hide_parameters=True)` (and the same for the migration engine in `env.py`). Unit test: a constraint violation's `str(exc)` does not contain a bound marker |
+| S1-T04-SEC-13 | Info | `0001_platform.downgrade()` emptiness check | protocol §6, SR-17 | **Check-then-drop race.** The `EXISTS` check runs under READ COMMITTED and does not see rows that are inserted but not yet committed. The `DROP TRIGGER` then waits for the app's lock and proceeds after the commit. Verified (`sec03-race.txt`): the app inserted a row without committing; `alembic downgrade base` (no opt-in) was still waiting after 6 s; the app committed; downgrade rc 0; `audit_log` **absent, committed row destroyed**. Needs an operator to downgrade while the app is writing, which §6 already forbids | Before the check, `LOCK TABLE public.users, public.audit_log IN ACCESS EXCLUSIVE MODE` (same transaction). The check then sees every committed row, and nothing new can arrive. Optionally `SET LOCAL lock_timeout = '5s'` so it fails fast instead of queueing |
+| S1-T04-SEC-14 | Info | insert guard (exact-match reserved action); `audit_log.action` (no format CHECK) | SR-17, T-21 | `Audit.Retention.Purge`, `audit.retention.purge␠`, `…​`, a leading space and a trailing tab are accepted together with `actor_label='aegis_purge_audit_before'`, `target_type='audit_log'` and a `deleted_count` detail. A reader who displays rows loosely (case-folded, trimmed, rendered) could take one for a real purge record. Genuine summaries remain distinguishable by the exact action | DB `CHECK (action ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$')` (ASCII lowercase dotted). In the guard, also refuse `actor_label = 'aegis_purge_audit_before'` and the `audit.retention.` prefix for non-owners. Can go with SEC-11 into `0001` before the first persistent apply, or into S1-T08 |
+| S1-T04-SEC-15 | Info | `platform/audit/models.py` (`id`, `occurred_at` settable on the ORM object) | SR-17 | The DB value is authoritative, but an `AuditLog` object built with `occurred_at=…` keeps the client value in memory after `flush()` (`session-probes.txt`: in-memory 2000-01-01, DB the current time). If S1-T08 echoes the object (API response, log line, event), it shows a time that was never stored | S1-T08: the audit writer never sets `id`/`occurred_at`. Optionally `mapped_column(..., init=False)` or `eager_defaults=True` plus `session.refresh()`. Unit test: the writer has no such parameters |
+
+### HC-3: re-assessment with the new trigger (for the maintainer; I approve nothing)
+
+**Plain answer: the privilege model you are asked to approve is sound.** With the insert guard, the narrowed sequence grant and TEMP revoked, `aegis_app` can append audit rows but can no longer choose their id or their time outside its own open transaction (SEC-11). It cannot block other writers or the purge, cannot write the exact purge record, and cannot create any object in `aegissoc`. Point by point:
+
+1. **Owner owns everything; only migrate holds its password.** Unchanged: sound. Condition: enforcement of "only migrate" arrives with S1-T12 (SEC-09).
+2. **App DML only; `audit_log` SELECT+INSERT.** **Now sound without the earlier gap.** INSERT no longer implies control of `id`/`occurred_at`. Sequence rights are USAGE on one sequence. TEMP is revoked, and no schema grants CREATE. The residual is inherent to being the writer: the app chooses actor, action, target and details of the rows it adds. Smaller residuals are SEC-11 (transaction-start time), SEC-14 (look-alike actions) and SEC-12 (parameters in error text).
+3. **Triggers bind everyone but the owner; the owner is unbound.** Unchanged: acceptable and the right design. The downgrade guard adds friction against an accidental one-command wipe (with the SEC-13 race). It does not protect against a compromised owner, who can still `DISABLE TRIGGER`, `DROP` or `DELETE`. Mitigations as before: credential isolation, owner statement logging, off-DB tamper evidence.
+4. **Purge (SECURITY DEFINER, 90-day floor).** **Sound, and strengthened.** It still deletes exactly the rows older than the cutoff and writes its summary. Squatting can no longer make the summary insert fail, and the exact summary row can no longer be forged. The app cannot backdate rows into the purge window any more, except within SEC-11. Residual (inherent): a compromised app can purge everything older than 90 days, and that is recorded.
+5. **`statement_timeout` per connection, not a security boundary.** Unchanged: agree. Adding `idle_in_transaction_session_timeout` to the same `server_settings` would also bound SEC-11.
+
+Residual risk list for the decision: owner-credential compromise (full tampering; outside the DB model), SEC-11, SEC-12, SEC-02 (fragment bypass, needs configuration control), SEC-13, SEC-14, SEC-15, and the existing SEC-05/07/09 and `template1` CONNECT.
+
+### Scanner results at `3f85acc`
+
+| Scanner | Command | Exit | Result | Raw artefact (scratchpad `…/scratchpad/t04r/evidence/`, SHA-256 prefix…suffix) |
+|---|---|---|---|---|
+| Bandit 1.9.4 (src) | `bandit -c pyproject.toml -r src` | 0 | No issues; 1,176 LOC; 0 `#nosec` | `bandit.txt` `257fd209…14734514` |
+| Bandit 1.9.4 (tests) | `bandit -q -s B101 -r tests` | 1 | 18 Low, 1 Medium/Low-confidence, all test-only and expected. B608 is the `_count` f-string with constant `where` (unchanged). B404/B603 are fixed-argv `subprocess`, including the new `test_integration_fail_closed.py`. B105/B106 are synthetic literals (`owner-pw-synthetic`, `/nonexistent/owner`, …) | `bandit-tests.txt` `570b382f…9a26dc9c` |
+| pip-audit 2.10.1 (env) | `uv pip freeze` of the export venv → `pip-audit -r … --no-deps --disable-pip` | 0 | No known vulnerabilities (79 packages) | `pip-audit-env.txt` `79d30422…3ca07e1e`; `req-env.txt` `b3edea53…6060037a` |
+| pip-audit 2.10.1 (lock) | `uv export --frozen --no-emit-project` → `pip-audit -r … --no-deps --disable-pip` | 0 | No known vulnerabilities | `pip-audit-lock.txt` `79d30422…3ca07e1e`; `req-lock.txt` `694be8e3…e2473c55` |
+| Gitleaks v8.30.1 (tree) | `make scan` in the export (`--network none`, ro) | 0 | `no leaks found` | `gitleaks-dir.txt` `119fd9eb…1f336b1f` |
+| Gitleaks v8.30.1 (range) | `docker run --rm --network none -v "$PWD/.git:/repo/.git:ro" … git /repo --log-opts=main..3f85acc --redact` (no config mount: `.gitleaks.toml` does not exist) | 0 | `8 commits scanned`, `no leaks found` | `gitleaks-range.txt` `a1464ca1…80e7c5d1` |
+| ShellCheck | expanded `test-db-migrate-cycle` recipe, `-s sh` | 0 | no findings | `migrate-cycle-recipe.sh` `f28098dc…098d4454`; `shellcheck.txt` (empty) |
+| Semgrep, Trivy, pnpm audit | — | — | **Not run.** Semgrep and Trivy arrive with S1-T13. pnpm audit does not apply | — |
+
+Probe artefacts:
+- `migrate-cycle.txt` `eae10321…0c03abb6`
+- `sec01-probes.txt` `a7b5fec3…6876f476`
+- `session-probes.txt` `6143ccc1…d43dbee5`
+- `params-leak.txt` `0799a8b4…1f02bc68` (synthetic marker only)
+- `sec02-url.txt` `d6e84419…907f67a7`
+- `sec02-fragment.txt` `6b051812…e0de1dd9`
+- `sec03-downgrade.txt` `3a5b1383…34df17fb` (its first "users-only" line is a failure of my helper, not of the product; the corrected run follows in the same file)
+- `sec03-race.txt` `6d271176…d052cfe7`
+- `sec04-lock-held.txt` `fdf4bb7a…9633f430`
+- `sec04-missing-var.txt` `276d0b5b…e36a91c2` (the `exit=0` there is grep's status in my pipe; make reported `Erro 1`, exit 2)
+- `sec04-require-db.txt` `6c5fd5a2…0aa6edcb`
+- `sec04-nasty-path.txt` `af8b0698…5ce7502b`
+- `sec04-summary-logic.txt` `175ff162…8719da81`
+- `misc-probes.txt` `1f56719e…fe17dfdb`
+
+Scripts are in `…/scratchpad/t04r/attack/`. No artefact contains a password; every password check was a `grep -cF` count, and all counts are 0. The artefacts live in the session scratchpad only, so the retention gap noted in earlier rounds applies.
+
+### Threat-model proposals (update; not applied)
+
+1. **T-21:** proposal 1 of the S1-T04 section is now implemented. Add the residual "an application role can stamp rows with the start time of a transaction it holds open" and the mitigation (`clock_timestamp()`, idle-in-transaction timeout) (SEC-11).
+2. **SR-16:** extend proposal 3 to "the URL is validated with the same parser that consumes it" (SEC-02 fragment differential).
+3. **SR-18:** "database errors never carry bound parameters into logs (`hide_parameters`)" (SEC-12).
+
+### Verdict (S1-T04 at `3f85acc`)
+
+| Task | Verdict | Open ≥ High | Open Medium | Open Low / Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** (SEC-01 fixed) | Low: SEC-02 (partially fixed: `#` fragment bypass), SEC-11 (transaction-start `occurred_at`), SEC-12 (`hide_parameters`). Info: SEC-05, -06 (template1 only), -07, -09, -10, -13, -14, -15. Fixed: SEC-01, -03, -04, -08, and SEC-06 (TEMP part) |
+
+**Nothing blocks the merge of S1-T04 from the security side.** Recommended before the first apply to the persistent DB (cheap now, a new migration later): SEC-11, and optionally SEC-13 and SEC-14, in `0001_platform`. SEC-02 and SEC-12 can follow in a core touch-up before Sprint 1 closes. The `core/config.py` validator change needs the orchestrator's or maintainer's bounds acknowledgement. This review approves nothing. HC-3 and the merge stay with the maintainer, and the QA note is separate.
+
+## Re-verification at `8f4221f`: S1-T04 (fix cycle 2 for S1-T04-SEC-02, -11, -12, -13, -14)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `8f4221f`. Fix diff reviewed: `git diff 3f85acc 8f4221f` (14 files, +290/−68; 1 commit) |
+| Date (UTC) | 2026-11-23T23:55Z to 2026-11-24T00:15Z |
+| Environment | PostgreSQL 16.16 (`en_US.utf8`, UTF8), Python 3.12, venv from `uv sync --frozen --offline` in the export, SQLAlchemy 2.1.9, asyncpg 0.32.0; Bandit 1.9.4; pip-audit 2.10.1 (`uvx`); Gitleaks v8.30.1 (Makefile digest) |
+| Method | Clean `git archive 8f4221f` export in my own scratchpad dir (`…/scratchpad/sec8f/repo`). The **only** change: `aegissoc-test` → `aegis-sec-t04` in `Makefile` and `compose.test.yaml`. Own `XDG_RUNTIME_DIR` (0700), so I had my own lock and throwaway secrets. QA's `aegissoc-test` stack (172.18.0.0/16) ran throughout. I never touched it, never ran a `test-db-*` target against it, and checked my container IP (172.19.0.3) before the probes. I never touched project `aegissoc` or the real `infrastructure/compose/secrets/`. No `rm -r`, and I mounted no non-existent path. Teardown: `make test-db-down` in the copy, after which no `aegis-sec-*` container, volume or network is left. Probes print no password: leak checks are boolean `in` tests against the throwaway files, and markers are synthetic |
+| Requirements / threats | SR-16, SR-17, SR-18; DATABASE_DESIGN §2.1, §6; protocol §6; AC-PLAT-08 / T-21, T-25 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium). Open: 2 Low (SEC-12 residual, **SEC-16 new**) and Info items.
+
+**Plain answer:** the URL bypass (SEC-02) is closed. Audit timestamps now use the wall clock (SEC-11). The downgrade race is gone (SEC-13). Look-alike reserved actions can no longer be stored (SEC-14). Two gaps remain:
+- **SEC-12 (partial).** `hide_parameters` removes the bound values from SQLAlchemy's message. But PostgreSQL's own `DETAIL: Failing row contains (…)` still carries the whole row, **including `password_hash`**, in every formatted traceback. That is exactly what uvicorn prints (S1-T03-SEC-01).
+- **SEC-16 (new, Low).** The purge summary row is stamped with the **caller's transaction start**. So a compromised app can still backdate the one row that is supposed to be trustworthy.
+
+Neither blocks the merge. I recommend the one-line SEC-16 fix in `0001_platform` before its first persistent apply.
+
+### File-bounds check (§3) and dependencies
+
+The diff touches `Makefile` (the `test-db-migrate-cycle` trap only), `core/config.py`, `core/db.py`, `0001_platform.py`, `platform/{audit,auth}/models.py` and 8 test files. `git diff --quiet main..8f4221f -- apps/api/pyproject.toml apps/api/uv.lock` → 0, so **no dependency change**. `sqlalchemy.engine.make_url` is an existing dependency. **Process note (unchanged from `3f85acc`):** the `core/config.py` validator rewrite goes beyond the maintainer-approved extension. It needs the orchestrator's or maintainer's bounds acknowledgement. This is about scope only, not security.
+
+### Status of each finding
+
+| ID | Was | Status at `8f4221f` | Attack-run evidence |
+|---|---|---|---|
+| **S1-T04-SEC-02** | Low (partial) | **Fixed.** Details below | `sec02-url.txt`, `sec02-redis-fuzz.txt` |
+| **S1-T04-SEC-11** | Low | **Fixed for the app path.** The trigger uses `pg_catalog.clock_timestamp()`. The engine sets `idle_in_transaction_session_timeout = 30s`. Residual on the owner path: SEC-16 (new) | `sec11-probes.txt`, `sec12-engine.txt` |
+| **S1-T04-SEC-12** | Low | **Partially fixed, still Low.** `hide_parameters=True` works: `[SQL parameters hidden due to hide_parameters=True]`, and no marker appears in `str(exc)` or `repr(exc)` for CHECK, NOT NULL or UNIQUE violations. **Residual:** `traceback.format_exception(exc)`, which is what uvicorn and `logging.exception` print, includes the chained `asyncpg` exception with PostgreSQL's `DETAIL`. For a CHECK or NOT NULL violation on `users` that is `Failing row contains (<id>, <username>, x, null, <password_hash>, …)`, so the synthetic `password_hash` marker was present. A UNIQUE violation prints `Key (email)=(<email>) already exists`. `exc.orig.__cause__.detail` and `.as_dict()` carry the same. `migrations/env.py` still has no `hide_parameters`. That is Info only: migrations bind no data, and the downgrade check has no parameters | `sec12-engine.txt`, `sec12-detail.txt` (markers replaced by `<MARKER>` in the printed line) |
+| S1-T04-SEC-13 | Info | **Fixed.** Details below | `sec13-downgrade.txt` |
+| S1-T04-SEC-14 | Info | **Fixed for look-alikes of the exact action; prefix residual stays Info.** Details below | `db-probes-1.txt` |
+| S1-T04-SEC-05, -07, -09, -10, -15 | Info | Unchanged (owners as before) | — |
+
+### SEC-02 in detail: URL allow-list (all attacks via `Settings()` from the environment, then `build_engine` → `dialect.create_connect_args`)
+
+- **Fragments and control characters: all rejected.**
+  - The `#` variants were all rejected: `#?user=`, `?ssl=require#&password=`, `#` alone, and the redis `#&password=`.
+  - Control characters were rejected: `\n`, `\r` and `\x7f`. ` ` and `\x85` were rejected too (through the allow-list, because the value is not one of the allowed modes).
+  - Percent-encoded `%23` and `%0a` are decoded and fail the allow-list.
+  - NUL cannot be carried by an environment variable.
+- **Forbidden keys: all rejected.** These were `?dsn=postgresql://evil:…@other/x`, `?user=aegis_owner`, `?password=<m>`, `?password=` and `?user=` (blank values are judged on the raw keys), plus `host`, `database`, `options`, `server_settings`, `sslmode`, `direct_tls`, `command_timeout`, `application_name` and `x`.
+  - Separator tricks were rejected as well: `&&password=`, `;password=` and `=require`.
+  - Every error message was free of the marker.
+- **Percent-encoding:** `%75ser=` was rejected. `%73sl=require` and `ssl=%72equire` are **accepted** and reach asyncpg as `ssl='require'`. That is harmless, because the key decodes to exactly `ssl` in both parsers. But the comment in `core/config.py` ("`%73sl` is not `ssl` and is rejected") is wrong (Info, documentation only). Values with decoded padding (`require%20`, `%20require`, `require+`) were rejected.
+- **Case and Unicode:** `SSL=`, `REQUIRE`, `Require`, `ſsl` and a Cyrillic `е` in `require` were all rejected. The comparison is exact.
+- **SSL allow-list:** `disable`, `allow`, `prefer`, `true` and duplicate keys (`ssl=require&ssl=disable`, and `ssl=require&ssl=require`, which becomes a tuple in `make_url`) were all rejected. Only `require`, `verify-ca` and `verify-full` are accepted.
+  - Info: `?ssl` and `?ssl=` are accepted as a no-op (`make_url` drops the blank value, so asyncpg gets no `ssl` and uses its default, `prefer`). The same applies to a URL without a query, which is the pre-existing design for the internal network. An operator could misread `?ssl` as "TLS on".
+- **Parser differentials:** the validator now judges **both** parsers' views. Raw `urlsplit` keys must be in the allow-list **and** every `make_url` key and value must be allowed. Disagreements can therefore only cause over-rejection.
+  - `aegis_app?ssl=require@h/db?password=<m>` (`make_url` reads the first `?` as part of the username): rejected.
+  - `…/db?ssl=require?password=<m>`: rejected.
+  - The password is judged by `make_url`, the parser the consumer uses. Userinfo password forms were all rejected: `:<m>@`, `:@`, `x:<m>@h` and `a@b:<m>@h`.
+  - Redis (the consumer will be redis-py, which uses `urlparse`): I fuzzed 1,213,615 userinfo strings for "`make_url` sees no password but `urlparse` does, with no query". **0 hits.** The redis query takes nothing (`?db=3`, `?password=`, `?ssl_cert_reqs=none` rejected, and `unix://…?password=` rejected).
+- **Info, operator-error only (no ID):**
+  - A percent-encoded colon in the username (`aegis_app%3A<m>@h`) is accepted. `make_url` decodes it into the **username** `aegis_app:<m>`, so it would reach the server's auth-failure log as a user name. That is a configuration mistake, not a bypass: the server receives no password from it.
+  - There is no scheme allow-list (`postgresql://` and `sqlite+aiosqlite://` pass the validator). Both fail closed at `build_engine` (no driver), but an explicit `drivername == 'postgresql+asyncpg'` check would be cleaner.
+  - `build_*_url` still lacks `difference_update_query`. The allow-list makes this moot.
+
+### SEC-11 and SEC-12 timeouts in detail
+
+- **App inserts get the wall clock.** In a transaction 3 s old, `occurred_at − now() = 3.007 s` and `clock_timestamp() − occurred_at = 0.0002 s`.
+- **Id order now equals time order.** Session A begins, B inserts 1.2 s later, then A inserts: A has the higher id **and** the later time. The earlier inversion is gone.
+- **Other routes:** a 5-row `INSERT … SELECT` got 5 distinct, non-decreasing stamps. `SET timezone` changes only how times are displayed.
+- **Timeouts through the real `build_engine`:** `SHOW statement_timeout` → `15s` and `SHOW idle_in_transaction_session_timeout` → `30s`. A connection idle in a transaction for 32 s was **terminated** (the next statement failed: the connection was closed).
+- **Not a boundary.** `aegis_app` can `SET idle_in_transaction_session_timeout = 0` and `SET statement_timeout = 0` (both allowed, as HC-3 point 5 already states). A compromised app can also keep a transaction alive with short statements. With `clock_timestamp()` that no longer backdates app rows, so the timeout is only lock and pool hygiene. It does matter for SEC-16.
+- Info (no ID): a row is stamped when it is inserted but becomes visible at commit. A future exporter that pages by `occurred_at > last_seen` could miss rows from long transactions. It should page by `id`, or overlap its windows.
+
+### SEC-13, SEC-14 and the new downgrade code in detail
+
+- **SEC-13, check-then-drop race: fixed.**
+  - Setup: the app inserted a row without committing, then `alembic downgrade base` ran without the opt-in.
+  - After 3 s the downgrade was still waiting. It held `AccessExclusiveLock` on `users` (granted) and waited for it on `audit_log`, all in the same migration transaction.
+  - The app then committed. The downgrade **refused** (rc 1): the refusal names the variable, echoes no row value and contains no owner password. `audit_log` was intact (1 row).
+  - Info residual (no ID): there is no `lock_timeout`. While the downgrade queues, every new reader of the locked tables blocks. My third-party `SELECT` on `users` (the login path) hit its own 2 s `statement_timeout`. This is operator-only (protocol §6 forbids downgrading under load). `SET LOCAL lock_timeout = '5s'` before the `LOCK` would make it fail fast.
+- **TEMPORARY re-grant in `downgrade`: safe.**
+  - `datacl` at head: `{aegis_owner=CTc/aegis_owner,aegis_app=c/aegis_owner}`.
+  - At base, after a destructive downgrade: `…,=T/aegis_owner`. This is exactly the pre-upgrade state, since `01-roles.sh` revokes CONNECT but not TEMP from PUBLIC.
+  - Re-upgrade revokes it again. A **new** app session then gets `42501` on `CREATE TEMP`, and so does a long-lived session opened at base.
+  - The grant uses `format('%I', current_database())`, so there is no injection or wrong-database risk. It runs as the database owner, and only on the destructive path (after the refusal check).
+  - A session that created a `pg_temp.audit_log` while at base keeps it after the re-upgrade. That only shadows **unqualified** names **in its own session**. The qualified insert and the purge (schema-qualified, `search_path = public, pg_temp`) still hit `public` (verified).
+  - Info: if S1-T12 later revokes TEMP in `01-roles.sh` (S1-T12a-SEC-06), this unconditional `GRANT … TO PUBLIC` would make base **wider** than the init state. When that happens, make the downgrade restore the recorded prior ACL or drop the grant.
+- **SEC-14, action format CHECK: fixed for look-alikes.** The stored constraint is `CHECK (action ~ '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$' AND length(action) <= 100)`. The `\.` is a literal dot under `standard_conforming_strings`, and the ORM model's string is identical.
+  - **Reserved action (refused by the guard, `42501`):** the exact action, `\n`, `\r\n`, `\t`, leading and trailing space, `Audit.Retention.Purge` and `AUDIT.RETENTION.PURGE`.
+  - **Refused by the CHECK (`23514`):**
+    - trailing newline: PostgreSQL `$` is end-of-string only, so `auth.login.success\n` is also refused;
+    - zero-width space (leading or trailing), NBSP, `\x0b`, `\x0c`;
+    - look-alike characters: Cyrillic `а`/`е`, `é`, full-width `ａ`/`．`, Kelvin `K`, `ſ`. `[a-z]` is code-point based, not collation based, under `en_US.utf8`;
+    - malformed names: `..`, a leading or trailing `.`, `/`, `-`, `:`, `auth.Login`, a leading digit or `_`, a single segment (`login`), the empty string, and 101 characters (100 is accepted).
+  - The owner is bound by the CHECK too.
+  - The purge still writes its summary (`audit.retention.purge` matches the pattern).
+  - **The CHECK breaks none of the planned names.** Every name in SPRINT_01 S1-T06/T07/T08 and SECURITY SR-17 was stored: `auth.login.success`, `auth.login.failure`, `auth.login.throttled`, `auth.login.repeated_failures`, `auth.logout`, `auth.password.change`, `user.create`, `user.update`, `user.role_change`, `user.role.change`, `user.deactivate`, `user.throttle_reset`, `session.refresh`, `incident.transition`.
+  - Constraint for later sprints: names must stay lower-case ASCII, dotted, with underscores, so no hyphen or camelCase.
+  - **Residual (Info, stays under SEC-14):** prefix look-alikes are accepted together with `actor_label='aegis_purge_audit_before'`, `target_type='audit_log'` and a `deleted_count` detail: `audit.retention.purge_summary`, `audit.retention.purged`, `audit.retention.purge.v2`, `audit.retention.run`, `audit.retention_purge`. The suggestion stands: the guard refuses the `audit.retention.` prefix and that `actor_label` for non-owners (S1-T08 or `0001`).
+  - The CHECK error's `DETAIL` contains the failing row. That is covered by the SEC-12 residual.
+- **`ck_users_email_not_empty` (`!~ '^\s*$'`):** `''`, space, tab, newline, EM SPACE and IDEOGRAPHIC SPACE are refused. **NBSP (`\xa0`), ZWSP and BOM are accepted.** That is Info: format validation belongs in the app (S1-T06/T07), so it is not a finding. The comment "`\s` covers space, tab, newline..." is accurate.
+
+### New findings in `8f4221f`
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T04-SEC-16 | Low | `0001_platform` `aegis_purge_audit_before`: the summary `INSERT` relies on the `occurred_at` default `now()` and runs as the owner, so the insert guard returns early and does not override it | SR-17, T-21 (residual of SEC-11 on the owner path) | The purge is `SECURITY DEFINER` but runs **in the caller's transaction**, so `now()` is the start of the *app's* transaction. Verified (`sec11-probes.txt`): the app opened a transaction, waited 3 s and called the purge. The summary row had `occurred_at − now() = 0` and `clock_timestamp() − occurred_at = 3.015 s`. The app can keep a transaction open without limit (`SET idle_in_transaction_session_timeout = 0` is allowed, or it can keep issuing short statements). So a compromised app can make **the one trusted purge record** show a time hours or days earlier than the real deletion, for example before an incident window. `deleted_count` and `cutoff` stay correct. The 90-day floor also uses the stale `now()`, which is *stricter*, not looser. The inversion against id order is detectable, but only if someone checks | In the purge `INSERT`, add `occurred_at` with `pg_catalog.clock_timestamp()`. Keep `now()` (or `LEAST(now(), clock_timestamp())`) for the floor. Optionally, refuse when `clock_timestamp() - now() > interval '1 minute'`. Integration test: purge called in a transaction ≥ 2 s old writes a summary within 1 s of `clock_timestamp()`. Do it before the first persistent apply of `0001` (afterwards it needs a new migration) |
+
+The SEC-12 residual (PostgreSQL `DETAIL` in chained tracebacks) stays under SEC-12. The fix belongs with S1-T03-SEC-01 (uvicorn re-raise) and the S1-T08/T09 error handling:
+- a `DBAPIError` is logged as type + `sqlstate` + constraint name only, never with its chain or `detail`;
+- a TC-SEC-20 extension checks that a `users` CHECK violation carrying a `password_hash` marker leaves no trace on stdout or stderr under real uvicorn.
+
+The database cannot suppress the row detail while `aegis_app` has `SELECT` on `password_hash`, and it needs that `SELECT` for login.
+
+### Scanner results at `8f4221f`
+
+| Scanner | Command | Exit | Result | Raw artefact (scratchpad `…/scratchpad/sec8f/ev/`, SHA-256 prefix…suffix) |
+|---|---|---|---|---|
+| Bandit 1.9.4 (src) | `bandit -c pyproject.toml -r src` | 0 | No issues identified; 1,218 LOC; 0 `#nosec` | `bandit.txt` `51326994…f4736e80` |
+| Bandit 1.9.4 (tests) | `bandit -q -s B101 -r tests` | 1 | Test-only and expected: B105/B106 on synthetic literals, B404/B603/B607 on fixed-argv `subprocess`. That includes the new `test_makefile_cycle_signals.py`, where `make` is found on PATH (partial path, B607). B608 is the unchanged constant-`where` `_count` | `bandit-tests.txt` `ce27148c…2ca86eab` |
+| pip-audit 2.10.1 (env) | `uv pip freeze` → `pip-audit -r … --no-deps --disable-pip` | 0 | No known vulnerabilities (the only skip is the local editable project) | `pip-audit-env.txt` `3c4de62b…aee6f588`; `req-env.txt` `d619668d…25a03fb5` |
+| pip-audit 2.10.1 (lock) | `uv export --frozen --no-emit-project --no-hashes` → same | 0 | No known vulnerabilities | `pip-audit-lock.txt` `79d30422…3ca07e1e`; `req-lock.txt` `5067464a…fdd4cb87` |
+| Gitleaks v8.30.1 (tree) | `dir /repo --redact` on a clean `git archive 8f4221f` (`--network none`, ro) | 0 | no leaks found | `gitleaks-dir.txt` `34e9700f…ce3d895d` |
+| Gitleaks v8.30.1 (range) | `git /repo --log-opts=3f85acc..8f4221f` and `main..8f4221f` (9 commits), `.git` ro, no config mount | 0 / 0 | no leaks found | `gitleaks-range.txt` `dcf88016…9e08f44e`; `gitleaks-range-main.txt` `78dd04f9…129c64bc` |
+| Gitleaks v8.30.1 (uncommitted `qa/` + `docs/`) | `dir` on the working tree's `qa/` and `docs/` (ro) | 1 | **1 finding, a false positive in QA's untracked file**: `generic-api-key` on `qa/api/db_s1t04/test_qa_insert_guard.py:184`. It is a synthetic marker string assigned to a variable whose name contains `secret` (literal not reproduced here, so this note does not trip the same rule; see the raw artefact). Not a secret, but `make scan` and CI will fail if it is committed as is. The QA owner should rename the variable or use a non-key-shaped marker. I do not grant or write allow-list entries | `gitleaks-worktree-qa-docs.txt` `7693abc2…69a34441` |
+| Unit suite (export) | `pytest tests/unit -q --no-cov` | 0 | 360 passed (includes the new signal-teardown test) | `unit.txt` `39ba4f67…bf297468` |
+| Migration cycle (own DB) | `make test-db-migrate-cycle` (copy, project `aegis-sec-t04`) | 0 | **58 passed**, `test-db-migrate-cycle: OK`, teardown ran | `migrate-cycle.txt` `72a70d30…a142d0d7` |
+| Semgrep, Trivy, pnpm audit | — | — | **Not run**: they arrive with S1-T13; pnpm does not apply | — |
+
+Probe artefacts:
+- `sec02-url.txt` `a417f3a0…48cbdacd`
+- `sec02-redis-fuzz.txt` `76478bff…613fda83`
+- `db-probes-1.txt` `a64216b5…6758a97a` (schema, SEC-14, email)
+- `sec11-probes.txt` `445740d8…ad676825`
+- `sec12-engine.txt` `a2651fbe…961c87ac`
+- `sec12-detail.txt` `722ed2da…14875bb5`
+- `sec13-downgrade.txt` `339987f4…9e28310d`
+
+Scripts are in `…/scratchpad/sec8f/attack/`. No artefact contains a password or a real value. The artefacts live in the session scratchpad only, so the retention gap noted in earlier rounds applies.
+
+### Threat-model proposals (update; not applied)
+
+1. **T-21:** drop the "transaction-start time" residual for app rows (fixed). Add SEC-16: "a `SECURITY DEFINER` writer inherits the caller's transaction time; trusted rows written by owner functions must stamp `clock_timestamp()` explicitly".
+2. **SR-18 / T-25:** extend proposal 3 of `3f85acc`. `hide_parameters` is not enough, because the server's `DETAIL` (failing row, duplicate key) travels in the exception chain. So "database exceptions are logged by type, SQLSTATE and constraint name only".
+3. **SR-17 (naming):** record the action-name grammar `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`, at most 100 characters, as a constraint on every later task that adds an audit action.
+
+### Verdict (S1-T04 at `8f4221f`)
+
+| Task | Verdict | Open ≥ High | Open Medium | Open Low / Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** | Low: **SEC-12** (partial: PostgreSQL `DETAIL` in chained tracebacks, due with S1-T03-SEC-01 at the merge of S1-T06) and **SEC-16 (new**: purge summary stamped with the caller's transaction start). Info: SEC-05, -07, -09, -10, -14 (prefix residual), -15, plus the notes above (`%73sl` comment, `?ssl` no-op, no scheme check, no `lock_timeout`, conditional TEMP re-grant, NBSP/ZWSP emails, `env.py` without `hide_parameters`). Fixed: SEC-01, -02, -03, -04, -08, -11, -13, and SEC-06 (TEMP part) |
+
+**Nothing blocks the merge of S1-T04 from the security side.** I recommend SEC-16 (a one-column change to the purge `INSERT` plus a test) in `0001_platform` **before its first apply to the persistent DB**, while it is still free. The SEC-12 residual is a logging-path fix and stays tied to S1-T03-SEC-01. Two items are outside my role:
+- the `core/config.py` bounds acknowledgement, for the orchestrator or maintainer;
+- the Gitleaks false positive in QA's untracked file, for the QA owner.
+
+This review approves nothing. HC-3 and the merge stay with the maintainer, and the QA note is separate.
+
+## Re-verification at `79f8e1f`: S1-T04 (fix cycle 3: S1-T04-SEC-16, `?ssl` no-op, cycle teardown)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `79f8e1f`. Fix diff reviewed: `git diff 8f4221f 79f8e1f` (5 files, +110/−7; commits `682d6bf`, `79f8e1f`) |
+| Date (UTC) | 2026-11-24T01:00Z to 2026-11-24T01:30Z |
+| Environment | PostgreSQL 16 (disposable, tmpfs), Python 3.12, venv from `uv sync --frozen --offline` in the export, SQLAlchemy 2.1.9, asyncpg 0.32.0, pydantic 2.14; Bandit 1.9.4; pip-audit 2.10.1 (`uvx`); Gitleaks v8.30.1 (Makefile digest, `--network none`) |
+| Method | Clean `git archive 79f8e1f` export in my scratchpad (`…/scratchpad/sec79/repo`). The **only** change: `aegissoc-test` → `aegis-sec-79f` in `Makefile` and `compose.test.yaml`. Own `XDG_RUNTIME_DIR` (`…/sec79/xdg`, 0700), so my own lock and throwaway secrets. QA's stack (project `aegissoc-qa6`, 172.19.0.0/16) ran throughout; I never touched it. My probe script refuses any host outside 172.18.0.0/16 (my container IP was 172.18.0.3). Every signal test sent signals only to the process group of a `setsid` run I started. Each leftover stack of mine was removed with `make test-db-down` in my copy; at the end no `aegis-sec-79f` container, volume or network exists and the secrets dir is gone. No `rm -r`. No password printed: markers are synthetic and leak checks are boolean |
+| Requirements / threats | SR-16, SR-17, SR-18; DATABASE_DESIGN §2.1, §6; protocol §6; AC-PLAT-08 / T-21, T-25 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium). SEC-16 is **fixed**. The `?ssl` no-op is **fixed**. SEC-12 residual is **unchanged** (not touched by this diff). **New: S1-T04-SEC-17 (Low)**, the cycle teardown is still not signal-robust. It is pre-existing (reproduced identically at `8f4221f`), and the `79f8e1f` trap change does not close it.
+
+### File-bounds check and dependencies
+
+The diff touches `Makefile` (one line, the `test-db-migrate-cycle` EXIT trap), `core/config.py` (`_check_url`), `0001_platform.py` (the purge `INSERT` only) and two test files. `pyproject.toml` and `uv.lock` are unchanged, so there is **no dependency change**. `pg_get_functiondef` on my DB confirms that the floor, the null check, the batch loop and the function header did not change. Only the summary `INSERT` changed.
+
+### Status of each finding
+
+| ID | Was | Status at `79f8e1f` | Evidence |
+|---|---|---|---|
+| **S1-T04-SEC-16** | Low | **Fixed.** Details below | `sec16-probes.txt` |
+| S1-T04-SEC-02 (Info notes) | Fixed, Info notes | **`?ssl` / `?ssl=` no-op: fixed.** **`%73sl` comment: corrected** (it now says the key is accepted). Still open, Info only: no driver-scheme allow-list | `validator.txt`, `validator-echo.txt` |
+| S1-T04-SEC-12 | Low (partial) | **Unchanged, still Low.** `core/db.py` and the logging path are not in this diff. The residual (PostgreSQL `DETAIL` in chained tracebacks) stays tied to S1-T03-SEC-01 | — |
+| S1-T04-SEC-04 (cycle fail-closed) | Fixed | The fail-closed behaviour still holds: the full cycle passes, 65 tests. **But see the new SEC-17** about teardown under signals | `migrate-cycle.txt` |
+| S1-T04-SEC-05, -07, -09, -10, -13 (Info), -14 (prefix residual), -15 | Info | Unchanged | — |
+
+### SEC-16 in detail: purge summary timestamp (my DB, at head)
+
+- **Function metadata:**
+  - `prosecdef = true`;
+  - `proconfig = {search_path=public, pg_temp}` (the pin is unchanged);
+  - owner `aegis_owner`;
+  - ACL `{aegis_owner=X, aegis_app=X}` (no PUBLIC).
+  - `pg_catalog.clock_timestamp()` is schema-qualified, so `public` or `pg_temp` cannot shadow it. The app cannot create a function in `public` (`42501`) or a temp object (`42501`).
+- **Long or held transactions, app and owner.** "Δnow" is `occurred_at − now()`; "lag" is `clock_timestamp() − occurred_at`.
+
+  | Caller | Transaction held | Δnow | Lag | `invoked_by` |
+  |---|---|---|---|---|
+  | `aegis_app` | 0 s | 0.005 s | 0.0017 s | `aegis_app` |
+  | `aegis_app` | 3 s | 3.004 s | 0.0004 s | `aegis_app` |
+  | `aegis_owner` | 0 s | 0.003 s | 0.0014 s | `aegis_owner` |
+  | `aegis_owner` | 3 s | 3.004 s | 0.0003 s | `aegis_owner` |
+
+  So the summary row is stamped with the wall clock at purge time, not with the caller's transaction start. At `8f4221f` the same probe was 3.015 s behind.
+- **Multiple purges and interleaving.**
+  - Two purges in one transaction, 1 s apart: distinct stamps, 1.002 s apart, and the later id has the later time.
+  - A second app session inserted a row while my transaction was 2 s old, then I called the purge. The purge row has the highest id **and** the latest time, so id order equals time order.
+- **Batches.** I seeded 12,001 rows 200 days old (owner insert) plus 3 rows 10 days old, then called the purge from a 2 s-old app transaction.
+  - It returned 12,001, which spans 3 batches of 5,000.
+  - What remains: exactly 1 summary row (`deleted_count = 12001`) and the 3 recent rows.
+  - The summary's age after commit was 0.006 s. A transaction-start stamp would have been 2 s or more.
+- **Purge floor: no regression.**
+  - Refused with `22023`: an 89-day cutoff, 90 days minus 1 s, `infinity`, an owner 89-day cutoff, and an 89-day cutoff after `SET timezone`.
+  - Accepted: exactly 90 days.
+  - NULL is refused with `22004`.
+  - In a 2 s-old transaction, `clock_timestamp() − 90 days` is **refused**. The floor still uses the transaction-start `now()`, which is the stricter direction. That is correct.
+- **Reserved action and tampering: no regression.**
+  - The app's `audit.retention.purge`, ` audit.retention.purge` and `AUDIT.RETENTION.PURGE` are refused (`42501`).
+  - An app-supplied `occurred_at = 2000-01-01` is overridden (the stored year is 2026).
+  - App `UPDATE` and `DELETE` of the summary row are refused (`42501`).
+  - `SET search_path = pg_temp, public` before the purge changes nothing (the summary is fresh: 0.002 s).
+- **Residual (Info, no ID).** The row is stamped at the end of the delete loop but becomes visible only at commit. A caller can delay that commit, and the deletions become visible at the same moment. This is inherent and harmless: the record never claims an earlier time than the real deletion. As before, an exporter should page by `id`.
+- The new integration test `test_purge_summary_row_is_not_backdated_by_a_long_transaction` (2 s hold, `lag < 1.5`) would fail against the `8f4221f` function. The threshold is not flaky, because the lag is measured after commit from a separate connection.
+- **Timing note:** the fix landed in `0001_platform` before any persistent apply. As recommended, no new migration is needed.
+
+### Validator in detail (`_check_url` at `79f8e1f`)
+
+**The change.** Every raw `parse_qsl(urlsplit(v).query, keep_blank_values=True)` pair must now have an allowed key **and** an allowed value. The `make_url` check is unchanged.
+
+**`database_url` cases**
+
+- **Blank or valueless keys: all rejected.**
+  - `?ssl`, `?ssl=`, `?ssl=&ssl=require`, `?ssl=require&ssl=`;
+  - `?ssl=require&=` (an empty key), `?=require`, `?ssl==require`, `?ssl=require=`.
+- **Encoded forms.**
+  - Accepted, and asyncpg receives exactly the allowed mode: `%73sl=require`, `ssl=%72equire`, `%73%73l=require` and `ss%6C=verify-full`. Both parsers decode these identically, and the updated comment now says so.
+  - Rejected: `ssl%3Drequire`, `ssl%3D=require`, `ssl=require%26password%3D<M>`, `ssl=require%00`, `%20` padding, and `+` padding (`+` decodes to a space in both parsers).
+- **Duplicate keys and other separators: rejected.** `ssl=require&ssl=disable`, `ssl=require&ssl=require` and `ssl=require;ssl=disable` (Python 3.12 splits on `&` only, so the value fails).
+- **Case and modes: rejected.** `SSL=require` is rejected, and so are `disable`, `prefer`, `allow`, `true` and `0`. Accepted: `require`, `verify-ca`, `verify-full`.
+- **Accepted as harmless.** Empty segments (`?ssl=require&`, `?&ssl=require`, `?ssl=require&&`) are accepted, and asyncpg gets `ssl='require'`. With no `ssl` at all, only `?`, `?&` and `?&&` pass. That is the same as a URL without a query (the internal-network default).
+
+**Parser differentials**
+
+- `make_url` and `urlsplit` disagree about `?` in userinfo and in the path. Each such URL is now judged by both parsers, so a disagreement can only make the validator reject more:
+  - `aegis_app?ssl=require@h/db` is rejected: `urlsplit` sees the value `require@h/db`, which is not allowed. At `8f4221f` this URL was rejected only through `make_url`.
+  - Also rejected: `aegis_app?ssl@h/db?ssl=require`, `…/db?ssl=require@x`, `…/d?b`, `…/db?ssl=re?quire` and `?ssl=require?password=<M>`.
+- `?ssl=require&host=evil` is rejected.
+- **Fuzz.** I tried 252,719 query strings: every combination of up to 3 tokens from 23 tokens, plus 240,000 random draws (120,000 each of 4 and 5 tokens). The tokens include `%73`, `%3D`, `%26`, `+`, `%20`, `%00`, `?`, `#`, `;` and `S`.
+  - 39 were accepted.
+  - **0 bad.** Every accepted string either yields asyncpg `ssl` in the allow-list with no other connect argument, or is a pure-separator no-op.
+
+**`redis_url` cases**
+
+- Rejected: `?ssl`, `?ssl=require`, `?=`, `?db=3`, `?password=<M>` and `redis://:<M>@…`.
+- Accepted as harmless no-ops: `?` and `?&` (redis-py's `parse_qsl` sees nothing).
+
+**No value echo**
+
+- All rejection messages are fixed text: "query string is restricted to an allow-list (allowed keys: ssl)" or "must not contain a password". No marker appears in `str(e)` or `repr(e)` of the `ValidationError`, or in `e.errors(include_input=False)` / `e.json(include_input=False)`.
+- `e.errors()` **with** the default `include_input=True` does contain the submitted URL. That is unchanged from `8f4221f` (verified there too), and the `Settings` docstring already requires `include_input=False`. It is Info and already covered by SR-18 / SEC-12 proposal 2.
+
+**Info, no ID (not changed by this diff)**
+
+- `postgresql+asyncpg://aegis_app@h,evil/db?ssl=require` is accepted, and asyncpg receives `host='h,evil'` (multi-host). Host selection is the operator's configuration by design, so this is not a bypass of the query allow-list.
+- When the URL carries no `ssl`, asyncpg falls back to the process environment: `PGSSLMODE`, `PGSSLROOTCERT`, `PGPASSWORD`, `PGPASSFILE`/`~/.pgpass` and `PGSERVICEFILE` (`asyncpg/connect_utils.py`, lines 601–705). With the password-file design, `PGPASSWORD`/`.pgpass` matters only when no `*_PASSWORD_FILE` is set (the `ci` env). Proposal for S1-T12 `check-compose`: no service sets `PG*` variables.
+- There is still no driver-scheme allow-list (unchanged; it fails closed at `build_engine`).
+
+### Makefile trap change in detail
+
+**The change.** At the start of the EXIT handler the shell runs `trap "" INT TERM HUP`. It then runs `$(MAKE) -C "$(CURDIR)" test-db-down`, and `rc` is preserved.
+
+- **Injection.** The handler body is make-expanded `$(MAKE)` and `$(CURDIR)` inside a single-quoted trap string. The new `trap "" …` uses double quotes inside the single quotes, which is correct and adds no expansion. Pre-existing Info, operator-only: a checkout path containing `'` would break the quoting. A space and `Á` (this repo) work.
+- **Lock.** Unchanged. `test-db-up`, `test-db-env` and `test-db-down` each take `flock -n` separately.
+- **Normal and single-signal runs.**
+  - The full cycle passes (65 passed, `test-db-migrate-cycle: OK`) and tears down.
+  - A single SIGINT to the run's process group right after the containers became healthy: teardown ran, exit 2, and no container, volume, network or secrets dir was left.
+- **The new SEC-17 (below) reproduces at `79f8e1f`.**
+  - A **single** SIGHUP, or a **single** SIGTERM, delivered while `test-db-env` runs left the stack **up**. The containers stayed `healthy` with their throwaway secrets dir in place.
+  - **One** extra SIGINT during teardown (`Stopping` printed) also left it up: compose reported `Error while Stopping`, and the teardown `make` failed with `Erro 130`.
+  - A burst of INT, TERM and HUP made compose report `got 3 SIGTERM/SIGINTs, forcefully exiting`.
+  - The single-TERM case is **identical at `8f4221f`** (`sig-8f-TERM.summary` has the same hash as `sig-single-TERM.summary`), so this is pre-existing and not a regression.
+
+### New findings in `79f8e1f`
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T04-SEC-17 | Low | `Makefile` `test-db-migrate-cycle` EXIT handler and `TEST_GUARD` (`flock -n`) | Protocol §6 ("always torn down"), SR-24 hygiene; T-21 n/a | The teardown can still leave the disposable stack running, in two reproduced ways. **(a) Lock self-collision.** A single INT, TERM or HUP to the foreground process group while `test-db-up` or `test-db-env` runs kills the sub-make, but its `docker` child, which inherited lock fd 9, is still exiting. The EXIT handler's `test-db-down` then hits `flock -n`, prints "another make test-db-* run is in progress (lock held)", exits 1 and removes nothing. Reproduced with one HUP and with one TERM at `79f8e1f`, and identically at `8f4221f`. **(b) Compose is not shielded.** `trap ""` makes the shell and the child `make` ignore the signals, but `docker compose` is a Go program, and Go's `signal.Notify` re-enables ignored INT and TERM. So one more Ctrl-C during teardown (the terminal sends it to the whole foreground group) cancels `compose down`, and the stack stays up. That is exactly the "repeat signals" case the commit message says it hardens. **Impact:** containers stay up on a tmpfs volume with throwaway credentials in the user's 0700 runtime dir, with no published port. The next `test-db-up` removes them, and nothing persistent is exposed. So it is Low, not blocking | In the EXIT handler: (1) take the lock **blocking with a timeout** for the teardown (`flock -w 60`, for example through an internal variable that `TEST_GUARD` honours), or hold one lock for the whole cycle and let the sub-targets skip relocking; (2) run the teardown outside the terminal's process group so terminal signals cannot reach compose (`setsid -w $(MAKE) … test-db-down`, util-linux, already a de-facto dependency via `flock`); (3) retry `test-db-down` once on failure, and if it still fails print a clear "stack may still be running: run make test-db-down" on stderr. Test: a scripted run that sends one TERM during `test-db-env` and one INT during `Stopping` asserts that no `aegissoc-test` container, volume or network remains. Owner: implementer, S1-T04 follow-up or S1-T12 (the Makefile is in S1-T12 bounds too) |
+
+QA notes (Info, outside my write scope; for the QA owner):
+- Bandit on the untracked `qa/api/db_s1t04/` flags `qa/api/db_s1t04/test_qa_url_validator.py:259`. It writes a fixed-name file `qa-default-pw` under `$TMPDIR` or `/tmp` (B108, `noqa`'d). In a shared `/tmp`, a pre-planted symlink could redirect the write. Prefer `tmp_path`.
+- `pickle` (B403) is only `dumps` of a repr, so it is harmless.
+- The Gitleaks false positive from the last round in `test_qa_insert_guard.py` is **gone**: QA renamed it. But my own `8f4221f` section quoted that literal and now tripped the same rule (`docs/security/reviews/sprint-01.md:1209`). I reworded my sentence so the literal is not reproduced. The re-scan of `qa/` + `docs/` is clean.
+
+### Scanner results at `79f8e1f`
+
+| Scanner | Command | Exit | Result | Raw artefact (scratchpad `…/scratchpad/sec79/ev/`, SHA-256 prefix…suffix) |
+|---|---|---|---|---|
+| Bandit 1.9.4 (src) | `bandit -c pyproject.toml -r src` | 0 | No issues identified; 1,223 LOC; 0 `#nosec` | `bandit.txt` `3fa9a2e0…dfdf359d` |
+| Bandit 1.9.4 (tests) | `bandit -q -s B101 -r tests` | 1 | Test-only and expected: B105/B106 on synthetic literals, B404/B603/B607 on fixed-argv `subprocess`, B608 constant `_count`. Same set as `8f4221f` | `bandit-tests.txt` `a945264e…fa238cf7` |
+| Bandit 1.9.4 (untracked `qa/api/db_s1t04/`) | `bandit -q -s B101 -r qa/api/db_s1t04` (working tree) | 1 | Test-only: B404/B603/B607 subprocess, B105/B106 synthetic, B311 `random` in a fuzz, B112, B403 (`pickle.dumps` only), B108 ×2 (one is a DB-side `COPY … TO '/tmp/…'` expected to fail; one is the fixed `/tmp` name noted above) | `bandit-qa.txt` `9a271c9c…b6eb4d74` |
+| pip-audit 2.10.1 (env) | `uv pip freeze` → `pip-audit -r … --no-deps --disable-pip` | 0 | No known vulnerabilities | `pip-audit-env.txt` `79d30422…3ca07e1e`; `req-env.txt` `b3edea53…6060037a` |
+| pip-audit 2.10.1 (lock) | `uv export --frozen --no-emit-project --no-hashes` → same | 0 | No known vulnerabilities | `pip-audit-lock.txt` `79d30422…3ca07e1e`; `req-lock.txt` `5067464a…fdd4cb87` (same as `8f4221f`) |
+| Gitleaks v8.30.1 (tree) | `dir /repo --redact` on a clean `git archive 79f8e1f` | 0 | no leaks found | `gitleaks-dir.txt` `cb42951c…0997c422` |
+| Gitleaks v8.30.1 (range) | `git /repo --log-opts=8f4221f..79f8e1f` and `main..79f8e1f`, ro | 0 / 0 | no leaks found | `gitleaks-range-8f4221f.txt` `da73315c…1a217ba5`; `gitleaks-range-main.txt` `86653c7a…013e2715` |
+| Gitleaks v8.30.1 (working tree `qa/` + `docs/`, including all untracked QA evidence) | `dir` on `qa/` and `docs/` (ro) | 1, then 0 | First run: 1 `generic-api-key` hit in **my own** previous note (line 1209, quoting QA's old literal); none in `qa/`. After my rewording: **no leaks found** | `gitleaks-worktree-qa-docs.txt` `8a1dbf57…bdcea2c7`; `gitleaks-worktree-qa-docs-after.txt` `8ca1b3a6…f7330606` |
+| Unit suite (export) | `pytest tests/unit -q --no-cov` | 0 | 363 passed | `unit.txt` `67306863…6cfe2309` |
+| Migration cycle (own DB) | `make test-db-migrate-cycle` (copy, project `aegis-sec-79f`) | 0 | **65 passed**, `test-db-migrate-cycle: OK`, teardown ran | `migrate-cycle.txt` `6dbda568…9302552f` |
+| Semgrep, Trivy, pnpm audit | — | — | **Not run**: they arrive with S1-T13; pnpm does not apply | — |
+
+Probe artefacts:
+- `sec16-probes.txt` `34aa3ba4…1d77ae51`
+- `validator.txt` `449d961b…26b87a9a`
+- `validator-echo.txt` `41b7a43f…b382a9ef`
+- signal runs:
+  - `sigstorm-pytest.log` `9cc965b2…a8aa0d4f` and `.summary` `5234ec09…9b51b926`
+  - `sig-int1.log` `a13de708…6dd1b4c8` and `.summary` `935c56aa…dc463997`
+  - `sig-single-INT.summary` `e45a4fc9…81c14866`
+  - `sig-single-HUP.log` `3d916d85…2be0cd62` and `.summary` `5d7476ac…44a3cc1e`
+  - `sig-single-TERM.summary` and `sig-8f-TERM.summary`, both `a92497a1…a1fe8932`
+
+Scripts are in `…/scratchpad/sec79/attack/` (`sec16.py`, `validator.py`, `echo.py`, `sigstorm.sh`, `sig2.sh`). No artefact contains a password. The artefacts live in the session scratchpad only, so the retention gap from earlier rounds applies.
+
+### Threat-model proposals (update; not applied)
+
+1. **T-21:** the SEC-16 note proposed at `8f4221f` can now read as a satisfied control: "trusted rows written by owner functions stamp `clock_timestamp()` explicitly (done for `aegis_purge_audit_before`)".
+2. **Protocol §6 / DEVSECOPS:** "always torn down" should be stated as best effort under SIGKILL and repeated terminal signals until SEC-17 is fixed, with the manual `make test-db-down` as the documented recovery.
+3. **S1-T12 `check-compose`:** no service environment sets `PG*` (asyncpg environment fallbacks) or `AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE` (the latter is an existing proposal).
+
+### Verdict (S1-T04 at `79f8e1f`)
+
+| Task | Verdict | Open ≥ High | Open Medium | Open Low / Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** | Low: **SEC-12** (partial, unchanged: PostgreSQL `DETAIL` in chained tracebacks, due with S1-T03-SEC-01 at the merge of S1-T06) and **SEC-17 (new**, pre-existing: cycle teardown not signal-robust). Info: SEC-05, -07, -09, -10, -14 (prefix residual), -15, plus the notes above (no scheme check, `PG*` environment fallbacks, multi-host string, `errors()` with input, no `lock_timeout`, conditional TEMP re-grant, NBSP/ZWSP emails). Fixed: SEC-01, -02 (incl. the `?ssl` no-op), -03, -04, -08, -11, -13, **-16**, and SEC-06 (TEMP part) |
+
+**Nothing blocks the merge of S1-T04 from the security side.** SEC-16 is fixed in `0001_platform` before any persistent apply, and the validator change is strictly tighter with no regressions. SEC-17 is a test-harness hygiene defect with no persistent exposure. I recommend fixing it in the next Makefile touch (S1-T04 follow-up or S1-T12), but it need not hold the merge. The `core/config.py` bounds acknowledgement from earlier rounds is still with the orchestrator or maintainer. This review approves nothing. HC-3 and the merge stay with the maintainer, and the QA note is separate.
+
+## Re-verification at `0505c07`: S1-T04 (fix for S1-T04-SEC-17, cycle teardown)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `0505c07`. Fix diff reviewed: `git diff 79f8e1f 0505c07` (1 commit, 1 file: `Makefile`, +4/−2) |
+| Date (UTC) | 2026-11-24T01:50Z to 2026-11-24T02:35Z |
+| Environment | GNU Make 4.3, dash `/bin/sh`, util-linux 2.37.2 (`flock`, `setsid`), Docker Compose 2.40.3, PostgreSQL 16 (disposable, tmpfs), Python 3.12, venv from `uv sync --frozen --offline` in the export; Bandit 1.9.4; Gitleaks v8.30.1 (Makefile digest, `--network none`) |
+| Method | Clean `git archive 0505c07` export in my scratchpad (`…/scratchpad/sec05/repo`). The **only** change: `aegissoc-test` → `aegis-sec-05` in `Makefile` and `compose.test.yaml` (project, secrets dir name, lock name, two comments). Own `XDG_RUNTIME_DIR` (`…/sec05/xdg`, 0700), so my own lock and throwaway secrets. The control runs used my `79f8e1f` copy from the last round (project `aegis-sec-79f`, own XDG). Signals went only to the process group of a run I started in its own session (with INT and QUIT reset to default, see the harness note), or to a pty I created. I never touched QA's stack or processes. Each leftover of mine was removed with `make test-db-down` in my copy. At the end no `aegis-sec-05` or `aegis-sec-79f` container, volume or network exists and both secrets dirs are gone. No `rm -r`. No password printed |
+| Requirements / threats | Protocol §6 ("always torn down"); AC-PLAT-08; SR-24 hygiene; S1-T04-SEC-17 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium). **S1-T04-SEC-17 is fixed**: both reproduced causes are closed, and the exact scenario that reproduced the bug at `79f8e1f` (same harness, re-run as a control) is clean at `0505c07`. **New: S1-T04-SEC-18 (Low)**, a side effect of the new teardown wait: a second cycle that fails fast on the lock now waits and then tears down the **first** run's stack. At `79f8e1f` it did not.
+
+### File-bounds check and dependencies
+
+`git diff --name-only 79f8e1f 0505c07` lists only `Makefile`. Inside it, exactly two places changed: the `flock` line in `TEST_GUARD` (`-n` → `-w "$${AEGIS_TEST_LOCK_WAIT:-0}"`) and the `test-db-migrate-cycle` EXIT handler (`down()` helper with `AEGIS_TEST_LOCK_WAIT=20 setsid -w`, one retry, final hint). No source, test, compose, CI, scanner or dependency change. The working-tree `Makefile` equals the commit.
+
+### Signal attacks on the real recipe (my copy, `0505c07`)
+
+Harness note: a `bash … &` job inherits `SIG_IGN` for INT and QUIT, and a non-interactive shell cannot re-trap a signal that was ignored on entry. My first matrix therefore did not exercise INT (it ran with INT ignored, raw output kept as `matrix-v1-INTignored.txt`). It was also triggered too early, because `pgrep -f test-db-env` matches the recipe shell's own argv. The results below are from the corrected harness (`sig3.sh`): the run is started through a launcher that resets INT/QUIT to default (run `SigIgn` = `0x1001000`, which is PIPE and XFSZ only). Phases are detected by the sub-make's exact argv (`make … -s test-db-env`, `uv run pytest`).
+
+| # | Phase hit | Signals to the run's process group | Exit | Left (containers / volumes / networks / secrets dir) |
+|---|---|---|---|---|
+| 1–3 | `test-db-up` (secrets written, before compose) | one INT / one TERM / one HUP | 130 / 143 / 129 | 0 / 0 / 0 / no (each) |
+| 4–5 | `test-db-up` during `compose up --wait` | one INT / one HUP | 130 / 129 | 0 / 0 / 0 / no |
+| 6–8 | `test-db-env` (the SEC-17 (a) case) | one INT / one TERM / one HUP | 130 / 143 / 129 | 0 / 0 / 0 / no |
+| 9–11 | `pytest` (3 s in) **plus 3 more of the same signal during teardown** | INT+3 INT / TERM+3 TERM / HUP+3 HUP | 130 / 143 / 129 | 0 / 0 / 0 / no |
+| 12 | `test-db-env` TERM, then 3 INT during `Stopping` (the test proposed in SEC-17) | TERM + 3 INT | 130 | 0 / 0 / 0 / no |
+| 13 | `test-db-env` burst INT, TERM, HUP, then 5 INT during teardown | 3 + 5 | 130 | 0 / 0 / 0 / no |
+| 14–15 | Natural teardown after a passing run (`OK` printed) | 3 INT / 5 TERM during `Stopping` | 130 / 143 | 0 / 0 / 0 / no; the 65 tests had passed |
+| 16–24 | `test-db-env`, repeated 3× each with TERM, HUP and INT, then 3 INT during teardown | 9 runs | non-zero | **9/9 clean** |
+
+- **Control at `79f8e1f`, same harness** (`ctl79.txt`): `test-db-env` + one TERM → **stack left** (2 containers, 2 volumes, 1 network, secrets dir), with "lock held" from the EXIT handler. The SEC-17 test (TERM, then 3 INT during teardown) → **stack left**, same message. At `0505c07` the same cases are clean. So the harness reproduces the old defect, and the fix closes it.
+- **Cause (a), lock self-collision: closed.** The EXIT handler's `test-db-down` now waits up to 20 s for the interrupted sub-make's `docker` child to release fd 9. No run printed "lock held" or "teardown failed".
+- **Cause (b), compose not shielded: closed.** The teardown `make` runs in its own session. Signals to the run's group (rows 9–15, up to 5 extra signals) never reached `compose down`. No "Error while Stopping" and no "forcefully exiting". The exit status still reflects the interruption (130/143/129) even when the tests had passed, so the run fails closed.
+- **Real terminal hang-up** (`ptyclose.py`, the run on a fresh pty, then the master is closed) at `compose up --wait`, at `test-db-env`, during `pytest` and during `Stopping`: **4/4 clean**. The trace (`pty-mon-trace.txt`) shows that only the session leader (`make`) gets the HUP. The cycle runs on until a write to the dead tty fails under `set -e`, then the EXIT handler tears down. That is slower (about 27 s) but complete. An interactive shell that forwards SIGHUP to its jobs is the group-signal case in the table.
+- **SIGKILL to the run's group during `Stopping`** (`e4b.txt`): the run dies with 137. The teardown `make` (sid = its own pid, ppid becomes 1) survives and finishes. Nothing is left. This orphaning is intended and bounded. SIGKILL **before** the handler runs still leaves the stack; that is inherent.
+
+### Lock behaviour and `AEGIS_TEST_LOCK_WAIT`
+
+- **Default stays fail-fast** (`extra.txt` E1): with a foreign holder on the lock, `make test-db-up` and `make test-db-down` refuse in 6 ms with "lock held".
+- **Bounded under a foreign holder** (E2): a holder takes the lock during `pytest` and keeps it for 60 s. The run finishes 58 s after the holder took the lock (rest of pytest + 2 × 20 s). It prints "lock held" twice and then "teardown failed; run make test-db-down", exits non-zero, and **does not touch the stack while someone else holds the lock**. No loop, no hang. The retry is a fixed `down || down`.
+- **Value handling** (`flock -w "$VAR" 9`, so always exactly one argv word; locale `pt_BR.UTF-8`; a holder kept the lock throughout):
+  - Unset, empty, `0`, `-0` → immediate refusal.
+  - Shell metacharacters (`0;id`, `$(id)`, a backtick `id`), option-like (`-n`, `-w 0`, `--`, `-E`), `abc`, `2.5` (locale decimal), `1 ` → `flock` usage error, exit 64.
+  - `-1`, `inf`, `nan`, `99999999999999999999` → timer error, exit 71.
+  - All of these **fail closed**, with the misleading text "lock held". Nothing executes, because the value never reaches a shell parser.
+  - Accepted, and they wait: `1,5` (locale decimal, 1.5 s), ` 1` (1 s), `0x5`, `86400`, `1e6`, `1e9`, `4294967296` (stopped by my 3 s `timeout`). So a large value makes the user's **own** `make test-db-*` block, but only while another process holds the lock. That is Info: whoever controls the environment already controls `PATH`.
+- **The teardown's `20` is caller-overridable** (part of SEC-18). A shell prefix assignment loses to a make command-line variable inherited through `MAKEFLAGS`.
+  - Mock and real recipe: `make test-db-migrate-cycle AEGIS_TEST_LOCK_WAIT=0`, or `MAKEFLAGS='AEGIS_TEST_LOCK_WAIT=0'`, makes the teardown sub-make see `0`. The real run (E3) tears down with no wait: "lock held" ×2, then "teardown failed", stack left. That reopens SEC-17 (a).
+  - `…=1e9` makes the teardown wait up to about 31 years per attempt if the lock is held.
+  - A plain exported `AEGIS_TEST_LOCK_WAIT` does **not** override it (verified: the sub-make sees `20`).
+  - Passing the value as a sub-make **argument** (`$(MAKE) … AEGIS_TEST_LOCK_WAIT=20 test-db-down`) wins over both forms (verified with the mock).
+- **Symlink, lock file and TOCTOU.** Lock creation (`exec 9> .aegis…lock`, cwd-relative inside the owner-checked runtime dir) is unchanged. The checks on the runtime dir and the secrets dir still run **before** the lock is taken, so the wait widens the check-to-use window from milliseconds to up to 20 s. That matters only when the runtime dir is writable by others. That is exactly the existing **S1-T12a-SEC-13** (no group/other-write check), and its fix also covers this. No new symlink issue.
+
+### Cross-run isolation (two cycles of my own copy, same project, same XDG, same lock)
+
+| Commit | Run A starts while run B is in … | A | B | Who removed B's stack |
+|---|---|---|---|---|
+| `0505c07` | `test-db-up` (compose creating/waiting) | `test-db-up`: "lock held"; then its EXIT teardown **waits, gets the lock when B's `test-db-up` ends, and removes B's stack** ("removed … secrets") | **fails** ("lock held" on its next step), rc 2 | **A's teardown (new behaviour)** |
+| `79f8e1f` | `test-db-up` | "lock held" twice (up and teardown both fail fast), rc 2 | **passes**, 65 passed, rc 0 | nobody |
+| `0505c07` | `pytest` (lock free) | `test-db-up` takes the lock, runs `down --volumes` first and recreates; A passes | fails: 4 failed, 60 errors | A's `test-db-up` (**pre-existing**) |
+| `79f8e1f` | `pytest` | `test-db-up` takes the lock, wipes and recreates; the two runs then interfere and A also fails in pytest, rc 2 | fails: 5 failed, 56 errors | A's `test-db-up` (**pre-existing**) |
+
+(`cross.txt`, `cross-pytest.txt`; the first `pytest` row of `cross.txt` was triggered too early, for the same argv reason, and was re-run.) The E3b probe shows the same effect against a leftover stack: a run whose `test-db-up` was refused later removed a stack it had not created. In every case the victim run **fails closed**: no false pass, nothing persistent, only throwaway credentials on tmpfs. So this is Low.
+
+### New findings in `0505c07`
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T04-SEC-18 | Low | `Makefile` `test-db-migrate-cycle` EXIT handler (`AEGIS_TEST_LOCK_WAIT=20 setsid -w … test-db-down`, run unconditionally) | Protocol §6; the cycle must never tear down a stack it did not start (review brief); SR-24 hygiene; regression introduced by the SEC-17 fix | **(1)** The EXIT handler tears down even when this run's own `test-db-up` was refused on the lock. With the new 20 s wait, it then takes the lock as soon as the other run's `test-db-up` ends and removes **that** run's stack. The other run fails. Reproduced at `0505c07`; at `79f8e1f` the same race left the first run passing. **(2)** The `20` is a shell prefix assignment, so `make test-db-migrate-cycle AEGIS_TEST_LOCK_WAIT=0` (or `MAKEFLAGS`) brings the fail-fast teardown and SEC-17 (a) back, and a huge value makes the teardown wait for as long as a foreign holder keeps the lock. Related pre-existing behaviour, same root cause (per-sub-target locking): a cycle started during another run's `pytest` wipes that stack in its `test-db-up` (`down --volumes`), at both commits. Impact: a disposable same-user stack is lost, and the victim fails closed. Low | (a) Take one lock for the **whole cycle** **before** installing the EXIT trap. For example, open the lock file on another fd and `flock -n` it, so that a second cycle exits before it can ever tear anything down. The sub-targets need a way to skip relocking: either an internal guard variable passed only as a sub-make argument, or let them accept an fd the parent already holds. (b) Or, minimally, set `owned=1` only after this run's `test-db-up` returned 0, and skip the teardown when `owned` is not set (`test-db-up` itself cleans up its own partial state). (c) Pass the wait as a sub-make argument (`$(MAKE) … AEGIS_TEST_LOCK_WAIT=20 test-db-down`), which beats `MAKEFLAGS` and the command line (verified), or use a non-overridable internal name. (d) Optionally validate the user-facing value (`case $$v in ''|*[!0-9]*) …`, cap it at, say, 600) so that an error does not print "lock held". Test: start cycle B, start cycle A while B is in `test-db-up`, assert B passes and A fails with "lock held" and removes nothing; and `make test-db-migrate-cycle AEGIS_TEST_LOCK_WAIT=0` plus the TERM-at-`test-db-env` case still leaves nothing. Owner: implementer, the same Makefile follow-up or S1-T12 |
+
+Info, no ID: the "lock held" text is printed for every `flock` failure, including the usage errors (64) and the timer errors (71) above. It should distinguish them.
+
+### Scanner results at `0505c07`
+
+| Scanner | Command | Exit | Result | Raw artefact (scratchpad `…/scratchpad/sec05/ev/`, SHA-256 prefix…suffix) |
+|---|---|---|---|---|
+| Bandit 1.9.4 (src) | `bandit -c pyproject.toml -r src` on a clean `git archive 0505c07` | 0 | No issues identified; 1,223 LOC; 0 `#nosec` (no Python changed) | `bandit.txt` `121da8f1…402d9f2c` |
+| Gitleaks v8.30.1 (tree) | `dir /repo --redact` on a clean `git archive 0505c07` (ro, `--network none`) | 0 | no leaks found | `gitleaks-dir.txt` `4abc92d1…922ab1d5` |
+| Gitleaks v8.30.1 (range) | `git /repo --log-opts=79f8e1f..0505c07` and `main..0505c07` (ro) | 0 / 0 | no leaks found (1 commit; 12 commits) | `gitleaks-range.txt` `22a13775…b19799c5`; `gitleaks-range-main.txt` `f707bd48…4b681bfa` |
+| Migration cycle (own DB) | `make test-db-migrate-cycle` (copy, project `aegis-sec-05`) | 0 | **65 passed**, `test-db-migrate-cycle: OK`, torn down, nothing left | `migrate-cycle.txt` `144886e8…f16dc676` |
+| Secret hygiene in all my logs | grep for 43-char base64url tokens and `password` contexts | — | Only paths and test names (false positives); no secret value | — |
+| pip-audit, Semgrep, Trivy, pnpm audit | — | — | **Not run**: no dependency change (pip-audit unchanged from `79f8e1f`); Semgrep and Trivy arrive with S1-T13; pnpm does not apply | — |
+
+Probe artefacts (same directory):
+- signal matrices: `matrix3.txt` `d790cfea…b9dc26e6`, `repeats.txt` `aaaa3072…d0a5921e`, `matrix-v1-INTignored.txt` `e70804dc…c13484cf` (invalid INT runs, kept)
+- control at `79f8e1f`: `ctl79.txt` `05b3c48c…bb1b7e8d`
+- lock probes: `extra.txt` `0e678da9…9e8a5828`
+- SIGKILL: `e4b.txt` `91731d24…b081ef9a`
+- pty hang-up: `pty.txt` `58a58993…0c06fafd`, `pty-mon-trace.txt` `075fb62a…9f9d5101`
+- cross-run: `cross.txt` `e3356fc7…de22703e`, `cross-pytest.txt` `f9bed3d3…8692c736`
+
+Scripts in `…/sec05/attack/`:
+- `sig3.sh` `6933a107…8f7a8ccb`
+- `matrix3.sh` `7f7cb4f8…cd578b2d`
+- `sig3-ctl79.sh` `6aa01a6f…b1ce7d40`
+- `extra.sh` `ffca578f…3f7e081d`
+- `e4.sh` `11c79fc3…7f75fc2d`
+- `cross.sh` `58ccb69d…6216a94f`
+- `ptyclose.py` `05b90155…18826cba`
+
+The artefacts live in the session scratchpad only, so the retention gap from earlier rounds applies.
+
+### Threat-model proposals (update; not applied)
+
+1. **Protocol §6 / DEVSECOPS:** proposal 2 from `79f8e1f` can be narrowed. "Always torn down" now holds under repeated terminal signals and hang-up. It still does not hold under SIGKILL before the handler runs, or for concurrent cycles on the same project until SEC-18 is fixed. `make test-db-down` stays the documented recovery.
+2. **QA harness note** (for TC authors): signal tests must not start the run as a plain `&` job (INT is then ignored), and phase detection must not use `pgrep -f <target>`, which matches the recipe shell's argv.
+
+### Verdict (S1-T04 at `0505c07`)
+
+| Task | Verdict | Open ≥ High | Open Medium | Open Low / Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** | Low: **SEC-12** (partial, unchanged, due with S1-T03-SEC-01 at the merge of S1-T06) and **SEC-18 (new**: the teardown wait removes a concurrent run's stack; the `20` can be overridden from the make command line). Info: SEC-05, -07, -09, -10, -14 (prefix residual), -15, the notes carried from `79f8e1f`, and the "lock held" message on `flock` usage errors. Fixed: SEC-01, -02, -03, -04, -08, -11, -13, -16, **-17**, and SEC-06 (TEMP part) |
+
+**Nothing blocks the merge of S1-T04 from the security side.** SEC-17 is fixed and verified by attack, including a control that still reproduces at `79f8e1f`. SEC-18 is a Low harness-isolation regression with no persistent exposure, and the victim run always fails closed. I recommend fixing it in the next Makefile touch, before Sprint 1 closes, with a whole-cycle lock taken before the trap and the wait passed as a sub-make argument. It need not hold the merge. This review approves nothing. HC-3 and the merge stay with the maintainer.
+
+## Re-verification at `2ac47f3`: S1-T04
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `2ac47f3`. Diff reviewed: `git diff 0505c07..2ac47f3` (1 commit, 2 files: `Makefile` +11/−3, `apps/api/tests/unit/tooling/test_makefile_cycle_signals.py` +50) |
+| Date (UTC) | 2026-11-24T02:30Z to 2026-11-24T02:45Z |
+| Environment | GNU Make 4.3, dash `/bin/sh`, util-linux 2.37.2 (`flock`, `setsid`), GNU coreutils 8.32 (`mktemp`), GNU grep 3.7, Docker Compose 2.40.3, PostgreSQL 16 (disposable, tmpfs), Bandit 1.9.4, Gitleaks v8.30.1 (Makefile digest, `--network none`) |
+| Method | Clean `git archive 2ac47f3` export in my scratchpad (`…/scratchpad/r2ac/wt Área`, path with a space and non-ASCII). The **only** change: `aegissoc-test` → `aegissoc-sec2ac` in `Makefile` and `compose.test.yaml` (project, secrets dir name, lock name, comments). Own `XDG_RUNTIME_DIR` (`…/r2ac/xdg2`, 0700), so my own lock and secrets, and own `TMPDIR`. Logic attacks used the real recipe with `MAKE=` pointing at a logging fake (`…/r2ac/fakemake`, `run.sh`), the same technique as the new unit tests. I never touched QA's stack (`aegissoc-qa8`) or the `aegissoc-test` project. At the end no `aegissoc-sec2ac` container, volume or network exists, the secrets dir is gone and no `tmp.*` file is left. No `rm -r`. No password printed |
+| Requirements / threats | Protocol §6 ("always torn down"); AC-PLAT-08; SR-24 hygiene; S1-T04-SEC-17, S1-T04-SEC-18; QA-S1T04-022, -023 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium). **SEC-18 part (1) is fixed for the reproduced case.** A second cycle refused on the lock now removes nothing, and the first run passes. Part (d), the value validation, is fixed. **SEC-18 stays open (Low), narrowed.** Part (2), where the command line or `MAKEFLAGS` overrides the teardown's `20`, is unchanged. The per-target lock root cause can still be reached in two ways when a non-default `AEGIS_TEST_LOCK_WAIT` is set (R1 and R2 below). SEC-17 stays fixed. New: three Info items. No new Low or higher.
+
+### File-bounds check
+
+`git diff --name-only 0505c07 2ac47f3` lists only `Makefile` and the unit test. The Makefile changes are the two `TEST_GUARD` lines (`lw=` plus the `case` check, and `flock -w "$$lw"`) and the start of the `test-db-migrate-cycle` recipe (`mktemp`, `skip`, `rm -f` in the EXIT handler, stderr capture and `grep`). No source, compose, CI, scanner or dependency change.
+
+### Attacks and results
+
+| # | Attack | Result |
+|---|---|---|
+| A1 | Real race (copy): cycle B, then cycle A started while B's containers were `health: starting` | A: "lock held", "another run holds the lock; not tearing its stack down", rc 2. **B passes** (65 passed, rc 0). Nothing left. At `0505c07` A removed B's stack (SEC-18 (1)): **closed** |
+| A2 | Real baseline cycle (copy) | 65 passed, rc 0. Containers, volumes, network and secrets dir removed. Temp file removed |
+| A3 | Spoof the skip (fake): lock text on up's **stdout**; lock text on stderr with up rc 0; `make --trace`, `-d`, `--debug=j`, `-n` (does make echo the recipe, which contains the text, to stderr?) | No skip in any case. Only stderr is captured, the check is gated on up rc ≠ 0, and make's trace and dry-run output go to stdout (0 matches on stderr). The text is a fixed string from `TEST_GUARD`. Compose stderr carries only the fixed project's names, so a false positive after the stack exists needs a hostile Docker daemon (out of scope) |
+| A4 | Inverse (fake): up fails for another reason ("boom") | Teardown runs once (log shows `test-db-down LW=20`). Correct, because a partial up must be cleaned |
+| A5 | `mktemp`: mode and name; `TMPDIR` nonexistent; `TMPDIR` read-only; `TMPDIR` with a space and `$(id)` | File `-rw------- tmp.XXXXXXXXXX` (random name, `O_EXCL`). With a missing or read-only `TMPDIR`, `mktemp` fails and `set -e` exits **before** the trap and before any sub-make (log empty, nothing created). A weird `TMPDIR` is quoted and nothing is executed. The temp file is removed in every path except SIGKILL |
+| A6 | Signals during up (fake, own session): INT, TERM, HUP, KILL | INT/TERM/HUP: exit 130/143/129, teardown once, temp file removed. KILL: no handler (expected), the `0600` temp file is left in `TMPDIR` (I-1) |
+| A7 | Content of the temp file | Only `test-db-up` stderr: compose progress lines (project, container, volume and network names) and make error lines. The "throwaway secrets in …" line goes to stdout. No password, token or secret file content (checked in A2's output) |
+| A8 | `AEGIS_TEST_LOCK_WAIT` fuzz, real `TEST_GUARD` (`make test-db-env`, own XDG, no stack): `""`, `0`, `0009`, `08`, `09`, `9999`, `10000`, `00000`, `-1`, `+5`, `" 5"`, `"5 "`, `1e3`, `0x10`, `1.5`, `1\n2`, `5\n`, Arabic-Indic `٣`, fullwidth `１`/`０`, `²`, `ⅷ`, `$(id)`, backticks, `*`, `?`, `[0-9]`, under `C.UTF-8` and `pt_BR.UTF-8`; also as a make command-line variable (`'1;id'`) | Accepted: empty (defaults to 0), and 1 to 4 ASCII digits. Everything else is refused with the new message before `flock`, nothing executes (dash matches bytes, so multibyte digits never match `[0-9]`). `00000` is refused for length, which is consistent with "0-9999". With a foreign holder, `0`, `0003`, `08` wait 0.008 s, 3.008 s and 8.008 s (leading zeros are not read as octal). The maximum is a 9999 s self-imposed wait, not a security issue |
+| A9 | SEC-18 (2) re-test: `make test-db-migrate-cycle AEGIS_TEST_LOCK_WAIT=0`; and `MAKEFLAGS='AEGIS_TEST_LOCK_WAIT=0'` with the `20` prefix against a held lock (copy) | **Unchanged.** The teardown sub-make receives `AEGIS_TEST_LOCK_WAIT=0` in `MAKEFLAGS`, and the guarded target fails in 0.008 s instead of waiting 20 s. That reopens SEC-17 (a) for a caller who sets it |
+| R1 | Real (copy): cycle B running; cycle A with `AEGIS_TEST_LOCK_WAIT=30` started during B's up, then **one INT to A while its up waits on the lock** | A's EXIT handler runs, because a signal skips the grep path. It waits up to 20 s, takes the lock when B's up ends, and **removes B's stack** ("removed … secrets"). B then fails on "lock held" at `test-db-env`, rc 2. Nothing left. **SEC-18 (1) residual** |
+| R2 | Real (copy): the same, with no signal (A just waits 30 s) | A's up gets the lock after B's up and its pre-clean `down --volumes` **wipes B's stack**. Then B's teardown wipes A's stack, so A fails at `test-db-env`. Both fail closed, nothing left. This is the pre-existing per-target lock root cause from SEC-18. It is now reachable with a documented, validated variable |
+| A10 | `set -eu` and trap ordering; hostile environment | `ef` and `skip` are assigned before the trap and `up` before it is used, so `set -u` is safe in the handler. `ef`, `skip` and `up` cannot be injected from the environment because the recipe assigns them. Every expansion is quoted. `grep -q` with a fixed ASCII pattern does not depend on the locale (GNU grep 3.7 ignores `GREP_OPTIONS`). Edge case (I-3): when the cycle's stderr is **closed** (`2>&-`), `cat … >&2` fails, `set -e` exits, `skip` is still 0, and the handler tears down after a lock refusal (fake log shows `test-db-down`) |
+
+### New findings (all Info, no ID required)
+
+| # | Severity | Location | Reference | Finding | Suggestion |
+|---|---|---|---|---|---|
+| I-1 | Info | `Makefile` `test-db-migrate-cycle`, `ef="$$(mktemp)"` | SEC-04 policy ("no /tmp fallback"), SR-24 hygiene | The temp file goes to `$TMPDIR` or `/tmp`, not the validated runtime dir. It is `0600` with a random name, and its content is not secret. It is left behind on SIGKILL. The path is opened a second time by `2>"$$ef"`. In a sticky `/tmp` that is safe. If the user points `TMPDIR` at a shared directory that is not sticky, another user could swap in a symlink between `mktemp` and the redirect | `mktemp -p "$${XDG_RUNTIME_DIR:?}"` (that dir is already the trust anchor), or drop the file once a whole-cycle lock exists |
+| I-2 | Info | same, `2>"$$ef" … cat` | Usability and diagnostics | Compose progress during `up --wait` (up to 120 s) is no longer live. When a signal arrives during up, the captured stderr is never printed, because the handler deletes it without a `cat` | Print the file in the EXIT handler before `rm`, or `tee` it |
+| I-3 | Info | same, `cat -- "$$ef" >&2` under `set -e` | SEC-18 (1) | If stderr is closed, `cat` fails before the `grep`, and the handler then tears down after a lock refusal | Run the `grep` and set `skip` **before** `cat`, and use `cat … >&2 \|\| :` |
+
+### SEC-18 status (proposed update for its row in `open-findings.md`; I did not edit that row)
+
+Partially fixed at `2ac47f3`. (1) The reproduced case (a refused cycle removes the other run's stack) is closed, verified by A1. Residual: R1 (a signal while up waits) and R2 (a waited-for up wipes the other run), both only when `AEGIS_TEST_LOCK_WAIT` > 0. (2) The command-line or `MAKEFLAGS` override of the teardown's `20` is unchanged (A9). (d) Validation is done (A8). The remaining fix is the one already proposed: one lock for the whole cycle, taken before the EXIT trap, and the wait passed as a sub-make argument (`$(MAKE) … AEGIS_TEST_LOCK_WAIT=20 test-db-down`). That also removes the need for the grep and the temp file (I-1, I-3).
+
+### Scanners (raw output)
+
+```
+$ gitleaks git range 0505c07..2ac47f3   (--redact --no-banner, --network none, repo read-only)
+INF 1 commits scanned.
+INF scanned ~2449 bytes (2.45 KB) in 74ms
+INF no leaks found
+exit=0
+$ gitleaks dir clean export of 2ac47f3 (git archive)
+INF scanned ~1806021 bytes (1.81 MB) in 1.07s
+INF no leaks found
+exit=0
+$ bandit -q -r src            (export, apps/api)
+(no output) exit=0
+$ bandit -r src tests/unit/tooling/test_makefile_cycle_signals.py -f json
+SEVERITY.HIGH 0, MEDIUM 0, LOW 11 (B404/B603/B607 subprocess and B101 assert, all in the test file; src clean)
+$ pytest tests/unit/tooling/test_makefile_cycle_signals.py   (export)
+5 passed in 0.39s
+```
+
+Artefacts: `…/scratchpad/r2ac/gitleaks.txt`, `bandit.txt`, `bandit.json`, `E1.txt` (baseline), `E2-A.txt`/`E2-B.txt` (A1), `E4b-A.txt`/`E4b-B.txt` (R1), `E4-A.txt`/`E4-B.txt` (R2), `log.*` (fake runs). The scratchpad is session-scoped. If these artefacts must be kept, the orchestrator should copy them into `qa/reports/sprint-01/evidence/`.
+
+### Threat-model change proposals
+
+None new. The proposal from `0505c07` stands: "always torn down" does not hold under SIGKILL, or for concurrent cycles with a non-zero `AEGIS_TEST_LOCK_WAIT`, until the whole-cycle lock exists.
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Open Low/Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** | Low: SEC-12 (partial, unchanged), **SEC-18 (narrowed**: R1/R2 with a non-default wait; command-line override of the `20`). Info: I-1, I-2, I-3 above, plus the items carried from earlier rounds. Fixed: SEC-17 (still holds), SEC-18 (1) reproduced case, SEC-18 (d) |
+
+**Nothing blocks the merge of S1-T04 from the security side.** QA-S1T04-022 and -023 are fixed as described, and nothing else changed in the diff. The SEC-18 residual is test-harness isolation on a disposable, same-user stack. It needs a non-default variable or a command-line override, and the victim always fails closed. Fix it with the whole-cycle lock in the next Makefile touch (before Sprint 1 closes). This review approves nothing. HC-3 and the merge stay with the maintainer.
+
+## Addendum 2026-11-24: re-verification at `504116f`: S1-T04
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `504116f`. Diff reviewed: `git diff 2ac47f3 504116f` (1 commit, 2 files: `Makefile` +20/−20, `apps/api/tests/unit/tooling/test_makefile_cycle_signals.py` +44/−24) |
+| Date (UTC) | 2026-11-25T00:25Z to 2026-11-25T00:45Z (2026-11-24 local) |
+| Environment | GNU Make 4.3, dash `/bin/sh`, util-linux 2.37.2 (`flock`, `setsid`), Python 3.12, Bandit 1.9.4 (repo venv), Gitleaks v8.30.1 (Makefile digest, `--network none`, repo read-only) |
+| Method | Static review of the diff, then probes on a clean `git archive 504116f` copy in my scratchpad, where the only change is the rename `aegissoc-test` → `aegissoc-sec504` (project, secrets dir, lock, comments; diff in EV-S01-T04-066). Own `XDG_RUNTIME_DIR` (0700), and a fake `docker` and `uv` on `PATH` that log their argv, whether fd 9 is open and the value of `AEGIS_CYCLE_LOCK`. **No real container, no live DB, no real lock and no real secrets dir were touched.** I never set `AEGIS_CYCLE_LOCK` on a real run. The QA agent's stack and the `aegissoc-test` lock were not used. No `rm -r`. No password printed |
+| Requirements / threats | Protocol §6 ("always torn down"); AC-PLAT-08; SR-24 hygiene; SR-16/SR-17 only as context (no DB code changed); S1-T04-SEC-17, -18; QA-S1T04-024 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium). **S1-T04-SEC-18 is fixed.** The whole cycle now holds one lock, taken before the EXIT trap, which closes the reproduced case, both residuals R1 and R2, and the `AEGIS_TEST_LOCK_WAIT` override of part (2). **SEC-17 still holds.** SEC-16 is still in place at HEAD. **New:** S1-T04-SEC-19 (Low), the `AEGIS_CYCLE_LOCK=1` marker can be forged to skip the lock; S1-T04-SEC-20 (Info), an orphaned teardown after SIGKILL runs unlocked; S1-T04-SEC-21 (Info), `pytest` inherits the lock fd.
+
+### File-bounds check
+
+`git diff --name-only 2ac47f3 504116f` lists only `Makefile` and the unit test. The Makefile changes are:
+- `TEST_GUARD`: the lock block is wrapped in `if [ "${AEGIS_CYCLE_LOCK:-}" != 1 ]`, and the wait check runs in a `LC_ALL=C` subshell.
+- `9>&-` on the three `docker compose` calls.
+- The `test-db-migrate-cycle` recipe: `TEST_GUARD` first; sub-makes take `-C "$(CURDIR)" AEGIS_CYCLE_LOCK=1 … 9>&-`; the temp file, the grep, `skip` and the 20 s teardown wait are gone; `pytest` runs from `$(CURDIR)/$(API_DIR)`.
+
+No source, migration, compose, CI, scanner or dependency change. SR-16/SR-17 code is untouched.
+
+### Task checks
+
+| # | Question | Result |
+|---|---|---|
+| 1 | Is SEC-18 fixed? | **Yes.** A second cycle started during the first one's `compose up` or `pytest` refuses in 8 ms ("lock held") with **0** docker calls, and the first passes (062 P2, P3). Manual `test-db-up`/`-down`/`-env` during a cycle refuse (P4). R1, an INT while waiting with `AEGIS_TEST_LOCK_WAIT=30`: exits before the trap, no call, the other run passes (065). R2, a waiting run: its first call comes after the other run's final `down` has finished, and both pass (065). Part (2): the teardown is `AEGIS_CYCLE_LOCK=1` and no longer locks, so `make … AEGIS_TEST_LOCK_WAIT=0 test-db-migrate-cycle` tears down normally (065). The sub-make argument `AEGIS_CYCLE_LOCK=1` wins over `AEGIS_CYCLE_LOCK=0` on the cycle command line and in `MAKEFLAGS` (062 P7), so a caller cannot make the sub-makes deadlock on their parent's lock |
+| 2 | Can `AEGIS_CYCLE_LOCK=1` skip the lock on top-level targets? | **Yes.** The env form, the command-line form and the `MAKEFLAGS` form all work on `test-db-down` while a cycle holds the lock and is in `pytest`. Each runs `compose down --volumes` on the project and removes the secrets dir (062 P5). `AEGIS_CYCLE_LOCK=1 make test-db-migrate-cycle` runs a full unlocked cycle over the running one, including the pre-clean `down --volumes`, new secrets and a teardown (P6). Real risk: same-uid, explicit opt-in, disposable tmpfs stack, and the victim fails closed. This is not a privilege boundary: the same user can already run `docker compose` directly. It is a footgun, though, for an exported shell or CI variable, or for an agent copying the sub-make line. → **S1-T04-SEC-19, Low** |
+| 3 | Does fd 9 leak into children? | `docker` never sees fd 9 (`fd9=closed` on every call, 062 P1). The sub-makes get `9>&-`. **`uv run pytest` inherits fd 9** (`fd9=OPEN:…lock`), so a detached descendant keeps the lock after the cycle exits: the next cycle refused for 8 s (063). This fails closed. → **S1-T04-SEC-21, Info**. The `$(…)` around `test-db-env` is a subshell of the lock holder, which is harmless |
+| 4 | `setsid -w` teardown on INT/TERM | INT and TERM to the group during `pytest`, HUP during `compose up`, and INT followed by 3 INT during teardown: the teardown ran to completion each time (2 `down` calls, both finished), and the secrets dir was removed (064). A second cycle started **during** the teardown was refused with no call, because the parent shell still holds the lock while its EXIT handler runs. SIGKILL of the cycle group during the teardown: the setsid'd teardown survives and finishes, but the lock is released at once (the teardown has `9>&-`). Run B, started 0.2 s later, got its secrets dir removed by A's orphan while it was in `pytest` (064). → **S1-T04-SEC-20, Info** (a SIGKILL-only regression: before, the teardown took the lock itself) |
+| 5 | TOCTOU on the secrets dir under `XDG_RUNTIME_DIR` | No new issue. The checks (runtime dir real, owned, not a symlink; secrets dir not a symlink and owned) still run in every sub-make, now under the parent's lock, and all file operations stay cwd-relative. `mkdir -m 700` fails on an existing name or symlink under `set -e`. The check-to-use window before `flock -w` is unchanged from `2ac47f3`, and it matters only with a group/other-writable runtime dir, which is the open **S1-T12a-SEC-13**. The SEC-19 bypass lets two runs overlap on the same dir again (rm, rmdir, mkdir). That affects integrity only, between same-uid runs |
+| 6 | Removal of the teardown wait | Correct. The teardown runs inside the lock holder's EXIT handler and never takes the lock, so the self-collision of SEC-17 (a) cannot happen, and nothing is left for a caller to override. A foreign holder can no longer make the teardown wait or fail, because a cycle never starts unless it holds the lock |
+| 7 | SEC-16 / SEC-17 status | SEC-16: `pg_catalog.clock_timestamp()` is still the `occurred_at` of the purge summary at HEAD (`0001_platform.py:166`, `git grep`). Fixing commit `682d6bf` checked (`git show`). No migration changed since my `79f8e1f` attack round. SEC-17: fixing commit `0505c07` checked. The behaviour holds at HEAD under the new mechanism (row 4) |
+
+Unit test of the changed file (clean export, repo venv): `5 passed in 0.86s` (in 061). It covers "refuses at once, touches nothing" and "tears down once with the marker". No test covers a forged marker (SEC-19).
+
+### New findings
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T04-SEC-19 | Low | `Makefile` `TEST_GUARD`, `if [ "$${AEGIS_CYCLE_LOCK:-}" != 1 ]` | Protocol §6, AC-PLAT-08; SR-24 hygiene; the SEC-18 brief (a cycle must never tear down a stack it did not start) | The skip-lock marker is asserted, not proved. Env, command line or `MAKEFLAGS` turn locking off for any `test-db-*` target, so a manual `test-db-down`, `test-db-up` or a whole cycle can wipe a running cycle's stack and secrets dir (EV-S01-T04-062 P5, P6) | Prove the lock. Keep fd 9 inherited by the cycle's sub-makes (keep `9>&-` on `docker`). In the bypass branch, require that fd 9 resolves to `$rt/.aegissoc-test.lock` **and** that `flock -n 9` succeeds (only the inherited open file description that holds the lock passes); otherwise refuse. Add a fake-make test for the three forged forms |
+| S1-T04-SEC-20 | Info | `Makefile` EXIT handler, `setsid -w … AEGIS_CYCLE_LOCK=1 test-db-down 9>&-` | Protocol §6 | After a SIGKILL of the cycle, its orphaned teardown runs without a lock, and a new run started in that window loses its stack (EV-S01-T04-064) | Drop `9>&-` on the teardown sub-make, so that the orphan keeps the lock until it finishes (this comes free with the SEC-19 fix) |
+| S1-T04-SEC-21 | Info | `Makefile` cycle, `uv run pytest …` | Availability of the harness | `pytest` and its descendants inherit fd 9. A detached child keeps the lock after the cycle exits, and the next run refuses (EV-S01-T04-063) | `9>&-` on the `uv run pytest` command |
+
+### Scanners (raw output in the evidence files)
+
+```
+$ gitleaks git /repo --log-opts=2ac47f3..504116f --redact --no-banner   (pinned image, --network none, ro)
+INF 1 commits scanned. / no leaks found / exit=0
+$ gitleaks git /repo --log-opts=main..504116f
+INF 14 commits scanned. / no leaks found / exit=0
+$ gitleaks dir (clean git archive 504116f)
+INF scanned ~1583598 bytes (1.58 MB) / no leaks found / exit=0
+$ gitleaks dir (working tree, the `make scan` command; includes untracked evidence)
+INF scanned ~4808334 bytes (4.81 MB) / no leaks found / exit=0
+$ gitleaks dir (my new EV-S01-T04-060..066 files only)
+INF scanned ~60410 bytes / no leaks found
+$ bandit -c pyproject.toml -r src            (clean export, apps/api)
+No issues identified. 1223 LOC, 0 #nosec. exit=0
+$ bandit -c pyproject.toml -r src tests/unit/tooling/test_makefile_cycle_signals.py -f json
+HIGH 0, MEDIUM 0, LOW 15 (B101 x8, B603 x3, B607 x3, B404 x1), all in the test file; src clean
+```
+
+pip-audit, Semgrep, Trivy and pnpm audit were **not run**. The diff changes no dependency or lockfile. Semgrep and Trivy arrive with S1-T13. pnpm does not apply.
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+| File | Content | SHA-256 |
+|---|---|---|
+| `EV-S01-T04-060-gitleaks.txt` | Four Gitleaks runs above (ANSI stripped) | `fc25d63a33ee67941aa27f0b3206c06f5632d83a7fdbed765cdacd0a362bb9ff` |
+| `EV-S01-T04-061-bandit.txt` | Bandit text runs and the unit-test run of the changed file | `fc7dbf9d18dddf84eacd5fbfb6689b43c49bbcb55828cee2129ae6954c4eb27b` |
+| `EV-S01-T04-061-bandit.json` | Bandit JSON (src + changed test) | `6058f8c3e0a3ef59b96e93e153a1de37d0c3bde910965e9a85c3319984d9295d` |
+| `EV-S01-T04-062-lock-and-bypass-probes.txt` | P1 baseline, P2/P3 concurrent cycles, P4 manual targets, P5/P6 bypass, P7 marker override. P8 in this file is an invalid probe (its orphan kept stdout open), superseded by 063 | `a17e2ef5a58977284633f8c76001000200e2e3d8907d026721efe705bd509743` |
+| `EV-S01-T04-063-fd9-inheritance.txt` | Detached `pytest` child keeps fd 9, next cycle refused | `4807cf6af71e5587064258accc6e74018ff27022695341f35d6e479e7575c525` |
+| `EV-S01-T04-064-signals-and-sigkill.txt` | INT/TERM/HUP matrix, second cycle during teardown, SIGKILL orphan race | `5d057d99ede92a7dd8a29a04a757bfae6bba8f8eaeb7094ad51a4253733930bb` |
+| `EV-S01-T04-065-sec18-residuals.txt` | R1 (valid result in the `R1:` lines; the first attempt is a harness error and is marked), R2, `AEGIS_TEST_LOCK_WAIT=0` | `d43fabd4168835c5c006bed09a91586fdc13a2e5c3a150cf5a527dc3edafc05d` |
+| `EV-S01-T04-066-harness.txt` | Fake `docker`/`uv`, all probe scripts with SHA-256, diff of the renamed copy against `504116f` | `ed6d9193cebbeab11dca806693e2e7de31408867849fa387ae2a8921d92cc7fa` |
+
+EV-S01-T04-067 to 069 are unused. The probe copy and its own lock file stay in my session scratchpad only. No container was started.
+
+### Threat-model change proposals
+
+None new. The protocol §6 note narrows: "always torn down" and "never tears down another run" now hold for concurrent cycles. They still do not hold under SIGKILL before the handler runs, after a SIGKILL during teardown (SEC-20), or when the internal marker is forged (SEC-19).
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Open Low/Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** | Low: SEC-12 (partial, unchanged), **SEC-19 (new)**. Info: **SEC-20, SEC-21 (new)**, plus the items carried from earlier rounds. Fixed and closed: **SEC-16** (`682d6bf`), **SEC-17** (`0505c07`, holds at `504116f`), **SEC-18** (`504116f`) |
+
+**Blockers: no.** SEC-18 is fixed as proposed in the `0505c07` review. The new SEC-19 is Low because exploiting it needs the same user to deliberately set an internal variable, the target is a disposable tmpfs stack, and the victim fails closed. I recommend fixing SEC-19, -20 and -21 together in the next Makefile touch, before Sprint 1 closes: one change that keeps fd 9 inherited by the sub-makes and verifies it. This review approves nothing. HC-3 and the merge stay with the maintainer.
+
+## Re-verification at `413fea6`: S1-T04 (2026-11-25)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | `413fea6`. Diff reviewed: `git diff 504116f 413fea6` (2 commits, `87a18ce` and `413fea6`; 7 files: `Makefile` +22/−11, `tests/integration/pgtools.py`, `test_audit_immutability.py`, `test_db_session_and_models.py`, `test_migration_cycle.py`, new `tests/unit/tooling/test_makefile_cycle_lock_marker.py` and `test_makefile_lock_wait.py`) |
+| Date (UTC) | 2026-11-26T00:01Z to 2026-11-26T00:10Z (2026-11-25 local) |
+| Environment | GNU Make 4.3, dash `/bin/sh`, util-linux 2.37.2 (`flock`, `setsid`), kernel 6.8, Yama `ptrace_scope=1`, Python 3.12, Bandit 1.9.4 (repo venv), Gitleaks v8.30.1 (Makefile digest, `--network none`, repo read-only) |
+| Method | Static review of the diff, then probes on a `git archive 413fea6` copy in my scratchpad at `…/s11/wt Área` (a path with a space and a non-ASCII character). The only change in that copy is the rename `aegissoc-test` → `aegissoc-sec11` (project, secrets dir, lock, comments, the three tooling tests; diff in EV-S01-T04-093). I used a private `XDG_RUNTIME_DIR` (`…/s11/xdg Ç b`, 0700, also with a space and a non-ASCII character) and a private `HOME`, so the Makefile's `$(HOME)/.local/bin` prefix picks up my fake `docker` and `uv`. The fakes log their argv, whether fd 9 is open, and its target. One probe (lock scope, EV-089) used **real Docker on my own `aegissoc-sec11` project only**, and I tore it down afterwards (0 containers, volumes or networks left). I never touched the real `aegissoc-test` project, its lock or the QA stack (`aegissoc-qa11`, running throughout; `aegissoc-qa10` ignored). No `rm -r`. No password printed |
+| Requirements / threats | Protocol §6 ("always torn down"; a run never tears down another run's stack); AC-PLAT-08; SR-24 hygiene; SR-16/SR-17 as context only (no `src` or migration change in the range); S1-T04-SEC-16 to -21; QA-S1T04-021, -025, -026 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium). **S1-T04-SEC-19, -20 and -21 are fixed.** SEC-16, -17 and -18 still hold. **New:** S1-T04-SEC-22 (Low, pre-existing, not a regression). The lock is keyed on `XDG_RUNTIME_DIR`, but the compose project is global to the Docker daemon, so a run with a different runtime dir is not serialised. S1-T04-SEC-23 (Info): if the lock file is unlinked or replaced while a cycle runs, a second run gets in, and the cycle's own teardown then refuses.
+
+### File-bounds check
+
+`git diff --name-only 504116f 413fea6` lists the `Makefile` and six test files only. There is no change to `src`, migrations, compose, CI, scanner configuration or dependencies. The `Makefile` changes are:
+- In `TEST_GUARD`, the `AEGIS_CYCLE_LOCK=1` branch now requires `[ /proc/self/fd/9 -ef .aegissoc-test.lock ] && flock -n 9` and refuses otherwise.
+- `9>&-` is removed from the three cycle sub-makes, including the teardown.
+- `9>&-` is added to `uv run pytest` and to the four `docker` calls in `test-db-env`.
+
+The test-only additions to `pgtools.py` (`alembic_env`, `opt_in_value`) keep stripping every other `AEGIS_*` variable. They can only set `AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE`, and only on the disposable DB.
+
+### Task checks
+
+| # | Question | Result |
+|---|---|---|
+| 1 | SEC-19: can the marker still be forged? | **No.** With a cycle holding the lock and in `pytest`, I tried the env, command-line and `MAKEFLAGS` forms on `test-db-down`, `-up`, `-env` and `-migrate-cycle` (12 cases). Each one refused with the new message and made **0** docker calls, and the victim cycle passed (EV-088 P2). Forging fd 9 also failed in every form: open the lock for write, read or read-write, through a symlink, through a hard link, by reopening the holder's `/proc/<pid>/fd/9` (read and write), or by trying a shared `flock` first. All were refused with 0 calls (P3). The reason: each of these is a **new open file description**, and `flock -n` on it conflicts with the holder. Only the inherited description passes. `pidfd_getfd`/`SCM_RIGHTS` would hand over the real description, but they need ptrace rights over the holder (Yama scope 1) or the holder's cooperation. That is the same uid acting deliberately, not a bypass. If fd 9 is on the lock and **nobody** holds it, `flock -n 9` succeeds and the forger really holds the lock. A normal run started meanwhile refuses with "lock held" (P4). That is equivalent to taking the lock, so it is by design |
+| 2 | SEC-20: does an orphaned teardown keep the lock? | **Yes.** I SIGKILLed the cycle group during a 5 s fake `down`. Run B, started at once, refused with "lock held" and made 0 calls. Run C, with `AEGIS_TEST_LOCK_WAIT=30`, made its first docker call 10 ms **after** A's orphan logged `DOWN-END`, and passed (P5) |
+| 3 | SEC-21: does fd 9 reach `pytest`/`docker`? | **No.** On every `docker` call and on `uv`, fd 9 is `closed` (P1; also under `make -j4`, P1b, where jobserver fds are present). A detached 8 s descendant of the fake `pytest` no longer holds the lock: the next cycle, started at once, passed (P6). fd 9 is still inherited only by short-lived tools inside the recipes (`head`, `base64`, `tr`, `rm`, `mkdir`, `sed`, `setsid`, `flock`), as intended |
+| 4 | A different lock path, or a different runtime dir? | **Bypass (pre-existing).** The guard locks `$XDG_RUNTIME_DIR/.aegissoc-test.lock`, but the project name `aegissoc-test` is fixed and global to the Docker daemon. With real Docker on my project: stack A was up and lock A was held. `test-db-down` in the same runtime dir refused. `XDG_RUNTIME_DIR=<other dir> make test-db-down` ran `compose down --volumes` and removed A's containers, volumes and network. A's secrets dir stayed (EV-089; same result with the fake in P7). The marker is not involved, and the same holds at `504116f` and earlier. A private runtime dir is exactly what this project's agent protocol asks reviewers and QA to use, so an agent that sets one but does not rename the project would wipe the shared stack. → **S1-T04-SEC-22, Low** |
+| 5 | Symlinks, unlinking or replacing the lock file | `-ef` follows symlinks on both sides and compares device and inode, so a symlink or hard link resolves to the same lock and still conflicts (P3). Unlinking the lock file during a cycle, then starting a normal `test-db-down` (P8): the new run creates a new inode, takes the lock on it and runs `compose down --volumes` during the victim's `pytest`. The bypass itself is generic to path-keyed `flock` and pre-existing (same uid, deliberate). **New at `413fea6`:** the victim's teardown then fails the `-ef` check (fd 9 is the old inode) and refuses. The cycle exits 2 with "teardown failed; run make test-db-down" and leaves its stack. It fails closed, and the hint works (my cleanup `test-db-down` passed). → **S1-T04-SEC-23, Info** |
+| 6 | `flock` semantics on an inherited fd | Re-locking `LOCK_EX` on the same description that already holds `LOCK_EX` is a no-op in Linux `flock_lock_inode` (same file, same type → return 0). There is no unlock window, unlike a SH↔EX conversion. The bypass branch never releases the lock. `/proc/self/fd/9` in the dash builtin `[` refers to the recipe shell. It also works with an external `test`, which inherits fd 9. A pipe or socket on fd 9 fails `-ef`. A missing `/proc` fails closed |
+| 7 | `CURDIR`/runtime dir with a space and non-ASCII | No issue. All probes ran with both paths containing a space and `Á`/`Ç`. `-C "$(CURDIR)"` is quoted, and the guard uses cwd-relative names after `cd -- "$rt"` |
+| 8 | User `AEGIS_CYCLE_LOCK=0` | On the command line, in `MAKEFLAGS` or in the env of the cycle: the sub-make argument `=1` still wins, and the cycle passes (P9) |
+| 9 | Regressions of SEC-16/-17/-18 | **SEC-16:** `pg_catalog.clock_timestamp()` is still at `0001_platform.py:166`, and no migration changed after `682d6bf` (`git diff --name-only`). **SEC-17:** INT, TERM or HUP to the group during `pytest`, and INT×3 or TERM+INT+HUP during a slow teardown: each time 2 `down` calls ran, the slow teardown finished, the secrets dir was gone and the lock was free afterwards (EV-090). **SEC-18:** a second cycle started during `pytest` refused with 0 calls, and the first passed (P2) |
+| 10 | Do the new tests protect the fix? | **Yes.** 48 tooling unit tests pass on my copy (EV-091). Seven one-line mutants of the fix (`-ef` dropped, `flock -n` dropped, the old unconditional marker, `9>&-` back on the teardown, fd 9 left open for `pytest`, for `compose up` or for `compose down`) are each killed by `test_makefile_cycle_lock_marker.py` (EV-092) |
+
+### New findings
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T04-SEC-22 | Low | `Makefile` `TEST_GUARD` (lock at `$XDG_RUNTIME_DIR/.aegissoc-test.lock`) vs `TEST_COMPOSE` (`-p aegissoc-test`, fixed) | Protocol §6 (a run never tears down another run's stack); AC-PLAT-08; SR-24 hygiene | The lock's scope (one runtime dir) is narrower than the resource it protects (one compose project per Docker daemon). Any `test-db-*` run with another `XDG_RUNTIME_DIR` (a private dir as in the agent protocol, `sudo -u`/`su` sessions, a container or devcontainer shell, a second checkout with a different env) is not serialised. Its `test-db-down`/`-up`/cycle runs `compose down --volumes` on a stack that another run is using (EV-089, real Docker). Same uid, harness only, no confidentiality impact (the victim's secrets dir is untouched), and the victim fails closed (its `pytest` errors). Pre-existing since the lock was introduced (S1-T12a), and not introduced by this diff | Make the lock scope match the resource. The most robust option is (a): `test-db-up` labels the stack with an owner ID derived from `rt`, for example by interpolating `AEGIS_TEST_OWNER` into a compose label. `test-db-down`/`-up` then refuse when the running project has a different label. Other options: (b) take the lock at a fixed per-uid, per-project path that does not depend on `XDG_RUNTIME_DIR`; or (c) derive the project name from `rt` (`aegissoc-test-<short hash>`), so that each lock domain has its own stack. At minimum, document in the Makefile comment and DEVSECOPS §5 that the lock only serialises runs that share `XDG_RUNTIME_DIR`, and that agents using a private one must also rename the project. Unit test (fake docker): with lock A held, a run with another XDG makes no `down` call on the project |
+| S1-T04-SEC-23 | Info | `Makefile` `TEST_GUARD` bypass branch (`-ef .aegissoc-test.lock`) | Protocol §6 ("always torn down") | If the lock file is unlinked or replaced (same uid, or the runtime dir being removed) while a cycle runs, a new run locks the new inode and overlaps; that part is pre-existing. New: the cycle's teardown then fails `-ef` and refuses, so the stack stays up, the cycle exits non-zero and prints "teardown failed; run make test-db-down" (EV-088 P8). This fails closed, and the hint recovers it. The `-ef` check is what makes SEC-19 safe, so do not drop it | No code change needed. Optionally note the case in the recipe comment. If SEC-22 (a) is implemented, the owner label also lets the recovery `test-db-down` confirm that it is removing its own stack |
+
+Informational, no ID: Bandit reports a new B608 (Medium, confidence Low) at `tests/integration/test_migration_cycle.py:174`, `f"SELECT count(*) FROM public.{table}"`. `table` comes only from `sorted(_INFLIGHT_ROWS)`, a fixed two-key dict in the test, and the line carries `# noqa: S608`. This is a false positive in test code, and no action is needed.
+
+### Scanners (raw output in the evidence files)
+
+```
+$ gitleaks git /repo --log-opts=504116f..413fea6 --redact   (pinned image, --network none, ro)
+INF 2 commits scanned. / no leaks found / exit=0
+$ gitleaks git /repo --log-opts=main..413fea6
+INF 16 commits scanned. / no leaks found / exit=0
+$ gitleaks dir (clean git archive 413fea6)
+INF scanned ~1601231 bytes (1.60 MB) / no leaks found / exit=0
+$ gitleaks dir (my EV-S01-T04-086..093 files)
+INF scanned ~209556 bytes / no leaks found / exit=0
+$ bandit -c pyproject.toml -r src            (clean export, apps/api)
+No issues identified. 1223 LOC, 0 #nosec. exit=0
+$ bandit -c pyproject.toml -r src <6 changed test files> -f json
+HIGH 0, MEDIUM 2 (B608: test_audit_immutability.py:29 pre-existing, test_migration_cycle.py:174 new; both fixed identifiers),
+LOW 182 (B101 x160, B603 x10, B607 x7, B404 x4, B106 x1 synthetic hash); src clean
+```
+
+pip-audit, Semgrep, Trivy and pnpm audit were **not run**. The range changes no dependency or lockfile, Semgrep and Trivy arrive with S1-T13, and pnpm does not apply.
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+| File | Content | SHA-256 |
+|---|---|---|
+| `EV-S01-T04-086-gitleaks.txt` | Three Gitleaks runs (range, branch, clean export) | `850e46dbb2a57e04a2e2111d0de0383c16a734d3fb25a763247794cba3e91c10` |
+| `EV-S01-T04-087-bandit.txt` | Bandit text (src; changed tests summary; non-Low list) | `5c878f45413d85f93c4ae0e3b309731b4ee0b198023e00e17e51dadab93bad0d` |
+| `EV-S01-T04-087-bandit.json` | Bandit JSON (src + 6 changed test files) | `d326ca116bc4eee609a4ca05d6a063ecd83bcb943a3c54c900982548ef3f2bdb` |
+| `EV-S01-T04-088-lock-marker-probes.txt` | P1/P1b baseline, P2 forged marker ×12, P3 forged fd 9 ×8, P4, P5 SIGKILL orphan, P6 detached child, P7 other XDG (fake), P8 lock unlink, P9 marker `=0`. Two `pgrep` lines that matched the QA agent's shell are removed and the removal is noted | `76118c9e9f19c62d25bfeb8a4838d00415f7a95b35de776cf107fec76b825722` |
+| `EV-S01-T04-089-lock-scope-real-docker.txt` | SEC-22 on real Docker, own project `aegissoc-sec11`, then teardown. The first cleanup `rc=2` was my harness's stray `sleep` holding lock A; this is recorded, and the retry is clean | `796ed669557da54908fcd50981e88f56009a1135b030f4b2198dbe16b48b7abc` |
+| `EV-S01-T04-090-signals-regression.txt` | SEC-17/-18 signal matrix (6 runs) | `05bf56bca49f1e08c38a4094e5dd951acf97a6edd29c010107bc30f88188d5e6` |
+| `EV-S01-T04-091-unit-tooling.txt` | 48 tooling unit tests on the renamed copy, `-v` | `bf57d809e6387c598e9b45724476d3933df883464055cef3ec5c16becf2a29ff` |
+| `EV-S01-T04-092-mutants.txt` | 7 mutants of the fix, all killed | `987a4327b9b271f0b8d85e5bdec37fc12a76c237a3ffb959ab4ff4cf99083dcf` |
+| `EV-S01-T04-093-harness.txt` | Fake `docker`/`uv`, both probe scripts with SHA-256, and the diff of the renamed copy | `c61e6c98211f0d00b417f9d9764cacc1565694ee05b71a5a2a5f14f0636a9087` |
+
+EV-S01-T04-094 and -095 are unused. The probe copies, the mutant copies and their lock files stay in my session scratchpad. No `aegissoc-sec11` container, volume or network is left.
+
+### Threat-model change proposals
+
+None for `docs/THREAT_MODEL.md`. The harness is not product attack surface. Proposed wording for the protocol §6 note (maintainer's call): "Serialisation covers runs that share `XDG_RUNTIME_DIR`; runs with a private runtime dir must use their own compose project (S1-T04-SEC-22)."
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Open Low/Info |
+|---|---|---|---|---|
+| **S1-T04** | **No blocking findings** | **0** | **0** | Low: SEC-12 (partial, unchanged), **SEC-22 (new, pre-existing)**. Info: **SEC-23 (new)**, plus the items carried from earlier rounds. Fixed and closed: **SEC-19, SEC-20, SEC-21** (`413fea6`); SEC-16, -17 and -18 still hold |
+
+**Blockers: no.** I recommend fixing SEC-22 before Sprint 1 closes (with S1-T12 at the latest), or at least documenting it, because the agent protocol makes private runtime dirs common. This review approves nothing. HC-3 and the merge stay with the maintainer.

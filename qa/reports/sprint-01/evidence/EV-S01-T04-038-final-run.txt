@@ -1,0 +1,18 @@
+# 0505c07 2026-11-24T02:13:04Z fresh disposable DB (project aegissoc-qa7)
+test-db-up exit 0
+alembic upgrade exit 0
+QA suite exit 0
+........................................................................ [ 99%]
+....                                                                     [100%]
+724 passed in 220.47s (0:03:40)
+impl integration exit 0
+.................................................................        [100%]
+65 passed in 16.30s
+test-db-down exit 0
+qa7 containers left: 0
+cycle exit 0
+ Volume aegissoc-qa7_pg_data  Removed
+ Network aegissoc-qa7_app_net  Removed
+test-db: removed /run/user/1000/aegissoc-qa7-secrets
+qa7 containers left after cycle: 0
+qa7 secrets dirs left: 0

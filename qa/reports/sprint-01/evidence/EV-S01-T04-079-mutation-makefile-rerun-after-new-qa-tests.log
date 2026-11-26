@@ -1,0 +1,4 @@
+M02 -ef check dropped {'qa': 'KILLED'} {'qa': 'test_marker_with_fd9_on_some_other_file_is_refused - assert (0 != 0)'}
+M03 flock -n 9 dropped {'qa': 'KILLED'} {'qa': 'test_marker_with_fd9_opened_on_the_lock_while_another_run_holds_it_is_refused'}
+M15 env: inspect cid keeps fd 9 {'qa': 'KILLED'} {'qa': 'test_a_detached_child_of_docker_or_pytest_does_not_keep_the_cycle_lock[inspect]'}
+M16 env: inspect rid keeps fd 9 {'qa': 'KILLED'} {'qa': 'test_a_detached_child_of_docker_or_pytest_does_not_keep_the_cycle_lock[inspect]'}

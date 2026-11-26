@@ -1,0 +1,17 @@
+# a7614f4 2026-11-22T21:43:19Z defect reproductions on fresh disposable DB
+$ pytest qa/api/db_s1t04 -k "commit or choose_audit_ids or forged or backdate or role_defaults or TEMP or statement_timeout" -s -v
+test_qa_db_py.py .ORDER default ['response.start', 'commit']
+xORDER function ['commit', 'response.start']
+.COMMIT_FAIL status 200
+test_qa_db_py.py::test_commit_happens_before_the_response_is_sent - QA-S1T04-001: commit runs after the response is sent (FastAPI 0.165 default scope)
+test_qa_immutability.py::test_app_cannot_choose_audit_ids - QA-S1T04-003: OVERRIDING SYSTEM VALUE lets aegis_app pick ids
+================ 10 passed, 213 deselected, 2 xfailed in 1.80s =================
+exit 0
+
+$ env -i ... pytest tests/integration (no AEGIS_TEST_* variables)  [export a7614f4]
+SKIPPED [1] tests/integration/test_migration_cycle.py:57: disposable test DB not configured (run via make test-db-migrate-cycle)
+48 skipped in 0.13s
+exit 0
+
+$ printf (path with a space) | grep -E ^AEGIS_TEST_[A-Z_]+=[A-Za-z0-9_./:-]+$  (the make target filter)
+AEGIS_TEST_PG_HOST=1.2.3.4

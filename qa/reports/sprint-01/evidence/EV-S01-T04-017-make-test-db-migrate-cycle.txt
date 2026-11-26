@@ -1,0 +1,35 @@
+# 8f4221f (output of 'sg docker -c make test-db-migrate-cycle' filtered; clean git archive export; real recipe)
+# 8f4221f 2026-11-24T00:36:12Z sg docker -c 'make test-db-migrate-cycle' (clean git archive export); output filtered to test-db-migrate-cycle / summary / teardown lines
+exit 0
+============================= 58 passed in 11.95s ==============================
+test-db-migrate-cycle: OK (============================= 58 passed in 11.95s ==============================)
+test-db: removed /run/user/1000/aegissoc-test-secrets
+PASSED lines: 58
+aegissoc-test containers left: 0
+
+# real-recipe signal runs: signal sent to the process group while pytest runs (after containers healthy +3 s)
+signal SIGTERM make rc -15 after 9.5 s
+containers left: 0
+secret dirs left: 0
+test-db: removed /run/user/1000/aegissoc-test-secrets
+make: *** [Makefile:132: test-db-migrate-cycle] Erro 143
+signal SIGINT make rc 130 after 10.8 s
+containers left: 0
+secret dirs left: 0
+test-db: removed /run/user/1000/aegissoc-test-secrets
+make: *** [Makefile:132: test-db-migrate-cycle] Erro 130
+signal SIGHUP make rc 129 after 10.0 s
+containers left: 0
+secret dirs left: 0
+test-db: removed /run/user/1000/aegissoc-test-secrets
+make: *** [Makefile:132: test-db-migrate-cycle] Erro 129
+
+# controlled attempt to signal during teardown (not reproduced in this run; see validation note, QA-S1T04-019)
+# 8f4221f 2026-11-24T00:44:48Z SIGINT to the process group while 'docker compose down' of the EXIT-trap teardown is running
+signal SIGINT make rc 0 after 19.7 s
+containers left: 0
+secret dirs left: 0
+ Volume aegissoc-test_pg_data  Removed
+ Network aegissoc-test_app_net  Removed
+test-db: removed /run/user/1000/aegissoc-test-secrets
+after make test-db-down, containers left: 0

@@ -1,0 +1,10 @@
+# a7614f4 2026-11-22T21:24:22Z
+$ gitleaks git /repo --redact --no-banner --log-opts=main..a7614f4  (v8.30.1, --network none, repo mounted read-only)
+[90m9:24PM[0m [32mINF[0m [1m4 commits scanned.[0m
+[90m9:24PM[0m [32mINF[0m [1mscanned ~66555 bytes (66.56 KB) in 55.3ms[0m
+[90m9:24PM[0m [32mINF[0m [1mno leaks found[0m
+exit 0
+$ gitleaks dir (export a7614f4)
+[90m9:24PM[0m [32mINF[0m [1mscanned ~2144367 bytes (2.14 MB) in 717ms[0m
+[90m9:24PM[0m [32mINF[0m [1mno leaks found[0m
+exit 0

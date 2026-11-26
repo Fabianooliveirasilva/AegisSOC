@@ -1,0 +1,14 @@
+# SEC-17/-18 regression: INT/TERM/HUP during pytest and teardown (fake docker/uv)
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+s1: signals[INT]@PYTEST-START rc=130 downs=2 down_end=1 secrets_left=no lock_free=yes
+s2: signals[TERM]@PYTEST-START rc=143 downs=2 down_end=1 secrets_left=no lock_free=yes
+/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/probes2.sh, linha 14: 33992 Desconexão             ( trap - INT QUIT; exec env FAKE_LOG="$L/$n" FAKE_UV_SLEEP=4 FAKE_SLOW_DOWN=2 setsid make --no-print-directory -C "$W" test-db-migrate-cycle > "$L/$n.out" 2>&1 )
+s3: signals[HUP]@PYTEST-START rc=129 downs=2 down_end=1 secrets_left=no lock_free=yes
+s4: signals[INT INT INT]@DOWN-START rc=130 downs=2 down_end=1 secrets_left=no lock_free=yes
+/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/probes2.sh, linha 14: 34440 Desconexão             ( trap - INT QUIT; exec env FAKE_LOG="$L/$n" FAKE_UV_SLEEP=4 FAKE_SLOW_DOWN=2 setsid make --no-print-directory -C "$W" test-db-migrate-cycle > "$L/$n.out" 2>&1 )
+s5: signals[TERM INT HUP]@DOWN-START rc=129 downs=2 down_end=1 secrets_left=no lock_free=yes
+s6: signals[INT]@PYTEST-START rc=130 downs=2 down_end=1 secrets_left=no lock_free=yes
+
+('Desconexão' = bash job notice: the background job ended by SIGHUP, which was the signal sent)

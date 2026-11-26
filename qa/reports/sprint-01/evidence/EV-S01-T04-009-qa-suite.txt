@@ -1,0 +1,12 @@
+........................................................................ [ 18%]
+........................................................................ [ 36%]
+........................................................................ [ 55%]
+........................................................................ [ 73%]
+........................................................................ [ 92%]
+......xxxx....................                                           [100%]
+=========================== short test summary info ============================
+XFAIL ../../../../../../../../home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/qa/api/db_s1t04/test_qa_url_validator.py::test_fragment_cannot_smuggle_overrides[#?user=evil] - QA-S1T04-012 (S2): validator uses urlsplit (drops '#...'); SQLAlchemy's make_url parses the text after '#' as query keys, so user/host/options overrides get through
+XFAIL ../../../../../../../../home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/qa/api/db_s1t04/test_qa_url_validator.py::test_fragment_cannot_smuggle_overrides[?x=1#&user=evil] - QA-S1T04-012 (S2): validator uses urlsplit (drops '#...'); SQLAlchemy's make_url parses the text after '#' as query keys, so user/host/options overrides get through
+XFAIL ../../../../../../../../home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/qa/api/db_s1t04/test_qa_url_validator.py::test_fragment_cannot_smuggle_overrides[?x=1#&host=evil.example&dbname=other&options=-c%20role%3Dx] - QA-S1T04-012 (S2): validator uses urlsplit (drops '#...'); SQLAlchemy's make_url parses the text after '#' as query keys, so user/host/options overrides get through
+XFAIL ../../../../../../../../home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/qa/api/db_s1t04/test_qa_url_validator.py::test_fragment_cannot_smuggle_overrides[?x=1#&password=attacker-chosen] - QA-S1T04-012 (S2): validator uses urlsplit (drops '#...'); SQLAlchemy's make_url parses the text after '#' as query keys, so user/host/options overrides get through
+386 passed, 4 xfailed in 69.81s (0:01:09)

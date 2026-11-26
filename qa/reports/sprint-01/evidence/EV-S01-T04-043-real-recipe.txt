@@ -1,0 +1,62 @@
+## 022 concurrent 2026-11-24T02:38:07Z
+A rc 0 B rc 2
+B out: test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make[1]: *** [Makefile:81: test-db-up] Erro 1
+test-db-migrate-cycle: another run holds the lock; not tearing its stack down
+make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+A stack after: containers=2 secretdirs=1 tmpfiles=[]
+after down: containers=0 secretdirs=0 tmpfiles=[]
+## signal SIGINT during up at +1s 2026-11-24T02:38:14Z
+rc 2 | containers=0 secretdirs=0 tmpfiles=[]
+out tail: ume aegissoc-qa8_pg_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_pg_data  Removed /  Volume aegissoc-qa8_redis_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets / make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+## signal SIGTERM during up at +4s 2026-11-24T02:38:25Z
+rc -15 | containers=0 secretdirs=0 tmpfiles=[]
+out tail: e aegissoc-qa8_pg_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_pg_data  Removed /  Volume aegissoc-qa8_redis_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets / make: *** [Makefile:134: test-db-migrate-cycle] Erro 143
+## signal SIGHUP during up at +8s 2026-11-24T02:38:30Z
+rc -1 | containers=0 secretdirs=0 tmpfiles=['uv-f5a0dc0c53db628a.lock']
+out tail: egissoc-qa8_redis_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_pg_data  Removed /  Volume aegissoc-qa8_redis_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets / make: *** [Makefile:134: test-db-migrate-cycle] Erro 129
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7b69cdff-d137-4748-aea4-85fdd12beb2b/scratchpad/real8.py", line 87, in <module>
+    scenario_signal_up(sig, d)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7b69cdff-d137-4748-aea4-85fdd12beb2b/scratchpad/real8.py", line 43, in scenario_signal_up
+    assert not containers() and not secrets() and not tmpleft(), "LEAK"
+AssertionError: LEAK
+(first scenario list aborted at the uv lock-file check of my own harness; rerun with that filter fixed follows)
+## signal SIGINT during up at +1s 2026-11-24T02:39:53Z
+rc 2 | containers=0 secretdirs=0 tmpfiles=[]
+out tail: ume aegissoc-qa8_pg_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_redis_data  Removed /  Volume aegissoc-qa8_pg_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets / make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+## signal SIGTERM during up at +4s 2026-11-24T02:40:04Z
+rc -15 | containers=0 secretdirs=0 tmpfiles=[]
+out tail: egissoc-qa8_redis_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_redis_data  Removed /  Volume aegissoc-qa8_pg_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets / make: *** [Makefile:134: test-db-migrate-cycle] Erro 143
+## signal SIGHUP during up at +8s 2026-11-24T02:40:09Z
+rc -1 | containers=0 secretdirs=0 tmpfiles=[]
+out tail: e aegissoc-qa8_pg_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_pg_data  Removed /  Volume aegissoc-qa8_redis_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets / make: *** [Makefile:134: test-db-migrate-cycle] Erro 129
+## signal SIGINT during up at +14s 2026-11-24T02:40:18Z
+rc 0 | containers=0 secretdirs=0 tmpfiles=[]
+out tail:  Removed /  Volume aegissoc-qa8_redis_data  Removing /  Volume aegissoc-qa8_pg_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_pg_data  Removed /  Volume aegissoc-qa8_redis_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets
+## signal SIGTERM during up at +25s 2026-11-24T02:40:41Z
+rc 0 | containers=0 secretdirs=0 tmpfiles=[]
+out tail:  Removed /  Volume aegissoc-qa8_pg_data  Removing /  Volume aegissoc-qa8_redis_data  Removing /  Network aegissoc-qa8_app_net  Removing /  Volume aegissoc-qa8_pg_data  Removed /  Volume aegissoc-qa8_redis_data  Removed /  Network aegissoc-qa8_app_net  Removed / test-db: removed /run/user/1000/aegissoc-qa8-secrets
+## up fails for other reason (DOCKER_HOST bad) 2026-11-24T02:41:06Z
+rc 2 | containers=0 secretdirs=1 tmpfiles=[]
+:///nonexistent.sock. Is the docker daemon running?
+make[1]: *** [Makefile:81: test-db-up] Erro 1
+Cannot connect to the Docker daemon at unix:///nonexistent.sock. Is the docker daemon running?
+make[1]: *** [Makefile:94: test-db-down] Erro 1
+Cannot connect to the Docker daemon at unix:///nonexistent.sock. Is the docker daemon running?
+make[1]: *** [Makefile:94: test-db-down] Erro 1
+test-db-migrate-cycle: teardown failed; run make test-db-down
+make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+## up fails: lock wait invalid 2026-11-24T02:41:06Z
+rc 2 | containers=0 secretdirs=0 tmpfiles=[]
+test-db: AEGIS_TEST_LOCK_WAIT must be a whole number of seconds (0-9999)
+make[1]: *** [Makefile:81: test-db-up] Erro 1
+test-db: removed /run/user/1000/aegissoc-qa8-secrets
+make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+## teardown waits for lock held externally 8s 2026-11-24T02:41:07Z
+rc -15 took 8.4s | containers=0 secretdirs=0 tmpfiles=[]
+## mktemp fails 2026-11-24T02:41:17Z
+rc 2 | containers=0 secretdirs=0 tmpfiles=[]
+mktemp: falhou em criar o arquivo via modelo “/nonexistent-dir/tmp.XXXXXXXXXX”: Arquivo ou diretório inexistente
+make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+FINAL containers=0 secretdirs=0 tmpfiles=[] 2026-11-24T02:41:17Z

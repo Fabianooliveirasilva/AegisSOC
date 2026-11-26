@@ -1,0 +1,9 @@
+-- lock held; normal down:
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:97: test-db-down] Erro 1
+-- AEGIS_CYCLE_LOCK=1 env, top-level down:
+-- AEGIS_CYCLE_LOCK=1 command-line, top-level up with bad wait:
+-- fake docker calls:
+FAKEDOCKER compose -p aegissoc-qa9 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml do
+FAKEDOCKER compose -p aegissoc-qa9 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml do
+[1]+  Concluído              flock /run/user/1000/qa9rt/.aegissoc-qa9.lock sleep 8

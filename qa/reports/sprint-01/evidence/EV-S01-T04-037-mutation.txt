@@ -1,0 +1,16 @@
+L1-lock-wait-reverted-to--n: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_lock_guard.py::test_wait_times_out_then_fails_without_touching_the_other_stack
+L2-lock-wait-ignores-env-fixed-0: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_lock_guard.py::test_wait_times_out_then_fails_without_touching_the_other_stack
+L3-lock-wait-eval: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_lock_guard.py::test_no_injection_through_the_wait_value[0; touch PWN]
+L4-lock-failure-ignored: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_lock_guard.py::test_default_is_non_blocking_and_touches_nothing[test-db-up]
+S1-no-setsid: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_runs_in_its_own_session
+S2-setsid-without-w: SURVIVED | 85 passed in 65.34s (0:01:05)
+R1-no-retry: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_down_failure_fails_the_target
+R2-retry-three-times: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_down_failure_fails_the_target
+R3-retry-even-on-success: KILLED |         assert "test-db-migrate-cycle: OK (== 12 passed in 3.10s ==)" in r["out"]
+H1-no-final-message: KILLED | >       assert "teardown failed; run make test-db-down" in r["out"], r["out"]
+H2-message-but-rc-unchanged: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_down_failure_fails_the_target
+H3-hint-text-changed: KILLED | >       assert "teardown failed; run make test-db-down" in r["out"], r["out"]
+W1-no-wait-in-teardown: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_waits_for_the_lock_but_up_and_env_do_not
+W2-wait-exported-globally: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_waits_for_the_lock_but_up_and_env_do_not
+W3-wait-too-small-1: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_waits_for_the_lock_but_up_and_env_do_not
+T1-teardown-traps-not-ignored: KILLED | FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_failing_down_after_a_signal_keeps_a_nonzero_status

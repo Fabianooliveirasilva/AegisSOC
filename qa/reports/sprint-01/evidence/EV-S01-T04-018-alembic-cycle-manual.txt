@@ -1,0 +1,21 @@
+# 8f4221f 2026-11-24T00:00:42Z migration cycle
+$ alembic upgrade head
+exit 0
+$ alembic check
+No new upgrade operations detected.
+exit 0
+$ alembic current
+0001 (head)
+exit 0
+$ alembic downgrade base
+exit 0
+$ alembic upgrade head
+exit 0
+$ alembic check
+No new upgrade operations detected.
+exit 0
+$ alembic upgrade head
+exit 0
+$ alembic history
+<base> -> 0001 (head), platform: users and audit_log with database-enforced immutability.
+exit 0

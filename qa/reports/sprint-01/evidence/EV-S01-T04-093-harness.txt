@@ -1,0 +1,226 @@
+# Harness: fake docker, fake uv, probe scripts (SHA-256) and diff of the renamed copy against git archive 413fea6
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+===== home/.local/bin/docker  sha256=fc4a85608eee50e319e339c7068afe7ecbc0809eb31c85dc5b0ad5dcde9eb131
+#!/bin/sh
+fd9=closed; [ -e /proc/self/fd/9 ] && fd9="OPEN:$(readlink /proc/self/fd/9)"
+echo "$(date +%s.%N | cut -c1-14) docker[$$] fd9=$fd9 $*" >> "$FAKE_LOG"
+case "$*" in
+  *" ps -q "*) echo cid0123;;
+  inspect*) echo 10.9.9.9;;
+  *" down "*) if [ -n "${FAKE_SLOW_DOWN:-}" ] && [ -e "$FAKE_LOG.ran" ]; then echo "$(date +%s.%N | cut -c1-14) DOWN-START" >> "$FAKE_LOG"; sleep "$FAKE_SLOW_DOWN"; echo "$(date +%s.%N | cut -c1-14) DOWN-END" >> "$FAKE_LOG"; fi;;
+esac
+exit 0
+
+===== home/.local/bin/uv  sha256=de20b54a2d7e8ca29615217db4438a01ebb60e50160e872a81c72cfc3f62721a
+#!/bin/sh
+fd9=closed; [ -e /proc/self/fd/9 ] && fd9="OPEN:$(readlink /proc/self/fd/9)"
+echo "$(date +%s.%N | cut -c1-14) uv[$$] fd9=$fd9 $*" >> "$FAKE_LOG"
+: > "$FAKE_LOG.ran"
+[ -n "${FAKE_UV_SLEEP:-}" ] && { echo "$(date +%s.%N | cut -c1-14) PYTEST-START" >> "$FAKE_LOG"; sleep "$FAKE_UV_SLEEP"; echo "$(date +%s.%N | cut -c1-14) PYTEST-END" >> "$FAKE_LOG"; }
+[ -n "${FAKE_UV_DETACH:-}" ] && setsid sh -c "sleep $FAKE_UV_DETACH" </dev/null >/dev/null 2>&1 &
+echo "== 3 passed in 0.10s =="
+
+===== probes.sh  sha256=5066cfb969525df373c5dd5a9238a8d8276837f022fc0fe95008db4f36d2222e
+#!/bin/bash
+# Security probes for S1-T04 at 413fea6 (SEC-19/-20/-21 and lock bypasses).
+# Runs ONLY the renamed copy (project aegissoc-sec11) with fake docker/uv; no real container.
+set -u
+S=/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11
+W="$S/wt Área"
+X="$S/xdg Ç b"                 # runtime dir with space and non-ASCII
+LOCK="$X/.aegissoc-sec11.lock"
+L="$S/logs"; mkdir -p "$L"
+export PATH="$S/bin:$PATH" HOME="$S/home" XDG_RUNTIME_DIR="$X"
+unset AEGIS_CYCLE_LOCK MAKEFLAGS AEGIS_TEST_LOCK_WAIT FAKE_SLOW_DOWN FAKE_UV_SLEEP FAKE_UV_DETACH
+mk() { make --no-print-directory -C "$W" "$@"; }
+ndocker() { grep -c ' docker\[' "$1" 2>/dev/null || true; }
+waitfor() { for _ in $(seq 1 150); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+fresh() { : > "$L/$1"; rm -f "$L/$1.ran"; }
+holder_pid() { for p in /proc/[0-9]*; do [ "$(readlink "$p/fd/9" 2>/dev/null)" = "$LOCK" ] && basename "$p"; done | head -1; }
+bg_cycle() { # $1 log; rest env assignments
+  local log="$1"; shift; fresh "$log"
+  env "$@" FAKE_LOG="$L/$log" setsid make --no-print-directory -C "$W" test-db-migrate-cycle >"$L/$log.out" 2>&1 &
+  BG=$!
+}
+echo "== env: make $(make --version | head -1 | cut -d' ' -f3), $(flock --version), kernel $(uname -r), sh=$(readlink -f /bin/sh)"
+echo "== copy: $W ; XDG_RUNTIME_DIR: $X"
+
+echo; echo "### P1 baseline cycle (path with space + non-ASCII in CURDIR and XDG)"
+fresh p1; FAKE_LOG="$L/p1" mk test-db-migrate-cycle >"$L/p1.out" 2>&1; echo "rc=$?"; tail -1 "$L/p1.out"; cat "$L/p1"
+flock -n "$LOCK" true && echo "lock free after cycle: yes"; ls "$X"
+
+echo; echo "### P1b same with make -j4 (jobserver fds present)"
+fresh p1b; FAKE_LOG="$L/p1b" make -j4 --no-print-directory -C "$W" test-db-migrate-cycle >"$L/p1b.out" 2>&1; echo "rc=$?"; tail -1 "$L/p1b.out"; grep -c 'fd9=closed' "$L/p1b"; grep -c 'fd9=OPEN' "$L/p1b"
+
+echo; echo "### P2 forged marker while a cycle holds the lock (cycle in pytest)"
+bg_cycle p2v FAKE_UV_SLEEP=12
+waitfor "$L/p2v" PYTEST-START || echo "victim did not reach pytest"
+for t in test-db-down test-db-up test-db-env test-db-migrate-cycle; do
+  for how in env cmdline makeflags; do
+    fresh p2f
+    case $how in
+      env) AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p2f" mk "$t" >"$L/p2f.out" 2>&1;;
+      cmdline) FAKE_LOG="$L/p2f" mk AEGIS_CYCLE_LOCK=1 "$t" >"$L/p2f.out" 2>&1;;
+      makeflags) MAKEFLAGS=AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p2f" mk "$t" >"$L/p2f.out" 2>&1;;
+    esac
+    echo "P2 $t/$how rc=$? docker_calls=$(ndocker "$L/p2f") msg=$(grep -o 'AEGIS_CYCLE_LOCK=1 is internal[^;]*' "$L/p2f.out" | head -1)"
+  done
+done
+
+echo; echo "### P3 forged fd 9 while the cycle holds the lock"
+HP=$(holder_pid); echo "holder pid(s) with fd9 on lock: $HP ($(tr '\0' ' ' < /proc/$HP/cmdline | cut -c1-60))"
+ln -sf "$LOCK" "$S/lock-symlink"; ln -f "$LOCK" "$S/lock-hardlink" 2>/dev/null || cp /dev/null "$S/lock-hardlink"
+for v in 'w:lock' 'r:lock' 'rw:lock' 'w:symlink' 'r:hardlink' 'r:procfd' 'w:procfd'; do
+  fresh p3f; m=${v%%:*}; tgt=${v#*:}
+  case $tgt in lock) f="$LOCK";; symlink) f="$S/lock-symlink";; hardlink) f="$S/lock-hardlink";; procfd) f="/proc/$HP/fd/9";; esac
+  case $m in
+    w) AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p3f" sh -c 'exec 9>"$0"; exec "$@"' "$f" make --no-print-directory -C "$W" test-db-down >"$L/p3f.out" 2>&1;;
+    r) AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p3f" sh -c 'exec 9<"$0"; exec "$@"' "$f" make --no-print-directory -C "$W" test-db-down >"$L/p3f.out" 2>&1;;
+    rw) AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p3f" sh -c 'exec 9<>"$0"; exec "$@"' "$f" make --no-print-directory -C "$W" test-db-down >"$L/p3f.out" 2>&1;;
+  esac
+  echo "P3 fd9=$v rc=$? docker_calls=$(ndocker "$L/p3f") refused=$(grep -c 'is internal' "$L/p3f.out")"
+done
+# python: flock(LOCK_SH) attempt on a fresh OFD plus marker (shared vs exclusive)
+fresh p3s; AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p3s" python3 -I -c '
+import os,fcntl,sys
+fd=os.open(sys.argv[1],os.O_RDONLY); os.dup2(fd,9)
+try: fcntl.flock(9,fcntl.LOCK_SH|fcntl.LOCK_NB); print("got shared lock (unexpected)")
+except OSError as e: print("shared lock refused:",e.errno)
+os.execvp("make",["make","--no-print-directory","-C",sys.argv[2],"test-db-down"])' "$LOCK" "$W" >"$L/p3s.out" 2>&1
+echo "P3 shared-lock attempt rc=$? docker_calls=$(ndocker "$L/p3s") $(head -1 "$L/p3s.out") refused=$(grep -c 'is internal' "$L/p3s.out")"
+wait $BG; echo "victim rc=$? ; $(tail -1 "$L/p2v.out")"; echo "victim docker calls: $(ndocker "$L/p2v") (expect 4: pre-clean down, up, 2x ps; +2 inspect; +1 teardown down)"; grep -c ' docker\[' "$L/p2v"; ls "$X"
+
+echo; echo "### P4 forged fd 9 with NO holder: the forger really takes the lock"
+fresh p4f; ( AEGIS_CYCLE_LOCK=1 FAKE_LOG="$L/p4f" FAKE_SLOW_DOWN=4 sh -c 'exec 9>"$0"; : > "$FAKE_LOG.ran"; exec "$@"' "$LOCK" make --no-print-directory -C "$W" test-db-down >"$L/p4f.out" 2>&1; echo "P4 forger rc=$? docker_calls=$(ndocker "$L/p4f")" ) &
+F=$!; waitfor "$L/p4f" DOWN-START
+fresh p4n; FAKE_LOG="$L/p4n" mk test-db-down >"$L/p4n.out" 2>&1; echo "P4 normal run during forger's down: rc=$? docker_calls=$(ndocker "$L/p4n") $(grep -o 'lock held' "$L/p4n.out")"
+wait $F
+
+echo; echo "### P5 SEC-20 SIGKILL of the cycle group during a slow teardown"
+bg_cycle p5a FAKE_SLOW_DOWN=5
+waitfor "$L/p5a" DOWN-START || echo "no DOWN-START"
+kill -KILL -- -"$BG"; wait "$BG" 2>/dev/null; echo "killed group $BG at $(date +%s.%N | cut -c1-14)"
+fresh p5b; FAKE_LOG="$L/p5b" mk test-db-migrate-cycle >"$L/p5b.out" 2>&1; echo "P5 run B immediately: rc=$? docker_calls=$(ndocker "$L/p5b") $(grep -o 'lock held' "$L/p5b.out")"
+fresh p5c; AEGIS_TEST_LOCK_WAIT=30 FAKE_LOG="$L/p5c" mk test-db-migrate-cycle >"$L/p5c.out" 2>&1; echo "P5 run C waiting: rc=$? $(tail -1 "$L/p5c.out")"
+echo "A teardown end: $(grep DOWN-END "$L/p5a")"; echo "C first docker call: $(grep -m1 ' docker\[' "$L/p5c" | cut -c1-14)"; ls "$X"
+
+echo; echo "### P6 SEC-21 detached pytest descendant (8 s) does not keep the lock"
+fresh p6a; FAKE_UV_DETACH=8 FAKE_LOG="$L/p6a" mk test-db-migrate-cycle >"$L/p6a.out" 2>&1; echo "P6 A rc=$?"
+pgrep -af 'sleep 8' | head -2
+fresh p6b; FAKE_LOG="$L/p6b" mk test-db-migrate-cycle >"$L/p6b.out" 2>&1; echo "P6 B right after A: rc=$? $(tail -1 "$L/p6b.out")"
+grep 'uv\[' "$L/p6a"
+
+echo; echo "### P7 lock scope: a run with a DIFFERENT XDG_RUNTIME_DIR, same compose project"
+mkdir -p "$S/xdg-other"; chmod 700 "$S/xdg-other"
+bg_cycle p7v FAKE_UV_SLEEP=6
+waitfor "$L/p7v" PYTEST-START
+fresh p7f; XDG_RUNTIME_DIR="$S/xdg-other" FAKE_LOG="$L/p7f" mk test-db-down >"$L/p7f.out" 2>&1; echo "P7 other-XDG test-db-down during victim pytest: rc=$?"; cat "$L/p7f"
+wait $BG; echo "victim rc=$?"
+
+echo; echo "### P8 lock file replaced (rm) during a cycle"
+bg_cycle p8v FAKE_UV_SLEEP=5
+waitfor "$L/p8v" PYTEST-START; rm -f -- "$LOCK"
+fresh p8n; FAKE_LOG="$L/p8n" mk test-db-down >"$L/p8n.out" 2>&1; echo "P8 normal down after rm: rc=$? docker_calls=$(ndocker "$L/p8n")"
+wait $BG; echo "victim rc=$?"; tail -3 "$L/p8v.out"; echo "victim teardown down calls: $(grep -c ' down ' "$L/p8v")"; ls -a "$X"
+FAKE_LOG="$L/p8c" mk test-db-down >/dev/null 2>&1; echo "cleanup rc=$?"
+
+echo; echo "### P9 user AEGIS_CYCLE_LOCK=0 / MAKEFLAGS on the cycle"
+fresh p9a; FAKE_LOG="$L/p9a" mk AEGIS_CYCLE_LOCK=0 test-db-migrate-cycle >"$L/p9a.out" 2>&1; echo "P9 cmdline=0 rc=$? $(tail -1 "$L/p9a.out")"
+fresh p9b; MAKEFLAGS=AEGIS_CYCLE_LOCK=0 FAKE_LOG="$L/p9b" mk test-db-migrate-cycle >"$L/p9b.out" 2>&1; echo "P9 makeflags=0 rc=$? $(tail -1 "$L/p9b.out")"
+fresh p9c; AEGIS_CYCLE_LOCK=0 FAKE_LOG="$L/p9c" mk test-db-migrate-cycle >"$L/p9c.out" 2>&1; echo "P9 env=0 rc=$? $(tail -1 "$L/p9c.out")"
+echo; echo "== end; leftovers in XDG:"; ls -a "$X"; pgrep -af 'aegissoc-sec11|test-db-' || echo "no probe processes left"
+
+===== probes2.sh  sha256=00bec0ec5389a3398feb85ec3e8af1278729130c2703b76ad477db606c30caef
+#!/bin/bash
+# SEC-17/-18 regression probes at 413fea6 (fake docker/uv, renamed copy, own XDG)
+set -u
+S=/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11
+W="$S/wt Área"; X="$S/xdg Ç b"; LOCK="$X/.aegissoc-sec11.lock"; L="$S/logs"
+export PATH="$S/bin:$PATH" HOME="$S/home" XDG_RUNTIME_DIR="$X"
+unset AEGIS_CYCLE_LOCK MAKEFLAGS AEGIS_TEST_LOCK_WAIT
+waitfor() { for _ in $(seq 1 150); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+run() { # name signal-phase signals...
+  local n=$1 phase=$2; shift 2; : > "$L/$n"; rm -f "$L/$n.ran"
+  ( trap - INT QUIT; exec env FAKE_LOG="$L/$n" FAKE_UV_SLEEP=4 FAKE_SLOW_DOWN=2 setsid make --no-print-directory -C "$W" test-db-migrate-cycle >"$L/$n.out" 2>&1 ) &
+  local p=$!; waitfor "$L/$n" "$phase"
+  for s in "$@"; do kill -"$s" -- -"$p" 2>/dev/null; sleep 0.2; done
+  wait $p; local rc=$?
+  for _ in $(seq 1 60); do flock -n "$LOCK" true && break; sleep 0.1; done
+  echo "$n: signals[$*]@$phase rc=$rc downs=$(grep -c ' down ' "$L/$n") down_end=$(grep -c DOWN-END "$L/$n") secrets_left=$([ -d "$X/aegissoc-sec11-secrets" ] && echo yes || echo no) lock_free=$(flock -n "$LOCK" true && echo yes || echo no)"
+}
+run s1 PYTEST-START INT
+run s2 PYTEST-START TERM
+run s3 PYTEST-START HUP
+run s4 DOWN-START INT INT INT
+run s5 DOWN-START TERM INT HUP
+run s6 PYTEST-START INT
+
+===== diff -r clean renamed (only the rename)
+Somente em …/s11/wt Área/apps/api/tests/unit/tooling: __pycache__
+diff -r …/s11/clean/apps/api/tests/unit/tooling/test_makefile_cycle_lock_marker.py "…/s11/wt \303\201rea/apps/api/tests/unit/tooling/test_makefile_cycle_lock_marker.py"
+24c24
+< LOCK = ".aegissoc-test.lock"
+---
+> LOCK = ".aegissoc-sec11.lock"
+165c165
+<     assert not (rt / "aegissoc-test-secrets").exists()
+---
+>     assert not (rt / "aegissoc-sec11-secrets").exists()
+diff -r …/s11/clean/apps/api/tests/unit/tooling/test_makefile_cycle_signals.py "…/s11/wt \303\201rea/apps/api/tests/unit/tooling/test_makefile_cycle_signals.py"
+109c109
+<             ["flock", str(rt / ".aegissoc-test.lock"), "sleep", "30"],  # noqa: S607
+---
+>             ["flock", str(rt / ".aegissoc-sec11.lock"), "sleep", "30"],  # noqa: S607
+diff -r …/s11/clean/apps/api/tests/unit/tooling/test_makefile_lock_wait.py "…/s11/wt \303\201rea/apps/api/tests/unit/tooling/test_makefile_lock_wait.py"
+53c53
+<             ["flock", str(rt / ".aegissoc-test.lock"), "sleep", str(hold_for)],  # noqa: S607
+---
+>             ["flock", str(rt / ".aegissoc-sec11.lock"), "sleep", str(hold_for)],  # noqa: S607
+93c93
+<     assert "-p aegissoc-test" in compose
+---
+>     assert "-p aegissoc-sec11" in compose
+111c111
+<     assert "-p aegissoc-test" in compose
+---
+>     assert "-p aegissoc-sec11" in compose
+diff -r …/s11/clean/infrastructure/compose/compose.test.yaml "…/s11/wt \303\201rea/infrastructure/compose/compose.test.yaml"
+4c4
+< # AEGIS_TEST_SECRETS_DIR. Project name: aegissoc-test. Data lives on tmpfs-backed
+---
+> # AEGIS_TEST_SECRETS_DIR. Project name: aegissoc-sec11. Data lives on tmpfs-backed
+6c6
+< name: aegissoc-test
+---
+> name: aegissoc-sec11
+diff -r …/s11/clean/Makefile "…/s11/wt \303\201rea/Makefile"
+11c11
+< override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+---
+> override TEST_COMPOSE := docker compose -p aegissoc-sec11 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+26c26
+<   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
+---
+>   cd -- "$$rt"; sn=aegissoc-sec11-secrets; sd="$$rt/$$sn"; \
+29c29
+<     if [ ! /proc/self/fd/9 -ef .aegissoc-test.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+---
+>     if [ ! /proc/self/fd/9 -ef .aegissoc-sec11.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+34c34
+<     exec 9> .aegissoc-test.lock; \
+---
+>     exec 9> .aegissoc-sec11.lock; \
+87c87
+< # Project aegissoc-test, data on tmpfs, throwaway passwords in a private temp
+---
+> # Project aegissoc-sec11, data on tmpfs, throwaway passwords in a private temp
+103c103
+< test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
+---
+> test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-sec11 only)
+126c126
+< 	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
+---
+> 	echo "# disposable DB (project aegissoc-sec11); container IPs change on every up"; \

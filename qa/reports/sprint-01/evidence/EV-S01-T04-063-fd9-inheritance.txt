@@ -1,0 +1,11 @@
+# EV-S01-T04-063-fd9-inheritance — security-reviewer re-review of S1-T04 at 504116f; produced 2026-11-25T00:31:47Z
+# Method: clean git archive 504116f in the session scratchpad (<S>), project/secrets/lock renamed aegissoc-test -> aegissoc-sec504, own XDG_RUNTIME_DIR <S>/xdg (0700),
+# fake docker and uv on PATH (see EV-S01-T04-066). No real container, no real lock, no real secrets touched. <S> = /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/3500f5be-dc14-48ad-9c79-1fb74cc0ad97/scratchpad/r504
+
+# Note: P8 in EV-062 used an orphan that kept stdout open, so the cycle's $(...) waited for it (not a valid probe). This is the corrected probe (stdio redirected).
+### P8b fd 9 inheritance: a detached child of pytest (stdio redirected) keeps fd 9 after the cycle exits
+A rc=0 after 0 s
+holders of the lock now:
+  pid 42847 fd 9 cmd: sleep 8 
+next cycle rc=2 : test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+after the orphan exits: rc=0 : test-db: removed <S>/xdg/aegissoc-sec504-secrets
