@@ -323,7 +323,7 @@ Authoritative values: [SYSTEM_DESIGN.md §3.7](SYSTEM_DESIGN.md#37-retention). M
 
 ## 5. Migration strategy
 
-- Alembic, one linear history, migrations reviewed like code. Naming: as built, `apps/api/alembic.ini` uses `file_template = %(rev)s_%(slug)s` with sequential revision ids (`0001_platform.py`), not the `YYYYMMDD_HHMM_<slug>.py` planned here. Sequential ids are kept for Sprint 1; maintainer to confirm.
+- Alembic, one linear history, migrations reviewed like code. Naming: as built, `apps/api/alembic.ini` uses `file_template = %(rev)s_%(slug)s` with sequential revision ids (`0001_platform.py`), not the `YYYYMMDD_HHMM_<slug>.py` planned here. Sequential ids are the convention (maintainer decision D-11, 2026-11-25).
 - Every migration has `upgrade` and `downgrade`; downgrade tested in CI (`upgrade head → downgrade -1 → upgrade head`) on an empty DB (`make test-db-migrate-cycle` locally, on the disposable test overlay).
 - Migrations must run as `aegis_owner`: `0001_platform` aborts otherwise, because every object must be owned by that role.
 - Destructive downgrades are refused by default. The `0001_platform` downgrade first takes `ACCESS EXCLUSIVE` locks on `users` and `audit_log` (so no row can be inserted between the check and the drop), then refuses to drop them while either holds rows, unless the environment variable `AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE` is exactly `1`. No code path sets it; only the disposable-DB test harness does.
