@@ -26,6 +26,9 @@ async def actions(owner: asyncpg.Connection) -> set[str]:
     return {r["action"] for r in await owner.fetch("SELECT action FROM audit_log")}
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize(
     "cutoff",
     [
@@ -48,6 +51,9 @@ async def test_floor_refuses_and_changes_nothing(
     assert len(await actions(owner)) == 3  # nothing deleted, no summary row
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_null_cutoff_is_refused(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -60,6 +66,9 @@ async def test_null_cutoff_is_refused(
     assert len(await actions(owner)) == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_exact_boundary_inside_one_transaction(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -94,6 +103,9 @@ async def test_exact_boundary_inside_one_transaction(
         await tx2.rollback()
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_allowed_purge_deletes_only_older_and_writes_summary(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -129,6 +141,9 @@ async def test_allowed_purge_deletes_only_older_and_writes_summary(
     assert age.total_seconds() < 30
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_zero_rows_still_writes_a_summary(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -143,6 +158,9 @@ async def test_zero_rows_still_writes_a_summary(
     assert await owner.fetchval("SELECT count(*) FROM audit_log") == 2
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_summary_row_survives_and_is_itself_purgeable_after_90_days(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -156,12 +174,18 @@ async def test_summary_row_survives_and_is_itself_purgeable_after_90_days(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_owner_invocation_records_owner(owner: asyncpg.Connection) -> None:
     await owner.fetchval(PURGE.format("now() - interval '91 days'"))
     d = json.loads(await owner.fetchval("SELECT details FROM audit_log"))
     assert d["invoked_by"] == "aegis_owner"
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_argument_type_handling(app: asyncpg.Connection) -> None:
     assert (
         await sqlstate(
@@ -183,6 +207,9 @@ async def test_argument_type_handling(app: asyncpg.Connection) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize("n", [4999, 5000, 5001, 10000, 12345])
 async def test_batches(
     app: asyncpg.Connection, owner: asyncpg.Connection, n: int
@@ -208,6 +235,9 @@ async def test_batches(
     assert d["deleted_count"] == n
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_two_concurrent_purges(owner: asyncpg.Connection) -> None:
     await owner.execute(
         "INSERT INTO audit_log (actor_type, action, outcome, occurred_at)"
@@ -246,6 +276,9 @@ async def test_two_concurrent_purges(owner: asyncpg.Connection) -> None:
     assert total == 12000
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_purge_concurrent_with_inserts(owner: asyncpg.Connection) -> None:
     await owner.execute(
         "INSERT INTO audit_log (actor_type, action, outcome, occurred_at)"
@@ -274,6 +307,9 @@ async def test_purge_concurrent_with_inserts(owner: asyncpg.Connection) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_search_path_and_pg_temp_hijack_is_ineffective(
     app: asyncpg.Connection, owner: asyncpg.Connection, temp_granted: None
 ) -> None:
@@ -325,6 +361,9 @@ async def test_search_path_and_pg_temp_hijack_is_ineffective(
     assert await actions(owner) == {"age.5", "audit.retention.purge"}
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_function_attributes(owner: asyncpg.Connection) -> None:
     r = await owner.fetchrow(
         "SELECT pg_get_userbyid(proowner) o, prosecdef, proconfig, provolatile::text v,"
@@ -358,6 +397,9 @@ async def test_function_attributes(owner: asyncpg.Connection) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_guard_function_attributes(owner: asyncpg.Connection) -> None:
     r = await owner.fetchrow(
         "SELECT pg_get_userbyid(proowner) o, prosecdef, proconfig, proacl::text acl FROM pg_proc"
@@ -368,6 +410,9 @@ async def test_guard_function_attributes(owner: asyncpg.Connection) -> None:
     assert r["acl"] == "{aegis_owner=X/aegis_owner}"
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_execute_not_available_to_public_or_other_roles(
     owner: asyncpg.Connection, su: asyncpg.Connection
 ) -> None:
@@ -397,6 +442,9 @@ async def test_execute_not_available_to_public_or_other_roles(
         await su.execute("DROP ROLE qa_probe")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_purge_performance_characterisation(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -423,6 +471,9 @@ async def _summary_rows(owner: asyncpg.Connection) -> list[asyncpg.Record]:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_summary_timestamp_in_long_transaction_is_wall_clock_not_transaction_start(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -447,6 +498,9 @@ async def test_summary_timestamp_in_long_transaction_is_wall_clock_not_transacti
     assert before <= row["occurred_at"] <= after
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_two_purges_in_one_transaction_get_increasing_wall_clock_times(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -463,6 +517,9 @@ async def test_two_purges_in_one_transaction_get_increasing_wall_clock_times(
     assert r1["id"] < r2["id"]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_summary_is_not_older_than_rows_written_earlier_in_the_same_transaction(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -489,6 +546,9 @@ async def test_summary_is_not_older_than_rows_written_earlier_in_the_same_transa
     assert ts["first.row"] < ts["audit.retention.purge"] < ts["last.row"]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize("n", [0, 5000, 5001, 12000])
 async def test_summary_timestamp_after_batches_is_after_the_deletes(
     app: asyncpg.Connection, owner: asyncpg.Connection, n: int
@@ -517,6 +577,9 @@ async def test_summary_timestamp_after_batches_is_after_the_deletes(
     assert await app.fetchval(PURGE.format("now() - interval '91 days'")) == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_summary_timestamp_cannot_be_steered_by_timezone_search_path_or_temp_clock(
     app: asyncpg.Connection, owner: asyncpg.Connection, temp_granted: None
 ) -> None:
@@ -537,6 +600,9 @@ async def test_summary_timestamp_cannot_be_steered_by_timezone_search_path_or_te
     assert t0 <= row["occurred_at"] <= t1
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_summary_timestamps_of_two_sessions_follow_wall_clock_order_with_a_long_tx(
     owner: asyncpg.Connection,
 ) -> None:

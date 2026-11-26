@@ -44,6 +44,7 @@ async def cols(c: asyncpg.Connection, table: str) -> dict[str, asyncpg.Record]:
     return {r["column_name"]: r for r in rows}
 
 
+@pytest.mark.req("AC-PLAT-07")
 async def test_users_columns_match_design(owner: asyncpg.Connection) -> None:
     got = await cols(owner, "users")
     for name, (udt, nullable) in USERS.items():
@@ -62,6 +63,8 @@ async def test_users_columns_match_design(owner: asyncpg.Connection) -> None:
     assert got["password_hash"]["character_maximum_length"] is None
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_audit_columns_match_design(owner: asyncpg.Connection) -> None:
     got = await cols(owner, "audit_log")
     assert set(got) == set(AUDIT)  # no updated_at (append-only)
@@ -74,6 +77,8 @@ async def test_audit_columns_match_design(owner: asyncpg.Connection) -> None:
     assert "'{}'" in got["details"]["column_default"]
 
 
+@pytest.mark.req("AC-PLAT-07")
+@pytest.mark.req("AC-PLAT-08")
 async def test_constraint_inventory_and_definitions(owner: asyncpg.Connection) -> None:
     rows = await owner.fetch(
         "SELECT conrelid::regclass::text t, conname, contype::text contype, pg_get_constraintdef(oid) d "
@@ -118,6 +123,7 @@ async def test_constraint_inventory_and_definitions(owner: asyncpg.Connection) -
         assert f"'{r}'" in out
 
 
+@pytest.mark.req("AC-PLAT-07")
 @pytest.mark.parametrize(
     "name", ["abc", "a.b", "a-b", "a_b", "a" * 64, "0" * 3, "a1.-_z"]
 )
@@ -125,6 +131,7 @@ async def test_username_accepts(owner: asyncpg.Connection, name: str) -> None:
     await tx_ok(owner, user_sql(name))
 
 
+@pytest.mark.req("AC-PLAT-07")
 @pytest.mark.parametrize(
     "name",
     [
@@ -150,6 +157,7 @@ async def test_username_rejects(owner: asyncpg.Connection, name: str) -> None:
     assert await tx_sqlstate(owner, user_sql(name)) == "23514"
 
 
+@pytest.mark.req("AC-PLAT-07")
 async def test_username_nul_is_refused_by_postgres(owner: asyncpg.Connection) -> None:
     with pytest.raises((asyncpg.PostgresError, ValueError)):
         await owner.execute(
@@ -159,6 +167,7 @@ async def test_username_nul_is_refused_by_postgres(owner: asyncpg.Connection) ->
         )
 
 
+@pytest.mark.req("AC-PLAT-07")
 async def test_username_uniqueness_is_case_insensitive_even_without_check(
     owner: asyncpg.Connection,
 ) -> None:
@@ -179,6 +188,7 @@ async def test_username_uniqueness_is_case_insensitive_even_without_check(
     assert await tx_sqlstate(owner, user_sql("ALICE")) in {"23514", "23505"}
 
 
+@pytest.mark.req("AC-PLAT-07")
 async def test_email_unique_case_insensitive_and_nulls_allowed(
     owner: asyncpg.Connection,
 ) -> None:
@@ -201,11 +211,13 @@ async def test_email_unique_case_insensitive_and_nulls_allowed(
         await tx_ok(owner, ins, f"okmail{i}", ok)
 
 
+@pytest.mark.req("AC-PLAT-07")
 @pytest.mark.parametrize("role", ["admin", "detection_engineer", "analyst", "viewer"])
 async def test_role_accepts(owner: asyncpg.Connection, role: str) -> None:
     await tx_ok(owner, user_sql("alice", role))
 
 
+@pytest.mark.req("AC-PLAT-07")
 @pytest.mark.parametrize(
     "role",
     [
@@ -223,6 +235,7 @@ async def test_role_rejects(owner: asyncpg.Connection, role: str) -> None:
     assert await tx_sqlstate(owner, user_sql("alice", role)) == "23514"
 
 
+@pytest.mark.req("AC-PLAT-07")
 @pytest.mark.parametrize(
     "column",
     ["username", "display_name", "password_hash", "role", "password_changed_at"],
@@ -244,6 +257,7 @@ async def test_users_not_null(owner: asyncpg.Connection, column: str) -> None:
     assert await tx_sqlstate(owner, sql) == "23502"
 
 
+@pytest.mark.req("AC-PLAT-07")
 async def test_users_id_has_no_default_and_pk(owner: asyncpg.Connection) -> None:
     sql = (
         "INSERT INTO users (username, display_name, password_hash, role, password_changed_at)"
@@ -255,6 +269,7 @@ async def test_users_id_has_no_default_and_pk(owner: asyncpg.Connection) -> None
     assert await tx_sqlstate(owner, dup) == "23505"
 
 
+@pytest.mark.req("AC-PLAT-07")
 async def test_users_defaults(owner: asyncpg.Connection) -> None:
     await owner.execute(user_sql("alice"))
     r = await owner.fetchrow(
@@ -267,6 +282,8 @@ async def test_users_defaults(owner: asyncpg.Connection) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("a", ["user", "api_key", "system", "ai_suggested_user"])
 async def test_audit_actor_type_accepts(owner: asyncpg.Connection, a: str) -> None:
     await tx_ok(
@@ -275,12 +292,16 @@ async def test_audit_actor_type_accepts(owner: asyncpg.Connection, a: str) -> No
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("a", ["User", "SYSTEM", "robot", "", "system "])
 async def test_audit_actor_type_rejects(owner: asyncpg.Connection, a: str) -> None:
     sql = f"INSERT INTO audit_log (actor_type, action, outcome) VALUES ('{a}','x.y','success')"
     assert await tx_sqlstate(owner, sql) == "23514"
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("o", ["success", "denied", "failure"])
 async def test_audit_outcome_accepts(owner: asyncpg.Connection, o: str) -> None:
     await tx_ok(
@@ -289,12 +310,16 @@ async def test_audit_outcome_accepts(owner: asyncpg.Connection, o: str) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("o", ["ok", "Success", "", "error", "failure\n"])
 async def test_audit_outcome_rejects(owner: asyncpg.Connection, o: str) -> None:
     sql = f"INSERT INTO audit_log (actor_type, action, outcome) VALUES ('user','x.y','{o}')"
     assert await tx_sqlstate(owner, sql) == "23514"
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize(
     "column", ["actor_type", "action", "outcome", "details", "occurred_at"]
 )
@@ -315,6 +340,8 @@ async def test_audit_not_null(owner: asyncpg.Connection, column: str) -> None:
     assert await tx_sqlstate(owner, sql) == "23502"
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_audit_defaults_and_types(owner: asyncpg.Connection) -> None:
     await owner.execute(audit_sql())
     r = await owner.fetchrow("SELECT * FROM audit_log")
@@ -333,6 +360,8 @@ async def test_audit_defaults_and_types(owner: asyncpg.Connection) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_audit_id_is_identity_always_and_monotonic(
     owner: asyncpg.Connection,
 ) -> None:
@@ -349,6 +378,8 @@ async def test_audit_id_is_identity_always_and_monotonic(
     )
 
 
+@pytest.mark.req("AC-PLAT-07")
+@pytest.mark.req("AC-PLAT-08")
 async def test_no_other_objects_in_public(owner: asyncpg.Connection) -> None:
     rels = {
         (r["relname"], r["relkind"])

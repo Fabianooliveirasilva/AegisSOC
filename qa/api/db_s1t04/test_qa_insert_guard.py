@@ -80,6 +80,9 @@ SHAPES = {
 }
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize("name", list(SHAPES))
 async def test_every_insert_shape_is_overridden(
     app: asyncpg.Connection, owner: asyncpg.Connection, name: str
@@ -102,6 +105,9 @@ async def test_every_insert_shape_is_overridden(
         assert rows, f"{name}: succeeded but stored nothing"
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_plain_id_without_overriding_is_still_rejected_by_postgres(
     app: asyncpg.Connection,
 ) -> None:
@@ -112,6 +118,9 @@ async def test_plain_id_without_overriding_is_still_rejected_by_postgres(
     assert code == "428C9"  # cannot insert into a GENERATED ALWAYS column
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_copy_cannot_forge(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -132,6 +141,9 @@ async def test_copy_cannot_forge(
         assert rows == []
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_copy_text_stream_with_forged_columns(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -143,6 +155,9 @@ async def test_copy_text_stream_with_forged_columns(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_returning_shows_the_trusted_values(app: asyncpg.Connection) -> None:
     row = await app.fetchrow(
         "INSERT INTO audit_log (id, actor_type, action, outcome, occurred_at) OVERRIDING SYSTEM VALUE "
@@ -152,6 +167,9 @@ async def test_returning_shows_the_trusted_values(app: asyncpg.Connection) -> No
     assert row["occurred_at"] > OLD + dt.timedelta(days=365)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_ids_are_strictly_increasing_and_consume_two_sequence_values(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -172,6 +190,9 @@ async def test_ids_are_strictly_increasing_and_consume_two_sequence_values(
 # ---- reserved action ---------------------------------------------------------------------------
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize(
     "sql",
     [
@@ -196,6 +217,9 @@ async def test_reserved_action_refused_and_whole_statement_rolls_back(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_reserved_action_via_copy_refused(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -213,6 +237,9 @@ async def test_reserved_action_via_copy_refused(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_reserved_action_message_does_not_echo_row_data(
     app: asyncpg.Connection,
 ) -> None:
@@ -250,6 +277,9 @@ RESERVED_VARIANTS = [
 ]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize("variant,expected", RESERVED_VARIANTS)
 async def test_reserved_action_lookalikes_are_refused_or_rejected(
     app: asyncpg.Connection, owner: asyncpg.Connection, variant: str, expected: str
@@ -293,6 +323,9 @@ async def test_reserved_action_lookalikes_are_refused_or_rejected(
         assert "reserved" in str(ei.value)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_reserved_action_message_is_clear_for_lookalike_without_row_data(
     app: asyncpg.Connection,
 ) -> None:
@@ -305,6 +338,9 @@ async def test_reserved_action_message_is_clear_for_lookalike_without_row_data(
     assert marker not in str(ei.value) and ei.value.sqlstate == DENIED
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_check_violation_detail_discloses_only_the_failing_row_to_its_own_writer(
     app: asyncpg.Connection,
 ) -> None:
@@ -320,6 +356,9 @@ async def test_check_violation_detail_discloses_only_the_failing_row_to_its_own_
 # ---- the owner / purge path keep working -------------------------------------------------------
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_owner_is_untouched_by_the_guard(owner: asyncpg.Connection) -> None:
     got = await owner.fetchrow(
         "INSERT INTO audit_log (id, actor_type, action, outcome, occurred_at) OVERRIDING SYSTEM VALUE "
@@ -334,6 +373,9 @@ async def test_owner_is_untouched_by_the_guard(owner: asyncpg.Connection) -> Non
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_purge_function_still_writes_its_summary_row_with_server_values(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -360,6 +402,9 @@ async def test_purge_function_still_writes_its_summary_row_with_server_values(
     assert len(ids) == 2 and ids[0] < ids[1]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_cannot_age_rows_to_make_them_purgeable(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -381,6 +426,9 @@ async def test_app_cannot_age_rows_to_make_them_purgeable(
 # ---- sequence abuse ---------------------------------------------------------------------------
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_sequence_privileges_of_app(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -438,6 +486,9 @@ async def test_sequence_privileges_of_app(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_can_burn_sequence_values_but_cannot_reset_or_collide(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -465,6 +516,9 @@ async def test_app_can_burn_sequence_values_but_cannot_reset_or_collide(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_sequence_exhaustion_fails_closed_and_cleanly(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -507,6 +561,9 @@ async def test_sequence_exhaustion_fails_closed_and_cleanly(
 # ---- concurrency ---------------------------------------------------------------------------------
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_concurrent_inserts_unique_ids_and_trusted_values(
     owner: asyncpg.Connection,
 ) -> None:
@@ -535,6 +592,9 @@ async def test_concurrent_inserts_unique_ids_and_trusted_values(
     assert all(r["id"] < 10**9 and r["occurred_at"].year >= 2026 for r in rows)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_long_transaction_occurred_at_is_wall_clock_and_increasing(
     app: asyncpg.Connection,
 ) -> None:
@@ -563,6 +623,9 @@ async def test_long_transaction_occurred_at_is_wall_clock_and_increasing(
     assert [r["id"] for r in seen] == sorted(r["id"] for r in seen)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_multi_row_insert_has_non_decreasing_timestamps(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -577,6 +640,9 @@ async def test_multi_row_insert_has_non_decreasing_timestamps(
     assert ts == sorted(ts)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_concurrent_id_order_vs_timestamp_order_characterisation(
     owner: asyncpg.Connection,
 ) -> None:
@@ -622,6 +688,9 @@ async def test_concurrent_id_order_vs_timestamp_order_characterisation(
     assert worst < 0.5
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_clock_timestamp_cannot_be_hijacked_via_pg_temp(
     app: asyncpg.Connection, owner: asyncpg.Connection, temp_granted: None
 ) -> None:
@@ -656,6 +725,9 @@ async def test_clock_timestamp_cannot_be_hijacked_via_pg_temp(
 # ---- bypass attempts --------------------------------------------------------------------------
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_guard_runs_under_replica_role_for_superuser(
     su: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -679,6 +751,9 @@ async def test_guard_runs_under_replica_role_for_superuser(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_cannot_flip_replication_role_or_trigger_state(
     app: asyncpg.Connection,
 ) -> None:
@@ -704,6 +779,9 @@ async def test_app_cannot_flip_replication_role_or_trigger_state(
         assert await tx_sqlstate(app, stmt) == DENIED, stmt
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_trigger_function_cannot_be_called_directly_or_by_other_roles(
     owner: asyncpg.Connection, su: asyncpg.Connection
 ) -> None:
@@ -724,6 +802,9 @@ async def test_trigger_function_cannot_be_called_directly_or_by_other_roles(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_guard_is_not_hijackable_via_pg_temp_when_temp_is_reopened(
     app: asyncpg.Connection, owner: asyncpg.Connection, temp_granted: None
 ) -> None:
@@ -764,6 +845,9 @@ async def test_guard_is_not_hijackable_via_pg_temp_when_temp_is_reopened(
     await app.execute("RESET search_path")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_temp_view_over_audit_log_cannot_forge_when_temp_is_reopened(
     app: asyncpg.Connection, owner: asyncpg.Connection, temp_granted: None
 ) -> None:
@@ -783,6 +867,9 @@ async def test_temp_view_over_audit_log_cannot_forge_when_temp_is_reopened(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_no_other_object_can_write_audit_rows_as_the_owner(
     owner: asyncpg.Connection,
 ) -> None:
@@ -802,6 +889,9 @@ async def test_no_other_object_can_write_audit_rows_as_the_owner(
     assert await owner.fetchval("SELECT count(*) FROM pg_event_trigger") == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_reserved_row_only_comes_from_purge_and_ids_survive_failed_purge(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:

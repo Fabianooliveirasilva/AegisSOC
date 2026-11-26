@@ -104,6 +104,7 @@ def untouched(b) -> bool:
     ).read_text() == "sentinel-of-the-other-run" and b.log.read_text() == ""
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize("target", ["test-db-up", "test-db-down", "test-db-env"])
 def test_default_is_non_blocking_and_touches_nothing(box, target: str) -> None:
     h = box.holder(8)
@@ -116,6 +117,7 @@ def test_default_is_non_blocking_and_touches_nothing(box, target: str) -> None:
     assert untouched(box), box.log.read_text()
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize("wait", ["", "0"])
 def test_empty_or_zero_wait_is_the_default(box, wait: str) -> None:
     h = box.holder(8)
@@ -126,6 +128,7 @@ def test_empty_or_zero_wait_is_the_default(box, wait: str) -> None:
     assert r.returncode != 0 and MSG in r.stderr and dt < 3 and untouched(box)
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_wait_times_out_then_fails_without_touching_the_other_stack(box) -> None:
     h = box.holder(12)
     try:
@@ -137,6 +140,7 @@ def test_wait_times_out_then_fails_without_touching_the_other_stack(box) -> None
     assert untouched(box), box.log.read_text()
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_wait_succeeds_when_the_lock_is_released_in_time(box) -> None:
     h = box.holder(2)
     try:
@@ -149,6 +153,7 @@ def test_wait_succeeds_when_the_lock_is_released_in_time(box) -> None:
     assert not box.sd.exists()  # the teardown ran to completion once it had the lock
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_wait_is_not_a_shortcut_around_the_lock(box) -> None:
     """While the holder is alive for the whole window, the waiting run must not run its recipe body."""
     h = box.holder(6)
@@ -159,6 +164,7 @@ def test_wait_is_not_a_shortcut_around_the_lock(box) -> None:
     assert r.returncode != 0 and untouched(box)
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "val", ["abc", "-1", "1e400", "inf", "nan", "99999999999999999999", "3 "]
 )
@@ -176,6 +182,7 @@ def test_invalid_wait_fails_closed_while_the_lock_is_held(box, val: str) -> None
     )
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("val", ["abc", "-1", "99999999999999999999", "inf"])
 def test_invalid_wait_with_a_free_lock_fails_closed_and_runs_nothing(
     box, val: str
@@ -185,6 +192,7 @@ def test_invalid_wait_with_a_free_lock_fails_closed_and_runs_nothing(
     assert r.returncode != 0 and untouched(box), (val, r.stderr)
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "val",
     [
@@ -213,6 +221,7 @@ def test_no_injection_through_the_wait_value(box, val: str) -> None:
     assert not Path("PWN").exists()
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_integer_wait_with_a_free_lock_is_immediate(box) -> None:
     r, dt = box.make("test-db-down", wait="30")
     assert r.returncode == 0 and dt < 5, (r.stderr, dt)

@@ -78,6 +78,7 @@ def live_settings(tmp_path: Path) -> Settings:
 # ---------- owner password: never leaks ---------------------------------------------------
 
 
+@pytest.mark.req("SR-16")
 async def test_owner_password_never_in_any_rendering(tmp_path: Path) -> None:
     s = settings(tmp_path)
     assert s.database_owner_password is not None
@@ -100,6 +101,7 @@ async def test_owner_password_never_in_any_rendering(tmp_path: Path) -> None:
         assert APP_PW not in r
 
 
+@pytest.mark.req("SR-16")
 async def test_owner_password_not_logged_by_structlog_or_stdlib(tmp_path: Path) -> None:
     s = settings(tmp_path)
     stream = io.StringIO()
@@ -114,6 +116,7 @@ async def test_owner_password_not_logged_by_structlog_or_stdlib(tmp_path: Path) 
     structlog.reset_defaults()
 
 
+@pytest.mark.req("SR-16")
 async def test_owner_password_not_in_pickle_of_settings_secret_wrapper(
     tmp_path: Path,
 ) -> None:
@@ -121,6 +124,7 @@ async def test_owner_password_not_in_pickle_of_settings_secret_wrapper(
     assert OWNER_PW.encode() not in pickle.dumps(s.database_owner_password.__repr__())  # type: ignore[union-attr]
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     ("content", "needle"),
     [
@@ -142,6 +146,7 @@ async def test_owner_file_errors_name_variable_not_content(
     assert content.decode("latin-1")[:20] not in msg or content in (b"", b"  \n")
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("kind", ["missing", "directory"])
 async def test_owner_file_missing_or_dir_fails_even_in_ci(
     tmp_path: Path, kind: str
@@ -152,6 +157,7 @@ async def test_owner_file_missing_or_dir_fails_even_in_ci(
     assert "AEGIS_DATABASE_OWNER_PASSWORD_FILE" in str(ei.value)
 
 
+@pytest.mark.req("SR-16")
 async def test_owner_file_is_optional_everywhere_for_the_api_path(
     tmp_path: Path,
 ) -> None:
@@ -177,6 +183,7 @@ async def test_owner_file_is_optional_everywhere_for_the_api_path(
         assert "a" != str(ei.value)
 
 
+@pytest.mark.req("SR-16")
 async def test_plain_env_var_cannot_supply_owner_password(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -190,6 +197,7 @@ async def test_plain_env_var_cannot_supply_owner_password(
     assert s.database_owner_password is None
 
 
+@pytest.mark.req("SR-16")
 async def test_app_url_never_uses_owner_credentials(tmp_path: Path) -> None:
     s = settings(tmp_path)
     u = build_app_url(s)
@@ -209,6 +217,7 @@ async def test_app_url_never_uses_owner_credentials(tmp_path: Path) -> None:
 # ---------- engine configuration ---------------------------------------------------------------
 
 
+@pytest.mark.req("SR-35")
 async def test_engine_pool_configuration(tmp_path: Path) -> None:
     eng = build_engine(settings(tmp_path))
     pool = eng.pool
@@ -219,6 +228,7 @@ async def test_engine_pool_configuration(tmp_path: Path) -> None:
     await eng.dispose()
 
 
+@pytest.mark.req("SR-35")
 async def test_statement_timeout_applies_on_every_connection(tmp_path: Path) -> None:
     eng = build_engine(live_settings(tmp_path))
     try:
@@ -240,6 +250,7 @@ async def test_statement_timeout_applies_on_every_connection(tmp_path: Path) -> 
         await eng.dispose()
 
 
+@pytest.mark.req("SR-35")
 async def test_idle_in_transaction_timeout_is_set_and_enforced(tmp_path: Path) -> None:
     """Fix cycle 2 (SEC-02/idle): 30 s idle_in_transaction_session_timeout on every connection; a stalled
     transaction is killed by the server, and the pool recovers on the next checkout (pre-ping)."""
@@ -267,6 +278,8 @@ async def test_idle_in_transaction_timeout_is_set_and_enforced(tmp_path: Path) -
         await eng.dispose()
 
 
+@pytest.mark.req("SR-11")
+@pytest.mark.req("SR-16")
 async def test_hide_parameters_keeps_bound_values_out_of_errors_and_logs(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -299,6 +312,8 @@ async def test_hide_parameters_keeps_bound_values_out_of_errors_and_logs(
     assert "parameters hidden" in caplog.text or "SELECT" in caplog.text
 
 
+@pytest.mark.req("SR-11")
+@pytest.mark.req("SR-16")
 async def test_residual_driver_and_server_messages_still_echo_malformed_values_FINDING(
     tmp_path: Path,
 ) -> None:
@@ -320,6 +335,8 @@ async def test_residual_driver_and_server_messages_still_echo_malformed_values_F
         await eng.dispose()
 
 
+@pytest.mark.req("SR-11")
+@pytest.mark.req("SR-16")
 async def test_engine_without_hide_parameters_would_leak_control_group(
     tmp_path: Path,
 ) -> None:
@@ -338,6 +355,7 @@ async def test_engine_without_hide_parameters_would_leak_control_group(
     assert marker in str(ei.value)
 
 
+@pytest.mark.req("SR-35")
 async def test_pool_exhaustion_blocks_then_times_out_not_overflows(
     tmp_path: Path,
 ) -> None:
@@ -457,6 +475,7 @@ async def count(owner: asyncpg.Connection, action: str) -> int:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_commit_on_success(rig: Any) -> None:
     _, _, _, client, owner = rig
     r = await client.post("/ok")
@@ -464,6 +483,7 @@ async def test_commit_on_success(rig: Any) -> None:
     assert await count(owner, "req.ok") == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize(
     ("path", "status", "action"),
     [
@@ -482,6 +502,7 @@ async def test_rollback_on_exception(
     assert eng.pool.checkedout() == 0  # connection returned
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_rollback_on_cancellation(rig: Any) -> None:
     eng, sm, _, _, owner = rig
     entered = asyncio.Event()
@@ -511,6 +532,7 @@ async def test_rollback_on_cancellation(rig: Any) -> None:
     assert idle == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_one_transaction_per_request_and_not_shared_between_requests(
     rig: Any,
 ) -> None:
@@ -519,6 +541,7 @@ async def test_one_transaction_per_request_and_not_shared_between_requests(
     assert all(r.json() == {"same": True} for r in rs)
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_concurrent_requests_isolated(rig: Any) -> None:
     _, _, _, client, owner = rig
     rs = await asyncio.gather(
@@ -571,12 +594,14 @@ async def _order(rig: Any, bare: bool) -> list[str]:
     return order
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_commit_happens_before_the_response_is_sent(rig: Any) -> None:
     """QA-S1T04-001 closed: session_depends bakes in scope='function'."""
     order = await _order(rig, bare=False)
     assert order == ["commit", "response.start"], order
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_bare_depends_still_commits_after_the_response_FINDING(rig: Any) -> None:
     """Characterisation: the raw session_dependency used with a plain Depends() keeps the old
     order (documented in its docstring; session_depends is the supported entry point, S4 residual:
@@ -585,6 +610,7 @@ async def test_bare_depends_still_commits_after_the_response_FINDING(rig: Any) -
     assert order == ["response.start", "commit"], order
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_session_depends_marks_function_scope() -> None:
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -592,6 +618,7 @@ async def test_session_depends_marks_function_scope() -> None:
     assert getattr(d, "scope", None) == "function"
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_commit_failure_is_visible_to_the_client(rig: Any) -> None:
     """QA-S1T04-001 closed: if COMMIT fails the client gets a 5xx (not 200) and no row is stored."""
     eng, sm, _, _, owner = rig

@@ -51,6 +51,7 @@ def real_owner_file() -> Path:
     return Path(os.environ["AEGIS_TEST_PG_OWNER_PASSWORD_FILE"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_offline_mode_is_refused_and_no_sql_is_emitted() -> None:
     r = alembic("upgrade", "head", "--sql", owner_file=None)
     assert r.returncode != 0
@@ -63,6 +64,7 @@ async def test_offline_mode_is_refused_and_no_sql_is_emitted() -> None:
     assert r2.returncode != 0 and "CREATE TABLE" not in r2.stdout
 
 
+@pytest.mark.req("SR-16")
 async def test_fails_fast_without_owner_file_before_any_connection() -> None:
     r = alembic("upgrade", "head", owner_file=None)
     assert r.returncode != 0
@@ -80,6 +82,7 @@ async def test_fails_fast_without_owner_file_before_any_connection() -> None:
     assert "203.0.113.1" not in r.stderr or "OWNER_PASSWORD_FILE" in r.stderr
 
 
+@pytest.mark.req("SR-16")
 async def test_wrong_password_error_does_not_leak_it(tmp_path: Path) -> None:
     real_owner_file()
     f = tmp_path / "wrong"
@@ -93,6 +96,7 @@ async def test_wrong_password_error_does_not_leak_it(tmp_path: Path) -> None:
     assert "password authentication failed" in blob
 
 
+@pytest.mark.req("SR-16")
 async def test_real_password_never_in_output_or_process_state(tmp_path: Path) -> None:
     real = real_owner_file()
     secret = real.read_text().strip()
@@ -128,6 +132,8 @@ async def test_real_password_never_in_output_or_process_state(tmp_path: Path) ->
     assert secret not in r2.stdout + r2.stderr
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_migration_guard_refuses_other_roles() -> None:
     spec = importlib.util.spec_from_file_location(
         "m0001", API_DIR / "src/aegissoc/migrations/versions/0001_platform.py"
@@ -165,6 +171,8 @@ async def snapshot(c: asyncpg.Connection) -> dict[str, Any]:
     return {k: [tuple(r.values()) for r in await c.fetch(v)] for k, v in q.items()}
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_zz_downgrade_refusal_covers_each_table_separately() -> None:
     """The refusal must trigger on rows in users alone and on rows in audit_log alone, and an
     empty database downgrades without any opt-in (then is restored to head)."""
@@ -254,6 +262,7 @@ async def _race_downgrade(
         assert alembic("upgrade", "head", owner_file=f).returncode == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_zz_downgrade_waits_for_inflight_writer_users() -> None:
     await _race_downgrade(
         "INSERT INTO users (id, username, display_name, password_hash, role, password_changed_at)"
@@ -262,6 +271,7 @@ async def test_zz_downgrade_waits_for_inflight_writer_users() -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_zz_downgrade_waits_for_inflight_writer_audit() -> None:
     await _race_downgrade(
         "INSERT INTO audit_log (actor_type, action, outcome) VALUES ('system','race.audit','success')",
@@ -269,6 +279,7 @@ async def test_zz_downgrade_waits_for_inflight_writer_audit() -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_zz_downgrade_lock_is_released_after_refusal() -> None:
     """A refused downgrade must not leave a lock behind: the app can insert right after."""
     f = real_owner_file()
@@ -303,6 +314,7 @@ async def test_zz_downgrade_lock_is_released_after_refusal() -> None:
         await c.close()
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_zz_downgrade_restores_temp_privilege_and_temp_works_for_app() -> None:
     f = real_owner_file()
     c = await connect("aegis_owner")
@@ -334,6 +346,7 @@ async def test_zz_downgrade_restores_temp_privilege_and_temp_works_for_app() -> 
         await c.close()
 
 
+@pytest.mark.req("AC-PLAT-08")
 async def test_zz_full_cycle_with_independent_inventory(tmp_path: Path) -> None:
     f = real_owner_file()
     c = await connect("aegis_owner")

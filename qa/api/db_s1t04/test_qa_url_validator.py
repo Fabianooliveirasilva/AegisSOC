@@ -158,6 +158,7 @@ REJECTED = [
 ]
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("q", REJECTED)
 def test_rejected_query_keys_for_database_url(tmp_path: Path, q: str) -> None:
     with pytest.raises(ValidationError) as ei:
@@ -205,6 +206,7 @@ BLANK_SSL = [
 ]
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("q", BLANK_SSL)
 def test_blank_or_valueless_ssl_forms_are_rejected_for_database_url(
     tmp_path: Path, q: str
@@ -218,6 +220,7 @@ def test_blank_or_valueless_ssl_forms_are_rejected_for_database_url(
     assert "AEGIS_DATABASE_URL" in msg and "allow-list" in msg
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "q", ["?ssl=", "?ssl", "?", "?&", "?&&", "?ssl=%20", "?%73sl", "?x="]
 )
@@ -232,6 +235,7 @@ def test_blank_forms_are_rejected_for_redis_url_except_empty_query(
         make(tmp_path, redis_url="redis://r:6379/0" + q)
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "q",
     [
@@ -253,6 +257,7 @@ def test_empty_pairs_are_inert_and_never_weaken_tls(tmp_path: Path, q: str) -> N
         assert set(kw) <= {"host", "port", "user", "password", "database", "ssl"}
 
 
+@pytest.mark.req("SR-16")
 def test_blank_ssl_error_does_not_echo_neighbouring_values(tmp_path: Path) -> None:
     with pytest.raises(ValidationError) as ei:
         make(tmp_path, database_url=BASE + "?ssl=&x=SYNTH-SECRET-Zq9")
@@ -261,6 +266,7 @@ def test_blank_ssl_error_does_not_echo_neighbouring_values(tmp_path: Path) -> No
     )
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "q",
     [r for r in REJECTED if not r.startswith(("?ssl", "?SSL", "?Ssl", "??ssl"))]
@@ -273,6 +279,7 @@ def test_every_query_is_rejected_for_redis_url(tmp_path: Path, q: str) -> None:
     assert "AEGIS_REDIS_URL" in str(ei.value)
 
 
+@pytest.mark.req("SR-16")
 def test_error_never_echoes_value_even_with_secret_like_content(tmp_path: Path) -> None:
     for url in (
         BASE + "?password=SYNTH-SECRET-Zq9&user=SYNTH-USER-Zq9",
@@ -287,6 +294,7 @@ def test_error_never_echoes_value_even_with_secret_like_content(tmp_path: Path) 
         assert "input_value" not in str(ei.value)
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "q",
     [
@@ -315,6 +323,7 @@ def test_allowed_forms_pass_and_reach_the_driver_correctly(
             assert kw["ssl"] in ALLOWED_SSL
 
 
+@pytest.mark.req("SR-16")
 def test_bare_ssl_key_note_percent_encoded_key_decodes_to_allowed_key(
     tmp_path: Path,
 ) -> None:
@@ -344,6 +353,7 @@ FRAGMENTS = [
 ]
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("q", FRAGMENTS)
 def test_fragment_forms_are_rejected_or_harmless(tmp_path: Path, q: str) -> None:
     """QA-S1T04-012 closed: either rejected, or (percent-encoded '#', which both parsers decode the same way)
@@ -361,6 +371,7 @@ def test_fragment_forms_are_rejected_or_harmless(tmp_path: Path, q: str) -> None
     assert set(kw) <= {"host", "port", "user", "password", "database", "ssl"}
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "q", ["#frag", "?x=1#frag", "#", "#&host=evil.example", "#?user=evil"]
 )
@@ -373,6 +384,7 @@ def test_literal_hash_is_rejected_outright_for_both_urls(
         make(tmp_path, redis_url="redis://r:6379/0" + q)
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("bad", ["\n", "\r", "\t", "\x00", "\x1f", "\x7f", "\r\n"])
 @pytest.mark.parametrize("pos", ["host", "path", "query", "prefix_ws", "scheme"])
 def test_control_characters_rejected_anywhere(
@@ -389,6 +401,7 @@ def test_control_characters_rejected_anywhere(
         make(tmp_path, database_url=url)
 
 
+@pytest.mark.req("SR-16")
 def test_semicolon_is_not_a_separator(tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
         make(tmp_path, database_url=BASE + "?x=1;user=evil")
@@ -396,6 +409,7 @@ def test_semicolon_is_not_a_separator(tmp_path: Path) -> None:
         make(tmp_path, database_url=BASE + "?ssl=require;user=evil")
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "url",
     [
@@ -412,6 +426,7 @@ def test_userinfo_password_variants_still_rejected(tmp_path: Path, url: str) -> 
         make(tmp_path, database_url=url)
 
 
+@pytest.mark.req("SR-16")
 def test_userinfo_without_password_accepted(tmp_path: Path) -> None:
     make(tmp_path, database_url="postgresql+asyncpg://aegis_app@h:5432/aegissoc")
     make(
@@ -420,6 +435,7 @@ def test_userinfo_without_password_accepted(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize(
     "url",
     [
@@ -450,6 +466,7 @@ def test_unparseable_urls_are_a_clean_validation_error(
         pytest.fail(f"non-ValidationError {type(exc).__name__} for {url!r}")
 
 
+@pytest.mark.req("SR-16")
 def test_default_urls_and_documented_values_are_accepted() -> None:
     from aegissoc.core.config import Settings as S
 
@@ -559,6 +576,7 @@ def _fuzz_urls(n: int) -> list[tuple[str, bool]]:
     return out
 
 
+@pytest.mark.req("SR-16")
 def test_fuzz_accepted_urls_never_override_connection_parameters(
     tmp_path: Path,
 ) -> None:
@@ -594,6 +612,7 @@ def test_fuzz_accepted_urls_never_override_connection_parameters(
     assert accepted > 50  # the fuzz really exercised the accept path
 
 
+@pytest.mark.req("SR-16")
 def test_fuzz_redis_accepted_urls_have_no_query_or_fragment(tmp_path: Path) -> None:
     from urllib.parse import urlsplit
 

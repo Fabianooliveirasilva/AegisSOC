@@ -88,6 +88,8 @@ INVALID = [
 ]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("action", VALID)
 async def test_valid_actions_accepted_for_app_and_owner(
     app: asyncpg.Connection, owner: asyncpg.Connection, action: str
@@ -96,6 +98,8 @@ async def test_valid_actions_accepted_for_app_and_owner(
     await tx_ok(owner, INS, action)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("action", INVALID, ids=[repr(a)[:40] for a in INVALID])
 async def test_invalid_actions_rejected_for_app_and_owner(
     app: asyncpg.Connection, owner: asyncpg.Connection, action: str
@@ -106,6 +110,8 @@ async def test_invalid_actions_rejected_for_app_and_owner(
     )  # the CHECK binds the owner too
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_length_boundary_is_in_characters_and_exact(
     owner: asyncpg.Connection,
 ) -> None:
@@ -114,6 +120,8 @@ async def test_length_boundary_is_in_characters_and_exact(
     assert await tx_sqlstate(owner, INS, "a." + "b" * 99) == CHECK_FAIL
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_null_action_still_rejected_by_not_null(app: asyncpg.Connection) -> None:
     assert (
         await tx_sqlstate(
@@ -124,11 +132,15 @@ async def test_null_action_still_rejected_by_not_null(app: asyncpg.Connection) -
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_nul_byte_cannot_reach_the_column(app: asyncpg.Connection) -> None:
     with pytest.raises((asyncpg.PostgresError, ValueError)):
         await app.execute(INS, "a.b\x00")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_check_applies_to_the_purge_summary_row_name(
     owner: asyncpg.Connection,
 ) -> None:
@@ -136,6 +148,8 @@ async def test_check_applies_to_the_purge_summary_row_name(
     await tx_ok(owner, INS, "audit.retention.purge")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 @pytest.mark.parametrize("how", ["insert_select", "copy", "do_block", "merge", "cte"])
 async def test_check_cannot_be_dodged_by_statement_shape(
     app: asyncpg.Connection, how: str
@@ -167,6 +181,8 @@ async def test_check_cannot_be_dodged_by_statement_shape(
     assert await tx_sqlstate(app, stmts[how]) == CHECK_FAIL
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_constraint_is_validated_and_not_deferrable_or_novalid(
     owner: asyncpg.Connection,
 ) -> None:
@@ -176,6 +192,8 @@ async def test_constraint_is_validated_and_not_deferrable_or_novalid(
     assert r["convalidated"] is True and r["condeferrable"] is False
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_app_cannot_drop_or_alter_the_check(app: asyncpg.Connection) -> None:
     for sql in (
         "ALTER TABLE audit_log DROP CONSTRAINT ck_audit_log_action_format",
@@ -185,6 +203,8 @@ async def test_app_cannot_drop_or_alter_the_check(app: asyncpg.Connection) -> No
         assert await tx_sqlstate(app, sql) == "42501", sql
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
 async def test_regex_pattern_in_orm_model_matches_database(
     owner: asyncpg.Connection,
 ) -> None:

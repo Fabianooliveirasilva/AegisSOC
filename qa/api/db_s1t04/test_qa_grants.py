@@ -11,6 +11,9 @@ async def privs(c: asyncpg.Connection, role: str, sql: str, *args: object) -> se
     return {r[0] for r in await c.fetch(sql, *args)}
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_table_privilege_matrix(owner: asyncpg.Connection) -> None:
     allp = ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"]
     want = {
@@ -29,6 +32,9 @@ async def test_table_privilege_matrix(owner: asyncpg.Connection) -> None:
         assert got == expected, (table, got)
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_acl_text_has_no_public_or_extra_grantee(
     owner: asyncpg.Connection,
 ) -> None:
@@ -53,6 +59,9 @@ async def test_acl_text_has_no_public_or_extra_grantee(
     assert {r["relname"] for r in rows if r["k"] in {"v", "m", "f", "p"}} == set()
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_sequence_privileges(owner: asyncpg.Connection) -> None:
     got = {
         p
@@ -65,11 +74,17 @@ async def test_sequence_privileges(owner: asyncpg.Connection) -> None:
     assert "UPDATE" not in got and "USAGE" in got
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_cannot_setval_the_sequence(app: asyncpg.Connection) -> None:
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         await app.fetchval("SELECT setval('public.audit_log_id_seq', 1)")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_column_level_privileges_are_not_widening(
     owner: asyncpg.Connection,
 ) -> None:
@@ -80,6 +95,9 @@ async def test_column_level_privileges_are_not_widening(
     assert n == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_information_schema_table_grants(owner: asyncpg.Connection) -> None:
     rows = await owner.fetch(
         "SELECT table_name, privilege_type FROM information_schema.role_table_grants"
@@ -100,6 +118,9 @@ async def test_information_schema_table_grants(owner: asyncpg.Connection) -> Non
     assert n == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_function_privileges(owner: asyncpg.Connection) -> None:
     rows = await owner.fetch(
         "SELECT p.proname, p.proacl::text acl FROM pg_proc p JOIN pg_depend d ON false"
@@ -127,6 +148,9 @@ async def test_function_privileges(owner: asyncpg.Connection) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_schema_and_database_privileges(owner: asyncpg.Connection) -> None:
     assert not await owner.fetchval(
         "SELECT has_schema_privilege('aegis_app','public','CREATE')"
@@ -150,6 +174,9 @@ async def test_schema_and_database_privileges(owner: asyncpg.Connection) -> None
     del re
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_TEMP_is_revoked_from_PUBLIC(
     owner: asyncpg.Connection, app: asyncpg.Connection
 ) -> None:
@@ -171,11 +198,17 @@ async def test_TEMP_is_revoked_from_PUBLIC(
     await app.execute("SELECT count(*) FROM audit_log")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_default_privileges_are_empty(owner: asyncpg.Connection) -> None:
     """No ALTER DEFAULT PRIVILEGES exists: tables from later migrations need explicit grants."""
     assert await owner.fetchval("SELECT count(*) FROM pg_default_acl") == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_no_unexpected_objects_owned_by_roles(owner: asyncpg.Connection) -> None:
     objs = await owner.fetch(
         "SELECT c.relname, pg_get_userbyid(c.relowner) o FROM pg_class c"
@@ -190,6 +223,9 @@ async def test_no_unexpected_objects_owned_by_roles(owner: asyncpg.Connection) -
     )
 
 
+@pytest.mark.req("SR-16")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_reads_no_system_secrets(app: asyncpg.Connection) -> None:
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         await app.fetch("SELECT * FROM pg_authid")
@@ -199,6 +235,9 @@ async def test_app_reads_no_system_secrets(app: asyncpg.Connection) -> None:
         await app.execute("COPY (SELECT 1) TO '/tmp/qa_x'")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_role_has_no_statement_timeout_at_role_level_FINDING(
     owner: asyncpg.Connection, app: asyncpg.Connection
 ) -> None:

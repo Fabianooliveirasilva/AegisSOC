@@ -164,6 +164,7 @@ def _rt(tmp_path):
     return d
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_happy_path(rig) -> None:
     r = rig()
     assert r["rc"] == 0, r["out"]
@@ -185,11 +186,14 @@ def test_happy_path(rig) -> None:
     assert len(order) == 4
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_cleanup_trap_is_armed_before_up_so_a_failing_up_still_runs_down(rig) -> None:
     r = rig(up_rc=3)
     assert r["rc"] != 0 and r["down"] == 1 and not r["uv"]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("missing", VARS)
 def test_missing_required_variable_aborts(rig, missing: str) -> None:
     text = "\n".join(
@@ -201,6 +205,8 @@ def test_missing_required_variable_aborts(rig, missing: str) -> None:
     assert r["down"] == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-16")
 @pytest.mark.parametrize("missing", VARS)
 def test_empty_value_aborts(rig, missing: str) -> None:
     text = ENV_OK.replace(f"{missing}=", f"{missing}=", 1)
@@ -212,11 +218,14 @@ def test_empty_value_aborts(rig, missing: str) -> None:
     assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-16")
 def test_empty_test_db_env_output_aborts(rig) -> None:
     r = rig(env_text="")
     assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_value_with_a_space_is_passed_intact_not_dropped(rig) -> None:
     text = ENV_OK.replace(
         "/run/user/1000/aegissoc-test-secrets/postgres_owner_password",
@@ -229,6 +238,8 @@ def test_value_with_a_space_is_passed_intact_not_dropped(rig) -> None:
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-16")
 def test_no_eval_of_hostile_values(rig, tmp_path: Path) -> None:
     marker = tmp_path / "pwned"
     text = ENV_OK.replace(
@@ -242,6 +253,7 @@ def test_no_eval_of_hostile_values(rig, tmp_path: Path) -> None:
     assert f"$(touch {marker})" in r["seen"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_duplicate_variable_lines_take_the_joined_value_and_still_run(rig) -> None:
     """Characterisation: two lines for one name join with a newline (sed prints both); the run is
     given a two-line value. Not exploitable (no eval) but the gate would then fail on connect."""
@@ -249,6 +261,7 @@ def test_duplicate_variable_lines_take_the_joined_value_and_still_run(rig) -> No
     assert r["rc"] == 0 and "AEGIS_TEST_PG_HOST=172.18.0.2" in r["seen"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize(
     ("out", "rc"),
     [
@@ -274,6 +287,7 @@ def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
     assert r["down"] == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize(
     "out",
     [
@@ -287,6 +301,7 @@ def test_good_summaries_pass(rig, out: str) -> None:
     assert rig(out=out)["rc"] == 0
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_down_failure_fails_the_target(rig) -> None:
     """SEC-17 (0505c07): a failing teardown is retried once (2 runs), the hint is printed, status non-zero."""
     r = rig(down_rc=1)
@@ -294,11 +309,13 @@ def test_down_failure_fails_the_target(rig) -> None:
     assert "teardown failed; run make test-db-down" in r["out"], r["out"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_failing_down_three_times_is_not_retried_a_third_time(rig) -> None:
     r = rig(down_rc=1)
     assert r["down"] == 2 and r["down_done"] == 2
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_down_failing_once_then_succeeding_is_a_clean_teardown(rig) -> None:
     """The retry exists for a transient failure: first down fails, second works, no hint, target succeeds."""
     r = rig(extra_env={"FAKE_DOWN_FAILS": "1"})
@@ -306,11 +323,13 @@ def test_down_failing_once_then_succeeding_is_a_clean_teardown(rig) -> None:
     assert "teardown failed" not in r["out"] and "test-db-migrate-cycle: OK" in r["out"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_successful_down_is_not_repeated(rig) -> None:
     r = rig()
     assert r["down"] == 1 and "teardown failed" not in r["out"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_failed_pytest_plus_failing_down_still_prints_hint_and_fails(rig) -> None:
     r = rig(out="== 1 failed in 1s ==", rc=1, down_rc=1)
     assert (
@@ -320,6 +339,7 @@ def test_failed_pytest_plus_failing_down_still_prints_hint_and_fails(rig) -> Non
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_no_sub_make_waits_for_or_takes_the_lock_and_all_carry_the_marker(rig) -> None:
     """QA-S1T04-024: single lock taken by the cycle guard; up, env and down are sub-makes with AEGIS_CYCLE_LOCK=1 and
     the teardown no longer gets a lock wait of its own (AEGIS_TEST_LOCK_WAIT is not set by the recipe)."""
@@ -333,6 +353,8 @@ def test_no_sub_make_waits_for_or_takes_the_lock_and_all_carry_the_marker(rig) -
     assert calls and all("AEGIS_CYCLE_LOCK=1" in ln for ln in calls), calls
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-16")
 def test_hostile_caller_lock_wait_is_rejected_by_the_cycle_guard_and_nothing_runs(
     rig,
 ) -> None:
@@ -345,6 +367,7 @@ def test_hostile_caller_lock_wait_is_rejected_by_the_cycle_guard_and_nothing_run
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_teardown_runs_in_its_own_session(rig) -> None:
     """setsid -w: the teardown is in a new session (not the recipe's), so a terminal Ctrl-C/HUP aimed at the
     foreground group cannot reach it. Compare the logged SID with the session of the make that was started."""
@@ -353,6 +376,7 @@ def test_teardown_runs_in_its_own_session(rig) -> None:
     assert sid and sid[0] and int(sid[0]) != r["pid"], (sid, r["pid"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_teardown_session_survives_a_signal_to_the_original_session(rig) -> None:
     """killpg of the original group during the teardown does not touch the teardown (own session)."""
     r = rig(
@@ -365,11 +389,13 @@ def test_teardown_session_survives_a_signal_to_the_original_session(rig) -> None
     assert r["down"] == 1 and r["down_done"] == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_pytest_failure_still_tears_down_and_fails(rig) -> None:
     r = rig(out="== 1 failed, 5 passed in 1s ==", rc=1)
     assert r["rc"] != 0 and r["down"] == 1
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize(
     "sig,code", [(signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)]
 )
@@ -385,6 +411,7 @@ def test_signal_during_pytest_tears_down(rig, sig: int, code: int) -> None:
     assert "test-db-migrate-cycle: OK" not in r["out"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_signal_during_up_tears_down(rig, sig: int) -> None:
     """The EXIT trap is armed before test-db-up, so a signal while the stack is starting still tears down."""
@@ -392,6 +419,7 @@ def test_signal_during_up_tears_down(rig, sig: int) -> None:
     assert r["rc"] != 0 and r["down_done"] == 1 and not r["uv"], r["out"]
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
 def test_signal_to_make_only_still_tears_down(rig, sig: int) -> None:
     """Signal sent to the make PID only (not the process group): the shell finishes the foreground job, then
@@ -400,6 +428,7 @@ def test_signal_to_make_only_still_tears_down(rig, sig: int) -> None:
     assert r["rc"] != 0 and r["down_done"] == 1, (r["rc"], r["out"], r["log"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_repeated_signals_during_teardown_do_not_abandon_it(rig, sig: int) -> None:
     """QA-S1T04-019 closed (79f8e1f): the EXIT handler runs `trap '' INT TERM HUP`, and an ignored disposition
@@ -418,6 +447,7 @@ def test_repeated_signals_during_teardown_do_not_abandon_it(rig, sig: int) -> No
     ), (r["rc"], r["out"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_mixed_signals_during_teardown_do_not_abandon_it(rig) -> None:
     r = rig(sleep="3", sig=signal.SIGINT, nsig=1, extra_env={"FAKE_DOWN_SLEEP": "5"})
     assert r["down_done"] == 1  # baseline of the harness
@@ -438,6 +468,7 @@ def test_mixed_signals_during_teardown_do_not_abandon_it(rig) -> None:
         assert r["down"] == 1 and r["down_done"] == 1, (seq, r["log"], r["out"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_repeated_signals_to_make_pid_only_during_teardown(rig) -> None:
     r = rig(
         sleep="2",
@@ -450,6 +481,7 @@ def test_repeated_signals_to_make_pid_only_during_teardown(rig) -> None:
     assert r["down"] == 1 and r["down_done"] == 1 and r["rc"] != 0, (r["log"], r["out"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_repeated_signals_during_up_still_tear_down_once(rig) -> None:
     """Signals while test-db-up is starting, then again once the teardown runs."""
     r = rig(
@@ -462,6 +494,7 @@ def test_repeated_signals_during_up_still_tear_down_once(rig) -> None:
     assert r["down"] == 1 and r["down_done"] == 1 and not r["uv"], (r["log"], r["out"])
 
 
+@pytest.mark.req("AC-PLAT-08")
 def test_failing_down_after_a_signal_keeps_a_nonzero_status(rig) -> None:
     r = rig(
         sleep="3",

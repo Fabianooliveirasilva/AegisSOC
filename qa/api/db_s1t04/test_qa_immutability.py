@@ -90,6 +90,9 @@ APP_STATEMENTS = [
 ]
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize("sql", APP_STATEMENTS)
 async def test_app_cannot(
     app: asyncpg.Connection, owner: asyncpg.Connection, sql: str
@@ -107,6 +110,9 @@ async def test_app_cannot(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_grant_to_self_is_a_noop(app: asyncpg.Connection) -> None:
     for stmt in (
         "GRANT UPDATE, DELETE, TRUNCATE ON public.audit_log TO aegis_app",
@@ -122,6 +128,9 @@ async def test_app_grant_to_self_is_a_noop(app: asyncpg.Connection) -> None:
         )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_session_state_cannot_switch_off_triggers(
     app: asyncpg.Connection,
 ) -> None:
@@ -139,6 +148,9 @@ async def test_app_session_state_cannot_switch_off_triggers(
         await app.execute("RESET ALL")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_temp_view_does_not_launder_dml(
     app: asyncpg.Connection, temp_granted: None
 ) -> None:
@@ -151,6 +163,9 @@ async def test_app_temp_view_does_not_launder_dml(
     assert await tx_sqlstate(app, "DELETE FROM v2") == DENIED
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_may_select_insert_copy_and_do_nothing_conflict(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -168,6 +183,9 @@ async def test_app_may_select_insert_copy_and_do_nothing_conflict(
     assert await owner.fetchval("SELECT count(*) FROM audit_log") == 6
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_trigger_inventory_and_enablement(owner: asyncpg.Connection) -> None:
     rows = await owner.fetch(
         "SELECT tgname, tgenabled::text e, tgtype, pg_get_triggerdef(oid) d FROM pg_trigger"
@@ -204,6 +222,9 @@ async def test_trigger_inventory_and_enablement(owner: asyncpg.Connection) -> No
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_superuser_is_also_blocked_even_under_replica_role(
     su: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -219,10 +240,16 @@ async def test_superuser_is_also_blocked_even_under_replica_role(
     assert await owner.fetchval("SELECT count(*) FROM audit_log") == 3
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_owner_cannot_set_replication_role(owner: asyncpg.Connection) -> None:
     assert await tx_sqlstate(owner, "SET session_replication_role = replica") == DENIED
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_owner_direct_dml_is_permitted_by_design(
     owner: asyncpg.Connection,
 ) -> None:
@@ -233,6 +260,9 @@ async def test_owner_direct_dml_is_permitted_by_design(
     await tx_ok(owner, "ALTER TABLE audit_log DISABLE TRIGGER audit_log_immutable")
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_roles_have_no_memberships_and_app_is_unprivileged(
     owner: asyncpg.Connection,
 ) -> None:
@@ -259,6 +289,9 @@ async def test_roles_have_no_memberships_and_app_is_unprivileged(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_cannot_backdate_occurred_at(app: asyncpg.Connection) -> None:
     """QA-S1T04-004 closed by audit_log_insert_guard. Re-validation 2: the stored value is now the
     server's clock_timestamp() (was now()), so it must lie inside the wall-clock window of the statement."""
@@ -279,6 +312,9 @@ async def test_app_cannot_backdate_occurred_at(app: asyncpg.Connection) -> None:
         assert t0 <= row["occurred_at"] <= t1, stamp
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_cannot_choose_audit_ids(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -297,6 +333,9 @@ async def test_app_cannot_choose_audit_ids(
         )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_forged_id_collision_no_longer_breaks_next_insert(
     app: asyncpg.Connection, owner: asyncpg.Connection
 ) -> None:
@@ -319,12 +358,18 @@ async def test_forged_id_collision_no_longer_breaks_next_insert(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_alter_system_is_denied(app: asyncpg.Connection) -> None:
     assert (
         await sqlstate(app.execute("ALTER SYSTEM SET log_statement = 'all'")) == DENIED
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 async def test_app_can_change_its_own_role_defaults_FINDING(
     app: asyncpg.Connection,
 ) -> None:
@@ -339,6 +384,9 @@ async def test_app_can_change_its_own_role_defaults_FINDING(
     )
 
 
+@pytest.mark.req("AC-PLAT-08")
+@pytest.mark.req("SR-17")
+@pytest.mark.req("TC-SEC-19")
 @pytest.mark.parametrize(
     ("sql", "op"),
     [

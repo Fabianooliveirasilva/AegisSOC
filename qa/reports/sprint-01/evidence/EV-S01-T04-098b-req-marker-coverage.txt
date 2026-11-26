@@ -1,0 +1,15 @@
+REQCHECK test_qa_action_check.py: collected=81 with_req=81 ids=['AC-PLAT-08', 'SR-17']
+REQCHECK test_qa_cycle_lockskip.py: collected=56 with_req=56 ids=['AC-PLAT-08', 'SR-16']
+REQCHECK test_qa_db_py.py: collected=30 with_req=30 ids=['AC-PLAT-08', 'SR-11', 'SR-16', 'SR-35']
+REQCHECK test_qa_grants.py: collected=13 with_req=13 ids=['AC-PLAT-08', 'SR-16', 'SR-17', 'TC-SEC-19']
+REQCHECK test_qa_immutability.py: collected=80 with_req=80 ids=['AC-PLAT-08', 'SR-17', 'TC-SEC-19']
+REQCHECK test_qa_insert_guard.py: collected=62 with_req=62 ids=['AC-PLAT-08', 'SR-17', 'TC-SEC-19']
+REQCHECK test_qa_lock_guard.py: collected=26 with_req=26 ids=['AC-PLAT-08', 'SR-16']
+REQCHECK test_qa_makefile_cycle.py: collected=59 with_req=59 ids=['AC-PLAT-08', 'SR-16']
+REQCHECK test_qa_purge.py: collected=36 with_req=36 ids=['AC-PLAT-08', 'SR-17', 'TC-SEC-19']
+REQCHECK test_qa_schema.py: collected=73 with_req=73 ids=['AC-PLAT-07', 'AC-PLAT-08', 'SR-17']
+REQCHECK test_qa_url_validator.py: collected=253 with_req=253 ids=['SR-16']
+REQCHECK test_qa_zz_env_and_cycle.py: collected=11 with_req=11 ids=['AC-PLAT-08', 'SR-16', 'SR-17']
+REQCHECK TOTAL collected=780 with_req=780 without=0
+
+780 tests collected in 0.59s
