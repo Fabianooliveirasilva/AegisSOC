@@ -71,7 +71,7 @@ erDiagram
 |---|---|---|
 | username | citext | UNIQUE NOT NULL, 3–64 chars `[a-z0-9._-]` |
 | display_name | text | NOT NULL |
-| email | citext | UNIQUE NULL |
+| email | citext | UNIQUE NULL; CHECK not empty or whitespace-only (`ck_users_email_not_empty`: `email IS NULL OR email::text !~ '^\s*$'`) |
 | password_hash | text | NOT NULL (argon2id PHC string) |
 | role | text | CHECK in (`admin`,`detection_engineer`,`analyst`,`viewer`) |
 | is_active | bool | NOT NULL DEFAULT true |
@@ -79,22 +79,34 @@ erDiagram
 | last_login_at | timestamptz | NULL |
 | password_changed_at | timestamptz | NOT NULL |
 
+As built in `0001_platform`: the username CHECK is `ck_users_username_format` and matches on `username::text` (citext regex matching is case-insensitive, so the cast is what rejects upper case); the role CHECK is `ck_users_role`. `aegis_app` has no DELETE on `users`: users are deactivated (`is_active = false`), never deleted (§6).
+
 **audit_log** (append-only; no `updated_at`)
 | Column | Type | Notes |
 |---|---|---|
-| id | bigint identity PK | monotonic ordering |
-| occurred_at | timestamptz | NOT NULL DEFAULT now() |
-| actor_type | text | `user`, `api_key`, `system`, `ai_suggested_user` |
+| id | bigint `GENERATED ALWAYS AS IDENTITY` PK | server-assigned (see insert guard); increasing, not dense, not a time order |
+| occurred_at | timestamptz | NOT NULL; set by the insert guard to `clock_timestamp()` for every non-owner insert (column default `now()` applies only to owner inserts) |
+| actor_type | text | NOT NULL, CHECK in (`user`, `api_key`, `system`, `ai_suggested_user`) (`ck_audit_log_actor_type`) |
 | actor_id | uuid | NULL for `system` |
 | actor_label | text | username / key prefix snapshot |
-| action | text | e.g. `auth.login.success`, `incident.transition` |
+| action | text | NOT NULL, e.g. `auth.login.success`, `incident.transition`; CHECK `ck_audit_log_action_format`: `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$` and at most 100 chars (lower-case dotted identifier; no upper case, whitespace or lookalikes) |
 | target_type, target_id | text, text | |
-| outcome | text | `success`, `denied`, `failure` |
+| outcome | text | NOT NULL, CHECK in (`success`, `denied`, `failure`) (`ck_audit_log_outcome`) |
 | ip | inet | NULL |
 | request_id | text | |
-| details | jsonb | never contains secrets |
+| details | jsonb | NOT NULL DEFAULT `'{}'`; never contains secrets |
 
-Immutability: `aegis_app` is granted only `SELECT, INSERT` (no UPDATE/DELETE/TRUNCATE). The row-level trigger `audit_log_immutable` (BEFORE UPDATE OR DELETE) and the statement-level trigger `audit_log_no_truncate` (BEFORE TRUNCATE) raise unless `current_user = 'aegis_owner'`. The only sanctioned deletion path is `aegis_purge_audit_before(cutoff)` (§6). No session variable or setting can switch the protection off.
+Immutability: `aegis_app` is granted only `SELECT, INSERT` (no UPDATE/DELETE/TRUNCATE). Three triggers protect the table, all `ENABLE ALWAYS` (they also fire under `session_replication_role = replica`), all with functions that pin `search_path = pg_catalog, pg_temp` and have EXECUTE revoked from PUBLIC:
+
+| Trigger | Fires | Effect |
+|---|---|---|
+| `audit_log_immutable` | BEFORE UPDATE OR DELETE, row level | raises unless `current_user = 'aegis_owner'` |
+| `audit_log_no_truncate` | BEFORE TRUNCATE, statement level | raises unless `current_user = 'aegis_owner'` |
+| `audit_log_insert_guard` | BEFORE INSERT, row level, SECURITY INVOKER | for any caller other than `aegis_owner`: rejects the reserved action `audit.retention.purge` (compared on `lower(btrim(action))`, so a case or whitespace lookalike gets the same clear error); **overrides** `id` with `nextval('audit_log_id_seq')` (so `OVERRIDING SYSTEM VALUE` cannot forge or pre-claim ids) and `occurred_at` with `clock_timestamp()` (no backdating). Supplied values are overridden, not rejected, so the stored row is always the trusted one |
+
+The only sanctioned deletion path, and the only writer of `audit.retention.purge` rows, is `aegis_purge_audit_before(cutoff)` (§6). The checks use `current_user` only, so no session variable or setting can switch the protection off; `aegis_app` cannot disable or drop the triggers (it does not own the table). The owner itself is not restricted: protecting against a compromised owner credential is out of scope, which is why only the migrate job receives that password.
+
+Ordering: because the guard calls `nextval` and the identity default also consumes a value, each application insert uses two sequence values, so ids have gaps. Ids are assigned when the row is inserted but become visible at commit, so across concurrent sessions `id` order is **not** a guaranteed `occurred_at` order. Sort by `id` for a stable, unique order (pagination, purge batches); sort by `occurred_at` for time.
 
 **api_keys**
 | Column | Type | Notes |
@@ -311,8 +323,11 @@ Authoritative values: [SYSTEM_DESIGN.md §3.7](SYSTEM_DESIGN.md#37-retention). M
 
 ## 5. Migration strategy
 
-- Alembic, one linear history, migrations reviewed like code. Naming `YYYYMMDD_HHMM_<slug>.py`.
-- Every migration has `upgrade` and `downgrade`; downgrade tested in CI (`upgrade head → downgrade -1 → upgrade head`) on an empty DB.
+- Alembic, one linear history, migrations reviewed like code. Naming: as built, `apps/api/alembic.ini` uses `file_template = %(rev)s_%(slug)s` with sequential revision ids (`0001_platform.py`), not the `YYYYMMDD_HHMM_<slug>.py` planned here. Sequential ids are kept for Sprint 1; maintainer to confirm.
+- Every migration has `upgrade` and `downgrade`; downgrade tested in CI (`upgrade head → downgrade -1 → upgrade head`) on an empty DB (`make test-db-migrate-cycle` locally, on the disposable test overlay).
+- Migrations must run as `aegis_owner`: `0001_platform` aborts otherwise, because every object must be owned by that role.
+- Destructive downgrades are refused by default. The `0001_platform` downgrade first takes `ACCESS EXCLUSIVE` locks on `users` and `audit_log` (so no row can be inserted between the check and the drop), then refuses to drop them while either holds rows, unless the environment variable `AEGIS_ALLOW_DESTRUCTIVE_DOWNGRADE` is exactly `1`. No code path sets it; only the disposable-DB test harness does.
+- The `0001_platform` downgrade grants `TEMPORARY` on the database back to PUBLIC, so the base state equals the pre-upgrade state.
 - Partitions are not managed by Alembic: the parent table is. Partitions are created by the scheduler and a worker startup hook calling `aegis_ensure_event_partitions(7)` (today −1 … +7 days) and dropped by `aegis_drop_event_partitions_before(date)` — both owner functions in §6, created by the Sprint 2 migration.
 - Expand/contract for breaking changes (add column → backfill → switch reads → drop old) — relevant once data must survive upgrades (after v0.1.0).
 - Seed data (roles are code, not data; ATT&CK, playbooks, demo users) loaded by idempotent CLI commands, not migrations.
@@ -323,19 +338,30 @@ Authoritative values: [SYSTEM_DESIGN.md §3.7](SYSTEM_DESIGN.md#37-retention). M
 |---|---|---|
 | `postgres` (superuser) | bootstrap only | Postgres init script (creates roles and database); never used by the app or migrations |
 | `aegis_owner` | owns the database, schema `public`, all tables, sequences and functions; runs migrations | `migrate` job only — api/worker never receive its password |
-| `aegis_app` | SELECT/INSERT/UPDATE/DELETE on module tables; **SELECT, INSERT only on `audit_log`**; USAGE on sequences; EXECUTE on the owner functions below; no DDL, no TRUNCATE | api, worker |
+| `aegis_app` | SELECT/INSERT/UPDATE/DELETE on module tables, except **SELECT/INSERT/UPDATE only on `users`** (users are deactivated, not deleted) and **SELECT, INSERT only on `audit_log`**; USAGE on the sequences it needs (as of `0001_platform`: only `audit_log_id_seq`, for the insert guard's `nextval`; USAGE does not allow `setval`); EXECUTE on the owner functions below; no DDL, no TRUNCATE, no TEMPORARY | api, worker |
 | `aegis_mcp_ro` | SELECT on curated views `v_events_sample`, `v_alerts`, `v_rules` (no `users`, no `api_keys`, no `audit_log.details`); created only if decision D-07 approves the Postgres MCP server | PostgreSQL MCP (dev only) |
 
-Hardening: `REVOKE CREATE ON SCHEMA public FROM PUBLIC`; `REVOKE ALL ON FUNCTION … FROM PUBLIC` for each function below, then `GRANT EXECUTE … TO aegis_app`.
+Hardening: `REVOKE CREATE ON SCHEMA public FROM PUBLIC`; `REVOKE TEMPORARY ON DATABASE aegissoc FROM PUBLIC` (`0001_platform`; `aegis_app` creates no temporary objects); `REVOKE ALL ON TABLE …` and `REVOKE ALL ON SEQUENCE …` `FROM PUBLIC` for every table and sequence; `REVOKE ALL ON FUNCTION … FROM PUBLIC` for each function below, then `GRANT EXECUTE … TO aegis_app`. Trigger functions get EXECUTE revoked from PUBLIC and granted to nobody.
 
 ### Owner functions (`SECURITY DEFINER`)
 
 | Function | Purpose | Guards | Created in |
 |---|---|---|---|
-| `aegis_purge_audit_before(cutoff timestamptz) returns bigint` | audit-log retention | raises if `cutoff > now() - interval '90 days'` — a hard floor independent of `retention_policies`, which the app can edit; deletes in batches; inserts an `audit.retention.purge` row with count and cutoff | S1 migration `0001_platform` |
+| `aegis_purge_audit_before(cutoff timestamptz) returns bigint` | audit-log retention | raises if `cutoff` is NULL or `cutoff > now() - interval '90 days'` — a hard floor independent of `retention_policies`, which the app can edit; deletes in batches of 5000 ordered by `id`; inserts an `audit.retention.purge` row (`actor_type = 'system'`, `details` = `deleted_count`, `cutoff`, `invoked_by` = `session_user`) whose `occurred_at` is `clock_timestamp()`, so a caller holding a transaction open cannot backdate it | S1 migration `0001_platform` |
 | `aegis_ensure_event_partitions(days_ahead int) returns int` | create daily event partitions today−1 … today+`days_ahead` | `days_ahead` between 1 and 14; partition names derived from dates only (no caller-supplied identifiers) | S2 migration |
 | `aegis_drop_event_partitions_before(cutoff date) returns int` | drop expired event partitions | raises if `cutoff > current_date - 7`; drops only tables named `events_pYYYYMMDD` that are attached to `events` | S2 migration |
 
 All three are `SECURITY DEFINER`, owned by `aegis_owner`, declared with `SET search_path = public, pg_temp`, use schema-qualified names, and build any dynamic DDL with `format('%I', …)`. Inside them `current_user` is `aegis_owner`, which is what lets the audit triggers allow the purge.
 
-`statement_timeout` defaults: `aegis_app` 15 s, `aegis_mcp_ro` 5 s.
+### Connection settings (api/worker engine, `aegissoc.core.db`)
+
+| Setting | Value | Why |
+|---|---|---|
+| `statement_timeout` | 15 s | bounds runaway queries |
+| `idle_in_transaction_session_timeout` | 30 s | a stalled handler holding a transaction open cannot pin locks or a pool slot |
+| pool | 10 connections, `pool_timeout` 10 s, `pool_pre_ping` | |
+| `hide_parameters` | true | a database error never renders bound parameter values into logs or error messages |
+
+Both timeouts are sent per connection by the application (`server_settings`), **not** set as role defaults: `aegis_owner` cannot `ALTER ROLE` (no CREATEROLE), and a role may change its own defaults, so a role default would not be a boundary anyway. A direct `aegis_app` session (for example `make psql`) therefore has `statement_timeout = 0` (QA-S1T04-005, open, S4). Setting `ALTER ROLE aegis_app SET statement_timeout = '15s'` in the superuser init script is the option if the role default is wanted; `aegis_mcp_ro` (5 s) will be configured the same way when D-07 is decided.
+
+Connection URLs (`AEGIS_DATABASE_URL`, `AEGIS_REDIS_URL`) may not carry connection parameters: the query string is checked against an allow-list (SR-16). The database URL accepts only `ssl` with `require`, `verify-ca` or `verify-full` (no `disable`/`allow`/`prefer`, no valueless `?ssl`); the Redis URL accepts no query at all (TLS comes from the `rediss://` scheme). A `#` or control character anywhere in the URL is rejected. Errors name the setting and the allowed keys, never the value. A password inside the URL is rejected; passwords come only from the `AEGIS_*_PASSWORD_FILE` secret files (the owner password, `AEGIS_DATABASE_OWNER_PASSWORD_FILE`, is read only by the migrations).
