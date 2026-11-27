@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from pydantic import ValidationError
 from starlette.types import ASGIApp
 
 from aegissoc import __version__
@@ -11,7 +12,7 @@ from aegissoc.core.body_limit import BodySizeLimitMiddleware
 from aegissoc.core.config import Settings
 from aegissoc.core.error_guard import UnhandledErrorGuard
 from aegissoc.core.errors import install_error_handlers
-from aegissoc.core.logging import configure_logging
+from aegissoc.core.logging import configure_logging, get_logger
 from aegissoc.core.request_id import RequestIdMiddleware
 from aegissoc.core.security_headers import SecurityHeadersMiddleware
 from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
@@ -88,5 +89,19 @@ def create_app(
 def create_served_app() -> FastAPI:
     """uvicorn ``--factory`` target: logging is configured before anything can log."""
     configure_logging()
-    settings = Settings()
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        # uvicorn's factory loader only catches TypeError, so an escaping ValidationError would
+        # reach sys.excepthook as a plain-text traceback. Log the type and locations only
+        # (never msg or input, SR-18) and exit non-zero.
+        get_logger(__name__).error(
+            "settings_invalid",
+            error_type=type(exc).__name__,
+            errors=[
+                {"loc": e["loc"], "type": e["type"]}
+                for e in exc.errors(include_input=False, include_url=False)
+            ],
+        )
+        raise SystemExit(3) from None
     return create_app(settings=settings)

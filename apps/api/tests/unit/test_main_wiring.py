@@ -168,3 +168,27 @@ async def test_create_served_app_configures_logging_first(monkeypatch: pytest.Mo
     async with _client(app, peer="172.20.0.3") as client:
         response = await client.get("/__test/whoami", headers={"x-forwarded-for": "198.51.100.7"})
     assert response.json() == {"host": "198.51.100.7"}
+
+
+@pytest.mark.req("SR-18", "SR-41")
+def test_create_served_app_with_bad_settings_logs_type_only_and_exits_3(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from structlog.testing import capture_logs
+
+    bad = "SYNTHMARK-not-a-cidr"
+    monkeypatch.setenv("AEGIS_ENV", "ci")
+    monkeypatch.setenv("AEGIS_TRUSTED_PROXY_CIDRS", bad)
+    monkeypatch.setattr(main_module, "configure_logging", lambda: None)
+    with capture_logs() as logs, pytest.raises(SystemExit) as info:
+        main_module.create_served_app()
+    assert info.value.code == 3
+    invalid = [e for e in logs if e["event"] == "settings_invalid"]
+    assert len(invalid) == 1
+    entry = invalid[0]
+    assert entry["log_level"] == "error"
+    assert entry["error_type"] == "ValidationError"
+    assert entry["errors"]
+    assert all(set(item) == {"loc", "type"} for item in entry["errors"])
+    assert bad not in repr(logs)
+    assert "SYNTHMARK" not in repr(logs)

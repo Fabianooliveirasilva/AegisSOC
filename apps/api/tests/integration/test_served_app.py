@@ -305,3 +305,52 @@ def test_body_over_limit_on_the_wire(serve: ServerFactory) -> None:
         assert status == 200
         assert json.loads(body) == {"length": LIMIT}
         assert s.live_status() == 200
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("SR-41")
+def test_bad_proxy_config_exits_3_with_type_only_json_logs() -> None:
+    bad = "not-a-cidr"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
+    env["AEGIS_ENV"] = "ci"
+    env["AEGIS_TRUSTED_PROXY_CIDRS"] = bad
+    proc = subprocess.Popen(  # noqa: S603
+        [  # noqa: S607
+            "uv",
+            "run",
+            "--frozen",
+            "--no-sync",
+            "uvicorn",
+            "served_app_factory:build",
+            "--factory",
+            "--app-dir",
+            "tests/integration",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(_free_port()),
+            "--no-proxy-headers",
+            "--lifespan",
+            "on",
+        ],
+        cwd=API_DIR,
+        env=env,
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        out, err = proc.communicate(timeout=15)
+    except subprocess.TimeoutExpired:
+        _signal_group(proc, signal.SIGKILL)
+        proc.communicate()
+        raise
+    finally:
+        _signal_group(proc, signal.SIGKILL)
+    assert proc.returncode == 3, (out, err)
+    served = Served(0, out=out.splitlines(), err=err.splitlines())
+    events = _json_lines(served)
+    for needle in (bad, "Traceback"):
+        assert needle not in out + err
+    assert [e for e in events if e.get("event") == "settings_invalid"], events
