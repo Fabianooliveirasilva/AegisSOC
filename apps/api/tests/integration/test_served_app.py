@@ -318,6 +318,7 @@ def test_body_over_limit_on_the_wire(serve: ServerFactory) -> None:
         chunked = f"POST /__test/echo HTTP/1.1\r\n{host}Transfer-Encoding: chunked\r\n\r\n"
         status, headers, _ = _parse(_raw(s.port, chunked, _chunked(LIMIT + 1)))
         assert status == 413
+        assert headers["content-type"].startswith("application/problem+json")
         assert headers.get("x-request-id")
         assert s.live_status() == 200
 

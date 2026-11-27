@@ -446,7 +446,17 @@ def test_trusted_proxy_cidrs_parses_comma_separated_v4_and_v6() -> None:
 
 @pytest.mark.req("SR-41")
 @pytest.mark.parametrize(
-    "raw", ["not-an-ip", "10.0.0.1/33", "10.0.0.1/24", "10.0.0.0/8,", "0.0.0.0/0", "::/0"]
+    "raw",
+    [
+        "not-an-ip",
+        "10.0.0.1/33",
+        "10.0.0.1/24",
+        "10.0.0.0/8,",
+        "0.0.0.0/0",
+        "::/0",
+        "::ffff:0:0/96",
+        "::ffff:10.0.0.0/104",
+    ],
 )
 def test_trusted_proxy_cidrs_refuses_invalid_entries(raw: str) -> None:
     with pytest.raises(ValidationError, match="AEGIS_TRUSTED_PROXY_CIDRS") as info:

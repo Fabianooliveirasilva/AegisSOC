@@ -411,7 +411,7 @@ def test_chained_exception_messages_are_not_logged() -> None:
 
 @pytest.mark.req("SR-18")
 @pytest.mark.req("TC-SEC-23")
-def test_stdlib_extra_with_sensitive_key_is_redacted() -> None:
+def test_stdlib_extra_fields_are_not_emitted() -> None:
     buf = io.StringIO()
     configure_logging(stream=buf)
     logging.getLogger("uvicorn.error").warning("x", extra={"password": "SYNTHMARK-2"})

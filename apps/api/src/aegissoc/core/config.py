@@ -43,6 +43,12 @@ def _parse_proxy_cidrs(value: str) -> tuple[ProxyNetwork, ...]:
             network = ipaddress.ip_network(entry, strict=True)
         except ValueError:
             raise ValueError(f"{variable} has an entry that is not a valid CIDR") from None
+        if (
+            isinstance(network, ipaddress.IPv6Network)
+            and network.network_address.ipv4_mapped is not None
+        ):
+            # Peers are normalised to IPv4, so an IPv4-mapped network could never match.
+            raise ValueError(f"{variable} must not contain an IPv4-mapped IPv6 network")
         if network.prefixlen == 0:
             raise ValueError(f"{variable} must not trust every address (prefix length 0)")
         networks.append(network)

@@ -88,22 +88,17 @@ async def test_content_length_over_the_limit_is_refused_before_the_app_runs() ->
 @pytest.mark.req("AC-PLAT-10")
 async def test_chunked_body_over_the_limit_is_refused() -> None:
     app, _ = _build()
-    yielded = 0
 
     async def body() -> AsyncIterator[bytes]:
-        nonlocal yielded
         remaining = LIMIT + 1
         while remaining > 0:
             size = min(CHUNK, remaining)
             remaining -= size
-            yielded += 1
             yield b"a" * size
 
     async with _client(app) as client:
         response = await client.post("/echo", content=body())
     _assert_413(response)
-    # LIMIT + 1 bytes need 17 chunks; the limit is crossed on the last one, so none are left over.
-    assert yielded <= LIMIT // CHUNK + 1
 
 
 @pytest.mark.req("SR-22")
