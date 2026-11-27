@@ -1,3 +1,9 @@
+# PR5: S1-T04 Database and migrations + S1-T05 Health
+
+This PR carries two tasks on one branch (`feat/S1-T04-db-migrations`), as the maintainer decided: S1-T05 builds on the T04 database layer, and HC-3 is reviewed once, at this PR. Part 1 is the S1-T04 report and Part 2 the S1-T05 report, both in the HANDOFF §6 format. The checklist at the end covers both.
+
+# Part 1: S1-T04
+
 ## Task
 S1-T04 — Database and migrations (AC-PLAT-08; SR-16, SR-17; TC-SEC-19; audit correction B-5)
 
@@ -93,9 +99,9 @@ QA-S1T04-006 (paths outside the T04 list) is closed by D-11.
 
 ### Remaining tasks
 - Maintainer: push, open the PR, merge.
-- Next task: S1-T05 (Health).
+- S1-T05 (Health) is in this PR (Part 2).
 
-## Paths changed by agent
+## Paths changed by agent (S1-T04)
 | Agent | Paths |
 |---|---|
 | Implementer | `apps/api/src/aegissoc/core/{db,config}.py`, `apps/api/src/aegissoc/migrations/**`, `apps/api/src/aegissoc/platform/{auth,audit}/models.py`, `apps/api/tests/**`, `Makefile`, `docs/DATABASE_DESIGN.md` |
@@ -103,17 +109,123 @@ QA-S1T04-006 (paths outside the T04 list) is closed by D-11.
 | Security Reviewer | `docs/security/reviews/sprint-01.md`, `docs/security/reviews/open-findings.md`, security evidence EV-S01-T04-086 to -093 |
 | Orchestrator | `docs/DECISIONS.md` (D-11, as instructed by the maintainer), `docs/sprints/SPRINT_01.md` (SEC-22 entry), `docs/sprints/PR_S1-T04.md` |
 
-## Checklist
-- [x] Only the approved sprint's scope (S1-T04; the two paths outside the protocol list are covered by D-11)
-- [x] Tests added with `req(...)` markers; all suites green (evidence linked). All 780 QA tests carry a `req` marker (EV-S01-T04-098b), and so do the implementer test files. Besides the task IDs, some QA tests are also tagged AC-PLAT-07 (`users` schema), SR-11 (bound parameters) and SR-35 (`statement_timeout`).
-- [x] OpenAPI snapshot regenerated (if API changed): N/A, no API change
+
+# Part 2: S1-T05
+
+## Task
+S1-T05 — Health (AC-PLAT-09, AC-PLAT-10; SR-18, SR-35; TC-PLAT-07, TC-PLAT-08; threats T-14, T-22)
+
+Decisions: D-10 (Sprint 1 authorisation), D-12 (error model for the 503, `core/errors.py` extension and wiring in `create_app`, local Postgres pause in TC-PLAT-07, live vs ready for the healthcheck left to S1-T12).
+
+## Implementation report
+
+### Implemented
+**Routes** (`apps/api/src/aegissoc/observability/health.py`)
+- `GET /api/v1/health/live` returns 200 while the process runs. It touches no dependency.
+- `GET /api/v1/health/ready` checks Postgres (`SELECT 1`) and Redis (`PING`). Each check has a 1 s timeout. The body shows only `ok|fail` per check name, with no host names or versions.
+- When a check fails, the 503 is `application/problem+json` with `request_id` and a `checks` extension member (D-12 point 1).
+
+**Bounded readiness** (fixes S1-T05-SEC-01 and S1-T05-SEC-07)
+- Single-flight: concurrent callers share one probe round. A result is reused for 0.5 s. The Redis pool is capped at 2 connections. An anonymous flood therefore opens at most one probe backend and one Redis client per instance.
+- Each check waits at most 1 s, measured by the clock (`asyncio.wait`). A probe that does not stop when cancelled is abandoned, and there is at most one abandoned probe per check. While it is still running, that check reports `fail` at once and no new probe starts.
+- The Postgres probe uses raw asyncpg with 0.8 s timeouts for connect and query, and closes with `terminate()`, so the close has no handshake that a frozen peer could block. It connects as `aegis_app`.
+- `aclose` at shutdown is bounded (0.5 s grace).
+- Worst-case time to a 503 is 1.5 s (0.5 s reuse window plus 1.0 s probe), inside the 2 s of AC-PLAT-09.
+
+**Error model and wiring** (`apps/api/src/aegissoc/core/errors.py`, `apps/api/src/aegissoc/main.py`, in scope by D-12 point 2)
+- `problem_response` is a public helper that builds a problem+json response with extension members. It refuses statuses outside 400–599 and any caller header that the error model owns (`Content-Type`, `Content-Length`, `X-Request-ID`, in any case or with padding whitespace).
+- `HTTPException` handlers drop the owned headers too, including on bodyless 204/205/304 responses. A status below 200 becomes a generic 500 problem (S1-T05-SEC-04, -08).
+- `create_app` now installs the error handlers, the request-id middleware and the health router, and owns the probe clients through the lifespan: they are created at startup and closed at shutdown. Since this change, every route returns problem+json errors.
+- The comment in `main.py` fixes the middleware order: S1-T09 middleware must be added inside the request-id layer.
+
+### Modified files
+- `apps/api/src/aegissoc/observability/health.py`: routes, `HealthChecks`, `ReadinessResources`, probes
+- `apps/api/src/aegissoc/core/errors.py`: `problem_response`, owned-header filter, status guard
+- `apps/api/src/aegissoc/main.py`: `create_app(settings, health_checks)`, lifespan, wiring
+- Tests: `apps/api/tests/unit/observability/test_observability_health.py` (new), `apps/api/tests/unit/core/test_core_errors.py`, `apps/api/tests/integration/test_health.py` (new; pauses/stops containers, `FreezingProxy` for frozen-peer cases)
+- QA: `qa/api/health_s1t05/` (independent suite), `qa/reports/sprint-01/validation/S1-T05.md`, `qa/reports/sprint-01/evidence/` (EV-S01-T05-001 to -096 and -150 to -164, `MANIFEST.md`)
+- Security: `docs/security/reviews/sprint-01.md`, `docs/security/reviews/open-findings.md`
+- Docs: `docs/DECISIONS.md` (D-12), `docs/sprints/SPRINT_01.md` (carried items in S1-T09, S1-T12, S1-T13), `docs/sprints/PR_S1-T04.md` (this description)
+
+### Decisions made (minor, within the design)
+- The Postgres probe uses asyncpg directly instead of the SQLAlchemy engine, because SQLAlchemy's close does not stop when cancelled (S1-T05-SEC-07). asyncpg was already a direct dependency.
+- 0.5 s result reuse window. It trades at most 0.5 s of staleness for a bounded connection count; the 2 s budget still holds (QA measured 1.51 s worst case).
+- `HEAD` on the health routes returns 405. Healthchecks must use `GET` (recorded for S1-T12).
+
+### Architectural changes
+- None. The `errors.py` extension and the `create_app` wiring are covered by D-12.
+
+### Tests executed
+| Command | Result | Evidence |
+|---|---|---|
+| `make lint` (ruff, format, pre-commit), `make typecheck` (mypy 59 files, lint-imports 5 contracts) | exit 0 | EV-S01-T05-081, -082; reproduced by QA EV-S01-T05-095 |
+| `make test-unit` | 472 passed | EV-S01-T05-083; QA reproduced 3 times EV-S01-T05-096 |
+| `make test-db-migrate-cycle` (T04 cycle plus health integration, real stack) | 85 passed (76 T04 + 9 health), exit 0 | QA run EV-S01-T05-094 (the implementer's EV-S01-T05-084 shows exit 0, but its pytest count line was cut off) |
+| `test_health.py`, 3 full runs; frozen-peer tests 11 runs | 9/9 each run; 33/33 | EV-S01-T05-087, -088 |
+| QA suite `qa/api/health_s1t05`, fresh stack, real Redis stop | 217 passed, 1 strict xfail (QA-S1T05-003 = S1-T03-SEC-01), 0 skipped; `-m "not req"` selects 0 | EV-S01-T05-093, -096 |
+| QA worst-case timing (Postgres, Redis, both, at four offsets) | worst 503 at 1.51 s against 2 s; 200 after recovery in ≤ 0.50 s | EV-S01-T05-093 |
+| Mutation, fix round 2 (24 offline + 4 integration mutants) | every fix revert killed; 4 survivors in the implementer suite are killed by the QA suite (QA-S1T05-007); I3 (asyncpg step timeouts) survives everywhere, redundant with the clock bound | EV-S01-T05-090, -091, -092 |
+
+At commit time the `ruff-format` hook re-wrapped long signatures in `qa/api/health_s1t05/test_qa_sec07_sec08.py`. The file was untracked, so `pre-commit run --all-files` (EV-S01-T05-095) had not checked it. The change is AST-identical, and the file's 36 tests pass after it (commit `956d3c7`).
+
+### Security checks
+| Tool | Result | Evidence |
+|---|---|---|
+| Bandit 1.9.4, `apps/api/src` | 0 issues, 0 `#nosec` | EV-S01-T05-085, -161, -162 |
+| Gitleaks v8.30.1 (pinned digest), working tree, `src` and history (47 commits) | no leaks | EV-S01-T05-086, -164 |
+| pip-audit, exported lock (80 packages) | no known vulnerabilities | EV-S01-T05-163 |
+| Attack-driven re-test: frozen peer at 4 protocol points, real `docker pause`, bursts to 600, cancellation storm, SIGTERM during a freeze, credential leakage, ssl allow-list, header framing | all within budget, see the review | EV-S01-T05-150 to -160 |
+| Semgrep, Trivy | not run: they arrive with S1-T13, and no dependency or image changed | — |
+
+### QA validation
+[S1-T05.md](../../qa/reports/sprint-01/validation/S1-T05.md): re-validation 2, after fix round 2, is **Accepted**. It introduced no S1, S2 or S3 defect. The one open S3 (QA-S1T05-003) was already deferred to S1-T09 and was not part of that round.
+
+### Known limitations
+| ID | Severity | What | Scheduled |
+|---|---|---|---|
+| S1-T03-SEC-01 (= QA-S1T05-003) | Medium | Starlette re-raises after sending the 500, so uvicorn logs the full traceback with the exception message. Since this PR the path exists on every route. A strict xfail in the QA suite turns into a failure once it is fixed | S1-T09, before S1-T06 merges (maintainer) |
+| S1-T05-SEC-02 | Low | Nothing calls `configure_logging()`, so under uvicorn logs are plain text without redaction. Nothing sensitive is logged yet | S1-T09, before S1-T06 merges (maintainer) |
+| S1-T05-SEC-01 residual | — | The edge must not expose `/api/v1/health/*`, or must rate-limit it | S1-T12; generic limiter S2-T02 |
+| S1-T05-SEC-03 | Info | With `--lifespan off` a bad configuration does not stop the process | S1-T12 (`--lifespan on`) |
+| S1-T05-SEC-05 | Info | Failure-class timing on `/ready` (fast refusal vs 1 s hang); no topology beyond the check names | Accepted |
+| D-12 point 3 | — | Locally TC-PLAT-07 pauses Postgres instead of stopping it (a stop wipes the shared tmpfs test DB). Redis is really stopped | S1-T13 CI job: real stop, recovery on the same app instance |
+| QA-S1T05-002, -004 | S4 | Edge normalisation of non-standard methods and keep-alive after 500; no redirects built from `Host` | S1-T12 |
+| QA-S1T05-006 | S4 | The 503 margin is about 0.5 s. A change to the reuse window or the check timeout needs a re-run of `test_qa_worst_case.py` | Observation |
+| QA-S1T05-007 | S4 | Implementer unit tests let 4 mutants survive; the QA suite kills them | Implementer, next touch of `health.py` / `errors.py` |
+| QA-S1T05-008 | S4 | A probe that never stops when cancelled occupies its single abandoned slot for the process lifetime; that check reports `fail` meanwhile. This is the designed bound | No action |
+| QA-S1T05-009 | S4 | `qa/api/health_s1t05/README.md` does not list the three newer test files | QA, on request |
+| Security Info notes 1–3 (no ID) | Info | Header names with an inner space are not token-validated; a non-cooperative future probe can outlive shutdown; `health.check.failed` carries only the round starter's `request_id` | Next touch of `errors.py`; rule kept in the `health.py` docstring |
+
+Threat-model proposal (T-14, readiness instance mitigated) is in the security review and is **not applied**. It needs a maintainer decision.
+
+### Documentation updates
+- `docs/DECISIONS.md` adds D-12.
+- `docs/sprints/SPRINT_01.md` records the carried items: S1-T09 (SEC-02, S1-T03-SEC-01, middleware order), S1-T12 (edge, `--lifespan on`, GET healthchecks, QA-002/-004), S1-T13 (real Postgres stop and the definition of "recovery").
+- `docs/security/reviews/open-findings.md` adds S1-T05-SEC-01 to -08.
+
+### Remaining tasks
+- Maintainer: HC-3 review, push, open the PR, merge.
+- Next task: S1-T09 with S1-T05-SEC-02 and S1-T03-SEC-01, before S1-T06 merges.
+
+## Paths changed by agent (S1-T05)
+| Agent | Paths |
+|---|---|
+| Implementer | `apps/api/src/aegissoc/observability/health.py`, `apps/api/src/aegissoc/core/errors.py`, `apps/api/src/aegissoc/main.py`, `apps/api/tests/unit/{core,observability}/**`, `apps/api/tests/integration/test_health.py`, implementer evidence EV-S01-T05-001 to -011, -046 to -051 and -081 to -086 |
+| QA Engineer | `qa/api/health_s1t05/**`, `qa/reports/sprint-01/validation/S1-T05.md`, QA evidence and `MANIFEST.md` |
+| Security Reviewer | `docs/security/reviews/sprint-01.md`, `docs/security/reviews/open-findings.md`, security evidence EV-S01-T05-031 to -043, -066 to -080 and -150 to -164 |
+| Orchestrator | `docs/DECISIONS.md` (D-12, as instructed by the maintainer), `docs/sprints/SPRINT_01.md` (carried items), `docs/sprints/PR_S1-T04.md` |
+
+# Checklist (S1-T04 and S1-T05)
+- [x] Only the approved sprint's scope (S1-T04, S1-T05). Paths outside the protocol lists are covered by D-11 (T04) and D-12 (T05)
+- [x] Tests added with `req(...)` markers; all suites green (evidence linked). T04 QA suite 780/780 marked (EV-S01-T04-098b); T05 QA suite `-m "not req"` selects 0 (EV-S01-T05-096)
+- [x] OpenAPI snapshot regenerated (if API changed): N/A. The health routes are new API, but the snapshot and `make openapi` arrive with S1-T10, and the app serves no OpenAPI (`openapi_url=None`)
 - [x] No new High/Critical scanner findings; no secrets
-- [x] New dependencies justified (licence noted), or none: **none**. `pyproject.toml`, `uv.lock` and the pnpm files are unchanged
+- [x] New dependencies justified (licence noted), or none: **none**. `pyproject.toml`, `uv.lock` and the pnpm files are unchanged; asyncpg was already a direct dependency
 - [x] Architecture change? ADR linked and Accepted, or none: **none**
-- [x] QA validation note: **Accepted**, see [S1-T04.md](../../qa/reports/sprint-01/validation/S1-T04.md)
-- [x] Security review note: **no blocking findings** (0 Critical/High/Medium), see [sprint-01.md](../security/reviews/sprint-01.md) and [open-findings.md](../security/reviews/open-findings.md)
+- [x] QA validation note: **Accepted** for both, see [S1-T04.md](../../qa/reports/sprint-01/validation/S1-T04.md) and [S1-T05.md](../../qa/reports/sprint-01/validation/S1-T05.md)
+- [x] Security review note: **no blocking findings** for both (0 Critical/High, 0 open Medium in task scope; S1-T03-SEC-01 is deferred by the maintainer to S1-T09), see [sprint-01.md](../security/reviews/sprint-01.md) and [open-findings.md](../security/reviews/open-findings.md)
 - [x] Docs updated
 
-All evidence is in `qa/reports/sprint-01/evidence/`. Every file's SHA-256 is recorded in `MANIFEST.md` (QA and implementer evidence) or in the security review (EV-086 to -093).
+All evidence is in `qa/reports/sprint-01/evidence/`. Every file's SHA-256 is recorded in `MANIFEST.md` or in the security review. EV-S01-T05-029, -030, -044 and -045 were never issued (044 and 045 are recorded as unused in the security review).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
