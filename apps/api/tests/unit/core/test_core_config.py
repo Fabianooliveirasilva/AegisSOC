@@ -1,6 +1,7 @@
 """core.config: AEGIS_-prefixed settings, *_FILE secret loading, fail fast outside ci."""
 
 import contextlib
+import ipaddress
 import os
 import signal
 from collections.abc import Iterator
@@ -424,3 +425,30 @@ def test_database_url_ssl_without_a_value_is_rejected(
             _secrets(tmp_path)
             | {"AEGIS_DATABASE_URL": "postgresql+asyncpg://aegis_app@h/db?" + query},
         )
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.parametrize("raw", ["", "  "])
+def test_trusted_proxy_cidrs_default_trusts_nobody(raw: str) -> None:
+    assert Settings(env="ci").trusted_proxy_networks == ()
+    assert Settings(env="ci", trusted_proxy_cidrs=raw).trusted_proxy_networks == ()
+
+
+@pytest.mark.req("SR-41")
+def test_trusted_proxy_cidrs_parses_comma_separated_v4_and_v6() -> None:
+    s = Settings(env="ci", trusted_proxy_cidrs="172.20.0.0/16, 10.0.0.5 ,fd00::/8")
+    assert s.trusted_proxy_networks == (
+        ipaddress.IPv4Network("172.20.0.0/16"),
+        ipaddress.IPv4Network("10.0.0.5/32"),
+        ipaddress.IPv6Network("fd00::/8"),
+    )
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.parametrize(
+    "raw", ["not-an-ip", "10.0.0.1/33", "10.0.0.1/24", "10.0.0.0/8,", "0.0.0.0/0", "::/0"]
+)
+def test_trusted_proxy_cidrs_refuses_invalid_entries(raw: str) -> None:
+    with pytest.raises(ValidationError, match="AEGIS_TRUSTED_PROXY_CIDRS") as info:
+        Settings(env="ci", trusted_proxy_cidrs=raw)
+    assert raw not in str(info.value)

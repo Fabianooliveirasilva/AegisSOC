@@ -7,6 +7,7 @@ secret mounted under ``/run/secrets``) and the value is loaded from it (SR-16).
 Only the settings Sprint 1 uses are declared here; later tasks add theirs.
 """
 
+import ipaddress
 import os
 import stat
 from pathlib import Path
@@ -19,6 +20,34 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
 MAX_SECRET_BYTES = 4096
+
+type ProxyNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+def _parse_proxy_cidrs(value: str) -> tuple[ProxyNetwork, ...]:
+    """Parse ``AEGIS_TRUSTED_PROXY_CIDRS`` (SR-41). Empty or whitespace trusts no proxy.
+
+    Entries are comma-separated, stripped, and parsed strictly (no host bits set; a bare
+    address is a /32 or /128). An empty element is refused, and so is prefix length 0: a
+    catch-all would trust every peer. Errors never echo the submitted value.
+    """
+    variable = "AEGIS_TRUSTED_PROXY_CIDRS"
+    if not value.strip():
+        return ()
+    networks: list[ProxyNetwork] = []
+    for entry in value.split(","):
+        entry = entry.strip()
+        if not entry:
+            raise ValueError(f"{variable} must not contain an empty entry")
+        try:
+            network = ipaddress.ip_network(entry, strict=True)
+        except ValueError:
+            raise ValueError(f"{variable} has an entry that is not a valid CIDR") from None
+        if network.prefixlen == 0:
+            raise ValueError(f"{variable} must not trust every address (prefix length 0)")
+        networks.append(network)
+    return tuple(networks)
+
 
 # Query-string allow-list per URL setting (SR-16). Anything not listed is rejected, so no
 # user, host, port, database, options, credential, ``dsn``, ``server_settings``,
@@ -132,11 +161,15 @@ class Settings(BaseSettings):
     database_owner_password_file: Path | None = None
     redis_url: str = "redis://redis:6379/0"
     redis_password_file: Path | None = None
+    # Comma-separated CIDRs of the reverse proxies whose X-Forwarded-* headers are honoured
+    # (SR-41). Empty trusts no proxy. Parsed once into ``trusted_proxy_networks``.
+    trusted_proxy_cidrs: str = ""
 
     # Loaded from the *_FILE settings; private so no environment variable can set them.
     _database_password: SecretStr | None = PrivateAttr(default=None)
     _database_owner_password: SecretStr | None = PrivateAttr(default=None)
     _redis_password: SecretStr | None = PrivateAttr(default=None)
+    _trusted_proxy_networks: tuple[ProxyNetwork, ...] = PrivateAttr(default=())
 
     @field_validator("database_url", "redis_url")
     @classmethod
@@ -144,6 +177,11 @@ class Settings(BaseSettings):
         name = str(info.field_name)
         _check_url(value, name, f"AEGIS_{name.upper()}")
         return value
+
+    @model_validator(mode="after")
+    def _parse_trusted_proxies(self) -> Self:
+        self._trusted_proxy_networks = _parse_proxy_cidrs(self.trusted_proxy_cidrs)
+        return self
 
     @model_validator(mode="after")
     def _load_secrets(self) -> Self:
@@ -180,3 +218,8 @@ class Settings(BaseSettings):
     @property
     def redis_password(self) -> SecretStr | None:
         return self._redis_password
+
+    @property
+    def trusted_proxy_networks(self) -> tuple[ProxyNetwork, ...]:
+        """Networks whose peers may set X-Forwarded-*; empty trusts nobody (SR-41)."""
+        return self._trusted_proxy_networks
