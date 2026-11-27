@@ -2,6 +2,7 @@
 
 import io
 import json
+import logging
 import time
 from typing import Any
 
@@ -350,3 +351,112 @@ def test_malformed_exc_info_values_are_ignored_not_a_crash() -> None:
     configure_logging(level="INFO", stream=stream)
     get_logger("test").error("odd", exc_info="not-an-exc-info")
     assert [r["event"] for r in _logger_output(None, stream)] == ["odd"]
+
+
+_UVICORN = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+def _lines(buf: io.StringIO) -> list[str]:
+    return [line for line in buf.getvalue().splitlines() if line]
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_stdlib_records_become_json_lines() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    logging.getLogger("uvicorn.error").error("boom %s", "x")
+    lines = _lines(buf)
+    assert len(lines) == 1
+    data = json.loads(lines[0])
+    assert data["event"] == "boom x"
+    assert data["level"] == "error"
+    assert data["logger"] == "uvicorn.error"
+    assert "timestamp" in data
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_stdlib_exception_keeps_type_not_message() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    try:
+        raise ValueError("".join(["SYNTH", "MARK-1"]))
+    except ValueError as exc:
+        logging.getLogger("uvicorn.error").error("Exception in ASGI application", exc_info=exc)
+    out = buf.getvalue()
+    assert "SYNTHMARK" not in out
+    data = json.loads(_lines(buf)[0])
+    assert "ValueError" in data["exception"]
+    assert "Traceback" in data["exception"]
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_chained_exception_messages_are_not_logged() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    try:
+        try:
+            raise Exception("Failing row contains (" + "SYNTH" + "MARK-hash)")
+        except Exception as cause:
+            raise RuntimeError("outer") from cause
+    except RuntimeError as exc:
+        logging.getLogger("uvicorn.error").error("stdlib", exc_info=exc)
+        get_logger("t").error("structlog", exc_info=True)
+    out = buf.getvalue()
+    assert len(_lines(buf)) == 2
+    assert "SYNTHMARK" not in out
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_stdlib_extra_with_sensitive_key_is_redacted() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    logging.getLogger("uvicorn.error").warning("x", extra={"password": "SYNTHMARK-2"})
+    assert "SYNTHMARK" not in buf.getvalue()
+    assert json.loads(_lines(buf)[0])["event"] == "x"
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_configure_logging_twice_emits_each_line_once() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    configure_logging(stream=buf)
+    logging.getLogger("uvicorn.access").info("once")
+    assert len(_lines(buf)) == 1
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_foreign_handlers_are_kept() -> None:
+    class _Capture(logging.Handler):
+        def __init__(self) -> None:
+            super().__init__()
+            self.records: list[logging.LogRecord] = []
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.records.append(record)
+
+    foreign = _Capture()
+    logging.getLogger().addHandler(foreign)
+    configure_logging(stream=io.StringIO())
+    configure_logging(stream=io.StringIO())
+    logging.getLogger("uvicorn.error").error("kept")
+    assert len(foreign.records) == 1
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_uvicorn_loggers_are_taken_over() -> None:
+    for name in _UVICORN:
+        lg = logging.getLogger(name)
+        lg.addHandler(logging.StreamHandler(io.StringIO()))
+        lg.propagate = False
+    configure_logging(stream=io.StringIO())
+    for name in _UVICORN:
+        lg = logging.getLogger(name)
+        assert lg.handlers == []
+        assert lg.propagate is True

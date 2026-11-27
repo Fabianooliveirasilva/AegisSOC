@@ -36,6 +36,12 @@ _SENSITIVE_KEY = re.compile(
 _MAX_DEPTH = 8
 _MAX_NODES = 2000
 _TRUNCATED = "[truncated]"
+# uvicorn configures these with its own plain-text handlers; they are taken over (SR-18).
+_TAKEN_OVER = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+class _AegisStdlibHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """Marks the root handler installed by ``configure_logging`` so it can be replaced."""
 
 
 def _is_sensitive(key: Any) -> bool:
@@ -124,8 +130,41 @@ def render_exception(_logger: WrappedLogger, _method_name: str, event_dict: Even
     return event_dict
 
 
+def _install_stdlib_handler(numeric: int, stream: TextIO) -> None:
+    """Send stdlib and uvicorn records through the same JSON and redaction chain (SR-18).
+
+    ``ProcessorFormatter`` copies ``record.exc_info`` into the event dict, so
+    ``render_exception`` drops chained messages (a PostgreSQL ``DETAIL`` for instance).
+    """
+    formatter = structlog.stdlib.ProcessorFormatter(
+        foreign_pre_chain=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.stdlib.add_logger_name,
+            structlog.processors.TimeStamper(fmt="iso", utc=True),
+        ],
+        processors=[
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            render_exception,
+            redact_sensitive,
+            structlog.processors.JSONRenderer(),
+        ],
+    )
+    handler = _AegisStdlibHandler(stream)
+    handler.setFormatter(formatter)
+    root = logging.getLogger()
+    for old in [h for h in root.handlers if isinstance(h, _AegisStdlibHandler)]:
+        root.removeHandler(old)
+    root.addHandler(handler)
+    root.setLevel(numeric)
+    for name in _TAKEN_OVER:
+        taken = logging.getLogger(name)
+        taken.handlers.clear()
+        taken.propagate = True
+
+
 def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None:
-    """Configure structlog to emit JSON lines to ``stream`` (default: stdout)."""
+    """Configure structlog and the stdlib root logger to emit JSON lines to ``stream``."""
     numeric = logging.getLevelNamesMapping().get(level.upper())
     if numeric is None:
         raise ValueError(f"unknown log level: {level!r}")
@@ -142,6 +181,7 @@ def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None
         logger_factory=structlog.PrintLoggerFactory(file=stream or sys.stdout),
         cache_logger_on_first_use=False,
     )
+    _install_stdlib_handler(numeric, stream or sys.stdout)
 
 
 def get_logger(name: str | None = None) -> FilteringBoundLogger:

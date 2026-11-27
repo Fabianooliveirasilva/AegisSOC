@@ -246,12 +246,17 @@ def test_500_is_logged_with_request_id_and_type_but_not_message_or_traceback() -
     stream = io.StringIO()
     configure_logging(level="INFO", stream=stream)
     _client().get("/boom", headers={"X-Request-ID": "client-id-12345"})
-    (record,) = [json.loads(line) for line in stream.getvalue().splitlines()]
+    # Stdlib records (httpx) now share the stream as JSON lines: select the app's record.
+    records = [json.loads(line) for line in stream.getvalue().splitlines()]
+    (record,) = [r for r in records if r["event"] == "unhandled_exception"]
     assert record["request_id"] == "client-id-12345"
     assert record["error_type"] == "RuntimeError"
     assert record["level"] == "error"
-    assert "hunter2" not in stream.getvalue()
-    assert "Traceback" not in stream.getvalue()
+    text = stream.getvalue()
+    assert "hunter2" not in text
+    assert "internal-detail-xyz" not in text
+    assert "Traceback" not in text
+    assert "exc_info" not in text
 
 
 @pytest.mark.req("AC-PLAT-10")
