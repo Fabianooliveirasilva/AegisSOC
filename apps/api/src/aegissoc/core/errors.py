@@ -7,7 +7,9 @@
   value (Pydantic's ``input``/``ctx`` are dropped), so secrets sent in a bad request are
   not reflected (SR-18).
 - A 500 never includes a stack trace, exception message or class name. The server log gets
-  the exception class and the request id, not the message.
+  the exception class and the request id, not the message. ``core.error_guard`` stops
+  Starlette's re-raise from reaching the server's traceback logging, and ``configure_logging``
+  keeps the message out of the application log (SR-18).
 """
 
 from collections.abc import Mapping
