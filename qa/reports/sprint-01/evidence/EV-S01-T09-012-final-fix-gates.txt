@@ -1,0 +1,26 @@
+# command: make lint typecheck test-unit; make scan; cd apps/api && uv run bandit -r src
+# date: 2026-11-27T23:04:56Z
+# HEAD: 09ab7e2
+# git status --short:
+ M docs/sprints/SPRINT_01.md
+?? qa/reports/sprint-01/evidence/EV-S01-T09-011-served-app-final-fix.txt
+?? qa/reports/sprint-01/evidence/EV-S01-T09-012-final-fix-gates.txt
+
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 547 passed, 1 warning in 20.20s ========================
+make rc=0
+[90m11:05PM[0m [32mINF[0m [1mscanned ~8883063 bytes (8.88 MB) in 3.43s[0m
+[90m11:05PM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+scan rc=0
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+Files skipped (0):
+bandit rc=0

@@ -1,0 +1,30 @@
+# command: cd apps/api && for i in 1 2 3; do uv run pytest tests/integration/test_served_app.py -v; done; pgrep -af '[s]erved_app_factory' || echo "no server processes"
+# date: 2026-11-27T23:04:34Z
+# HEAD: 09ab7e2
+# git status --short:
+ M docs/sprints/SPRINT_01.md
+?? qa/reports/sprint-01/evidence/EV-S01-T09-011-served-app-final-fix.txt
+
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 16%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 33%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 50%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 66%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 83%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [100%]
+============================== 6 passed in 6.68s ===============================
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 16%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 33%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 50%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 66%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 83%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [100%]
+============================== 6 passed in 6.82s ===============================
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 16%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 33%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 50%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 66%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 83%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [100%]
+============================== 6 passed in 6.21s ===============================
+# orphan check: pgrep -af '[s]erved_app_factory' || echo "no server processes"
+no server processes
