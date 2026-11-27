@@ -1,0 +1,277 @@
+"""Over-the-wire tests against a real uvicorn process (S1-T09).
+
+Requirements: TC-SEC-20, TC-SEC-21, TC-SEC-22, SR-18, SR-22, SR-41. The server runs the
+production command shape with uvicorn's default log config, so the tests prove that
+``configure_logging`` takes over. No database is needed (only ``/health/live`` is called).
+"""
+
+import contextlib
+import http.client
+import json
+import os
+import signal
+import socket
+import subprocess
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+API_DIR = Path(__file__).resolve().parents[2]
+LIMIT = 1048576
+FORBIDDEN = ("SYNTHMARK", "Traceback", "Exception in ASGI application")
+
+
+@dataclass
+class Served:
+    port: int
+    out: list[str] = field(default_factory=list)
+    err: list[str] = field(default_factory=list)
+
+    def request(
+        self, method: str, path: str, headers: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, str], bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request(method, path, headers=headers or {})
+            resp = conn.getresponse()
+            return resp.status, {k.lower(): v for k, v in resp.getheaders()}, resp.read()
+        finally:
+            conn.close()
+
+    def live_status(self) -> int:
+        return self.request("GET", "/api/v1/health/live")[0]
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _pump(stream: object, sink: list[str]) -> None:
+    for line in stream:  # type: ignore[attr-defined]
+        sink.append(line)
+
+
+ServerFactory = Callable[[str], AbstractContextManager[Served]]
+
+
+@pytest.fixture
+def serve() -> ServerFactory:
+    @contextlib.contextmanager
+    def _serve(trusted_cidrs: str) -> Iterator[Served]:
+        port = _free_port()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
+        env["AEGIS_ENV"] = "ci"
+        env["AEGIS_TRUSTED_PROXY_CIDRS"] = trusted_cidrs
+        proc = subprocess.Popen(  # noqa: S603
+            [  # noqa: S607
+                "uv",
+                "run",
+                "uvicorn",
+                "served_app_factory:build",
+                "--factory",
+                "--app-dir",
+                "tests/integration",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--no-proxy-headers",
+                "--lifespan",
+                "on",
+            ],
+            cwd=API_DIR,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        served = Served(port)
+        assert proc.stdout is not None
+        assert proc.stderr is not None
+        threads = [
+            threading.Thread(target=_pump, args=(proc.stdout, served.out), daemon=True),
+            threading.Thread(target=_pump, args=(proc.stderr, served.err), daemon=True),
+        ]
+        for t in threads:
+            t.start()
+        try:
+            deadline = time.monotonic() + 15
+            while True:
+                if proc.poll() is not None:
+                    raise AssertionError(
+                        f"server exited early rc={proc.returncode} "
+                        f"out={served.out!r} err={served.err!r}"
+                    )
+                try:
+                    if served.live_status() == 200:
+                        break
+                except OSError:
+                    pass
+                if time.monotonic() > deadline:
+                    raise AssertionError("server not live within 15 s")
+                time.sleep(0.1)
+            yield served
+        finally:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            for t in threads:
+                t.join(timeout=5)
+
+    return _serve
+
+
+def _all_output(s: Served) -> str:
+    return "".join(s.out) + "".join(s.err)
+
+
+@pytest.mark.req("TC-SEC-20")
+@pytest.mark.req("SR-18")
+def test_unhandled_error_leaves_no_trace_on_stdout_or_stderr(serve: ServerFactory) -> None:
+    with serve("") as s:
+        conn = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
+        try:
+            conn.request("GET", "/__test/boom")
+            r1 = conn.getresponse()
+            body = r1.read()
+            assert r1.status == 500
+            assert r1.getheader("content-type", "").startswith("application/problem+json")
+            assert b"SYNTHMARK" not in body
+            conn.request("GET", "/api/v1/health/live")
+            r2 = conn.getresponse()
+            r2.read()
+            assert r2.status == 200
+        finally:
+            conn.close()
+        time.sleep(0.5)
+        text = _all_output(s)
+    for needle in FORBIDDEN:
+        assert needle not in text
+
+
+@pytest.mark.req("TC-SEC-20")
+@pytest.mark.req("SR-18")
+def test_app_log_lines_are_json_and_redacted(serve: ServerFactory) -> None:
+    with serve("") as s:
+        assert s.request("GET", "/__test/log")[0] == 200
+        time.sleep(0.5)
+        lines = [ln for ln in (s.out + s.err) if ln.strip()]
+    assert lines, "server produced no output"
+    for ln in lines:
+        assert isinstance(json.loads(ln), dict), ln
+    assert "SYNTHMARK" not in "".join(lines)
+
+
+def _client(s: Served, xff: str, xfp: str | None = None) -> dict[str, str]:
+    headers = {"X-Forwarded-For": xff}
+    if xfp:
+        headers["X-Forwarded-Proto"] = xfp
+    status, _, body = s.request("GET", "/__test/client", headers)
+    assert status == 200
+    return json.loads(body)  # type: ignore[no-any-return]
+
+
+@pytest.mark.req("TC-SEC-21")
+@pytest.mark.req("SR-41")
+def test_forwarded_for_from_untrusted_peer_is_ignored(serve: ServerFactory) -> None:
+    with serve("192.0.2.0/24") as s:
+        got = _client(s, "198.51.100.7", "https")
+    assert got["host"] == "127.0.0.1"
+    assert got["scheme"] == "http"
+
+
+@pytest.mark.req("TC-SEC-21")
+@pytest.mark.req("SR-41")
+def test_forwarded_for_from_trusted_peer_is_used(serve: ServerFactory) -> None:
+    with serve("127.0.0.1/32") as s:
+        got = _client(s, "198.51.100.7", "https")
+    assert got["host"] == "198.51.100.7"
+    assert got["scheme"] == "https"
+
+
+def _raw(port: int, head: str, chunks: list[bytes]) -> bytes:
+    """Send headers then body chunks; tolerate an early close; return what was read back."""
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    try:
+        sock.sendall(head.encode("ascii"))
+        try:
+            for chunk in chunks:
+                sock.sendall(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        data = b""
+        try:
+            while True:
+                part = sock.recv(65536)
+                if not part:
+                    break
+                data += part
+                if b"\r\n\r\n" in data and _complete(data):
+                    break
+        except (ConnectionResetError, TimeoutError):
+            pass
+        return data
+    finally:
+        sock.close()
+
+
+def _complete(data: bytes) -> bool:
+    head, _, body = data.partition(b"\r\n\r\n")
+    for line in head.split(b"\r\n"):
+        if line.lower().startswith(b"content-length:"):
+            return len(body) >= int(line.split(b":", 1)[1])
+    return False
+
+
+def _pieces(total: int, size: int = 65536) -> list[bytes]:
+    return [b"a" * min(size, total - i) for i in range(0, total, size)]
+
+
+def _chunked(total: int) -> list[bytes]:
+    out = [f"{len(p):x}\r\n".encode() + p + b"\r\n" for p in _pieces(total)]
+    out.append(b"0\r\n\r\n")
+    return out
+
+
+def _parse(data: bytes) -> tuple[int, dict[str, str], bytes]:
+    head, _, body = data.partition(b"\r\n\r\n")
+    lines = head.decode("latin-1").split("\r\n")
+    status = int(lines[0].split()[1])
+    headers = {k.lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines[1:])}
+    return status, headers, body
+
+
+@pytest.mark.req("TC-SEC-22")
+@pytest.mark.req("SR-22")
+def test_body_over_limit_on_the_wire(serve: ServerFactory) -> None:
+    host = "Host: 127.0.0.1\r\n"
+    with serve("") as s:
+        over = f"POST /__test/echo HTTP/1.1\r\n{host}Content-Length: {LIMIT + 1}\r\n\r\n"
+        status, headers, body = _parse(_raw(s.port, over, _pieces(LIMIT + 1)))
+        assert status == 413
+        assert headers["content-type"].startswith("application/problem+json")
+        assert headers.get("x-request-id")
+        assert json.loads(body)["status"] == 413
+        assert s.live_status() == 200
+
+        chunked = f"POST /__test/echo HTTP/1.1\r\n{host}Transfer-Encoding: chunked\r\n\r\n"
+        status, headers, _ = _parse(_raw(s.port, chunked, _chunked(LIMIT + 1)))
+        assert status == 413
+        assert headers.get("x-request-id")
+        assert s.live_status() == 200
+
+        exact = f"POST /__test/echo HTTP/1.1\r\n{host}Content-Length: {LIMIT}\r\n\r\n"
+        status, _, body = _parse(_raw(s.port, exact, _pieces(LIMIT)))
+        assert status == 200
+        assert json.loads(body) == {"length": LIMIT}
+        assert s.live_status() == 200

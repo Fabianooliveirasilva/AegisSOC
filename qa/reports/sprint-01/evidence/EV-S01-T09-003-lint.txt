@@ -1,0 +1,14 @@
+$ (cd /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC) make lint
+2026-11-27T22:46:51Z
+HEAD 35496073304a1650c1ac9775b765ef282b540c68
+
+All checks passed!
+72 files already formatted
+pre-commit run --all-files
+ruff check...............................................................Passed
+ruff format..............................................................Passed
+check yaml...............................................................Passed
+fix end of files.........................................................Passed
+prettier.................................................................Passed
+Detect hardcoded secrets.................................................Passed
+--- exit code: 0

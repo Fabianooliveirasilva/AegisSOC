@@ -1,0 +1,32 @@
+$ (cd /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api) uv run bandit -r src
+2026-11-27T22:47:37Z
+HEAD 35496073304a1650c1ac9775b765ef282b540c68
+
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[main]	INFO	running on Python 3.12.16
+Run started:2026-11-27 22:47:37.498133+00:00
+
+Test results:
+	No issues identified.
+
+Code scanned:
+	Total lines of code: 1894
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+Files skipped (0):
+--- exit code: 0
