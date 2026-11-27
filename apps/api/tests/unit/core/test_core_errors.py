@@ -6,7 +6,7 @@ import uuid
 from typing import Literal
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 
@@ -276,3 +276,224 @@ def test_bodyless_statuses_never_carry_a_body(status: int) -> None:
     assert response.status_code == status
     assert response.content == b""
     assert "application/problem+json" not in response.headers.get("content-type", "")
+
+
+# --- problem_response: extension members (S1-T05, D-12) -----------------------------------
+
+
+def _ext_app() -> FastAPI:
+    from fastapi import Request
+
+    from aegissoc.core.errors import problem_response
+
+    app = FastAPI()
+    app.add_middleware(RequestIdMiddleware)
+    install_error_handlers(app)
+
+    @app.get("/ext")
+    async def ext(request: Request) -> object:
+        return problem_response(
+            request, status=503, detail="down", extensions={"checks": {"a": "ok"}, "n": 1}
+        )
+
+    @app.get("/ext-default")
+    async def ext_default(request: Request) -> object:
+        return problem_response(request, status=404)
+
+    @app.get("/ext-status/{status}")
+    async def ext_status(request: Request, status: int) -> object:
+        return problem_response(request, status=status)
+
+    @app.get("/ext-headers")
+    async def ext_headers(request: Request, name: str) -> object:
+        return problem_response(request, status=400, headers={name: "x"})
+
+    @app.get("/http-headers")
+    async def http_headers() -> None:
+        raise HTTPException(
+            status_code=400,
+            detail="<script>alert(1)</script>",
+            headers={"content-type": "text/html", "X-Request-ID": "forged", "Retry-After": "3"},
+        )
+
+    @app.get("/ext-collide/{key}")
+    async def collide(request: Request, key: str) -> object:
+        return problem_response(request, status=503, extensions={key: "x"})
+
+    return app
+
+
+@pytest.mark.req("AC-PLAT-10")
+def test_problem_response_merges_extension_members_with_standard_ones() -> None:
+    response = TestClient(_ext_app()).get("/ext")
+    body = response.json()
+    assert response.status_code == 503
+    assert response.headers["content-type"] == PROBLEM
+    assert body["type"] == BASE + "unavailable"
+    assert body["title"] == "Service unavailable"
+    assert body["detail"] == "down"
+    assert body["instance"] == "/ext"
+    assert body["checks"] == {"a": "ok"}
+    assert body["n"] == 1
+    assert body["request_id"] == response.headers["x-request-id"]
+
+
+@pytest.mark.req("AC-PLAT-10")
+def test_problem_response_defaults_detail_to_the_title() -> None:
+    response = TestClient(_ext_app()).get("/ext-default")
+    assert response.json()["detail"] == "Not found"
+    assert "checks" not in response.json()
+
+
+@pytest.mark.req("AC-PLAT-10")
+@pytest.mark.parametrize(
+    "key", ["type", "title", "status", "detail", "instance", "request_id", "errors"]
+)
+def test_problem_response_rejects_extension_keys_that_collide_with_standard_members(
+    key: str,
+) -> None:
+    client = TestClient(_ext_app(), raise_server_exceptions=False)
+    response = client.get(f"/ext-collide/{key}")
+    # The programming error surfaces as the generic 500 problem, with no detail leaked.
+    assert response.status_code == 500
+    assert "standard members" not in response.text
+
+
+@pytest.mark.req("AC-PLAT-10")
+@pytest.mark.parametrize("status", [200, 204, 301, 399, 600])
+def test_problem_response_refuses_non_error_statuses(status: int) -> None:
+    response = TestClient(_ext_app(), raise_server_exceptions=False).get(f"/ext-status/{status}")
+    assert response.status_code == 500  # ValueError -> generic problem, nothing leaked
+    assert "4xx/5xx" not in response.text
+
+
+@pytest.mark.req("AC-PLAT-10")
+@pytest.mark.parametrize("status", [400, 404, 503, 599])
+def test_problem_response_accepts_every_4xx_and_5xx(status: int) -> None:
+    response = TestClient(_ext_app()).get(f"/ext-status/{status}")
+    assert response.status_code == status
+    assert response.headers["content-type"] == PROBLEM
+
+
+@pytest.mark.req("AC-PLAT-10")
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Content-Type",
+        "content-type",
+        "CONTENT-TYPE",
+        "X-Request-ID",
+        "x-request-id",
+        "Content-Length",
+    ],
+)
+def test_problem_response_refuses_to_override_framing_headers(name: str) -> None:
+    response = TestClient(_ext_app(), raise_server_exceptions=False).get(
+        "/ext-headers", params={"name": name}
+    )
+    assert response.status_code == 500
+    assert "cannot be overridden" not in response.text
+
+
+@pytest.mark.req("AC-PLAT-10")
+def test_handler_drops_content_type_and_request_id_headers_from_http_exceptions() -> None:
+    response = TestClient(_ext_app()).get(
+        "/http-headers", headers={"X-Request-ID": "client-id-12345"}
+    )
+    assert response.status_code == 400
+    assert response.headers["content-type"] == PROBLEM
+    assert response.headers["x-request-id"] == "client-id-12345"
+    assert response.headers.get_list("x-request-id") == ["client-id-12345"]
+    assert response.headers["retry-after"] == "3"
+
+
+# --- S1-T05-SEC-08: bodyless branch filter, name normalisation, 1xx ------------------------
+
+
+def _hdr_app() -> FastAPI:
+    app = FastAPI()
+    app.add_middleware(RequestIdMiddleware)
+    install_error_handlers(app)
+
+    @app.get("/bodyless-headers/{status}")
+    async def bodyless(status: int) -> None:
+        raise HTTPException(
+            status_code=status,
+            headers={
+                "Content-Type": "text/html",
+                "Content-Length": "999",
+                "X-Request-ID": "forged",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/ws-headers")
+    async def ws_headers() -> None:
+        raise HTTPException(
+            status_code=400,
+            detail="x",
+            headers={" Content-Type": "text/html", "X-Request-ID ": "forged", "Retry-After": "3"},
+        )
+
+    @app.get("/ws-headers-204")
+    async def ws_headers_204() -> None:
+        raise HTTPException(status_code=204, headers={"\tX-Request-ID": "forged", "X-A": "1"})
+
+    @app.get("/interim/{status}")
+    async def interim(status: int) -> None:
+        raise HTTPException(status_code=status, detail="secret detail")
+
+    @app.get("/ws-problem-response")
+    async def ws_problem(request: Request) -> object:
+        from aegissoc.core.errors import problem_response
+
+        return problem_response(request, status=400, headers={" content-type ": "x"})
+
+    return app
+
+
+@pytest.mark.req("AC-PLAT-10")
+@pytest.mark.parametrize("status", [204, 205, 304])
+def test_bodyless_branch_drops_owned_headers(status: int) -> None:
+    response = TestClient(_hdr_app()).get(f"/bodyless-headers/{status}")
+    assert response.status_code == status
+    assert response.content == b""
+    assert "content-type" not in response.headers
+    assert response.headers.get_list("x-request-id") != ["forged"]
+    assert len(response.headers.get_list("x-request-id")) == 1
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers.get("content-length") in (None, "0")
+
+
+@pytest.mark.req("AC-PLAT-10")
+def test_header_names_with_surrounding_whitespace_are_refused() -> None:
+    response = TestClient(_hdr_app()).get("/ws-headers")
+    assert response.status_code == 400
+    assert response.headers["content-type"] == PROBLEM
+    assert response.headers.get_list("x-request-id") != ["forged"]
+    assert len(response.headers.get_list("x-request-id")) == 1
+    assert response.headers["retry-after"] == "3"
+    bodyless = TestClient(_hdr_app()).get("/ws-headers-204")
+    assert bodyless.status_code == 204
+    assert len(bodyless.headers.get_list("x-request-id")) == 1
+    assert bodyless.headers.get_list("x-request-id") != ["forged"]
+    assert bodyless.headers["x-a"] == "1"
+
+
+@pytest.mark.req("AC-PLAT-10")
+def test_problem_response_refuses_whitespace_padded_framing_names() -> None:
+    response = TestClient(_hdr_app(), raise_server_exceptions=False).get("/ws-problem-response")
+    assert response.status_code == 500
+    assert "cannot be overridden" not in response.text
+
+
+@pytest.mark.req("AC-PLAT-10")
+@pytest.mark.parametrize("status", [100, 101, 102, 199])
+def test_an_http_exception_below_200_becomes_a_500_problem(status: int) -> None:
+    response = TestClient(_hdr_app(), raise_server_exceptions=False).get(f"/interim/{status}")
+    assert response.status_code == 500
+    assert response.headers["content-type"] == PROBLEM
+    body = response.json()
+    assert body["status"] == 500
+    assert body["type"] == BASE + "internal-error"
+    assert "secret detail" not in response.text
