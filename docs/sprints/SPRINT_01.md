@@ -144,6 +144,7 @@ apps/api/
 - *(Moved to Sprint 2 — audit R3.)* The generic per-route-group rate limiter is built in S2-T02 together with the ingestion limits. Sprint 1 keeps login throttling (S1-T06), which covers the only unauthenticated write surface.
 - API response headers set by app as defence in depth: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` (full set at edge).
 - **Tests:** TC-SEC-21, TC-SEC-22 (generic).
+- **Carried security findings (maintainer decision 2026-11-25), must close before S1-T06 merges:** S1-T05-SEC-02 (Low): nothing calls `configure_logging()`, so under uvicorn logs are plain text without the redaction step; wire it in `create_app` / the entrypoint. S1-T03-SEC-01 (Medium, = QA-S1T05-003): Starlette re-raises after sending the 500, so uvicorn logs the full traceback including the exception message; since S1-T05 this is reachable from every route. QA's strict-xfail test in `qa/api/health_s1t05/` turns into a failure once fixed. Middleware added here must sit inside the request-id middleware (see the comment in `main.py`).
 
 ### S1-T10 — CLI and OpenAPI
 - `aegissoc admin create --username <u> [--display-name] [--password-file <f>]` (default: read password from stdin without echo) — refuses if an admin exists unless `--force-additional`; validates password policy. Used by `make bootstrap-admin` (interactive) and by CI with `--password-file secrets/bootstrap_admin_password`. (AC-PLAT-12, TC-PLAT-10)
@@ -165,6 +166,7 @@ apps/api/
 - `infrastructure/compose/compose.yaml` (`core`): edge, api, migrate (one-shot), postgres, redis (requirepass from secret, AOF on, `maxmemory-policy noeviction`); networks `public_net`, `edge_net` (internal, fixed subnet so edge IP is known for SR-41), `app_net` (internal); secrets; hardening flags from DEPLOYMENT §5; memory limits from deployment diagram. (The `worker` service joins `core` in Sprint 2.)
 - `scripts/check-compose` (Python, stdlib only): parses `docker compose config --format json` and asserts hardening rules (TC-INF-01).
 - **Carried security finding S1-T04-SEC-22 (Low; scheduled here by the maintainer 2026-11-25):** the test-stack lock (`$XDG_RUNTIME_DIR/.aegissoc-test.lock`) and the compose project `aegissoc-test` (global to the Docker daemon) have different scopes, so a `test-db-*` run with another `XDG_RUNTIME_DIR` can tear down a running stack. Make the lock scope match the resource (owner label checked by `test-db-up`/`-down`, a fixed per-uid lock path, or a project name derived from the runtime dir), add the unit test from [open-findings](../security/reviews/open-findings.md), and document it in the Makefile and DEVSECOPS §5.
+- **Carried from S1-T05 (maintainer decision 2026-11-25):** do not expose `/api/v1/health/*` at the edge, or rate-limit it there (S1-T05-SEC-01 residual; T-14, SR-35); run uvicorn with `--lifespan on` so a bad configuration stops the process (S1-T05-SEC-03); healthchecks use `GET` (HEAD on the health routes returns 405) and choose `live` or `ready` per probe (D-12 point 4); the edge normalises non-standard methods and keep-alive after 500 (QA-S1T05-002) and does not build redirects from the `Host` header (QA-S1T05-004).
 - **Done when:** `make up` healthy in ≤ 3 min; `https://localhost:8443` serves login; `docker stats` within budget (TC-PLAT-12); TC-SEC-18, TC-INF-02 manual checks recorded.
 
 ### S1-T13 — CI
@@ -173,6 +175,7 @@ apps/api/
 - OpenAPI stage in S1: snapshot freshness only. The `oasdiff` breaking-change check starts in S2 against the `v0.1.0` snapshot (audit R5).
 - `.github/dependabot.yml`; `.semgrep/aegissoc.yml` custom rules (DEVSECOPS §2); `.gitleaks.toml` (default + allowlist for test fixtures only).
 - All actions pinned by SHA; `permissions: contents: read`.
+- **Carried from S1-T05 (maintainer decision 2026-11-25):** locally, TC-PLAT-07 pauses the Postgres container (`docker pause`) instead of stopping it, because stopping it wipes the tmpfs test database shared by the other integration tests. Redis is really stopped. The CI integration job must run TC-PLAT-07 with a real `docker compose stop` / `start` of Postgres. Define "recovery" for AC-PLAT-09 in that job (dependency accepts connections, or `docker start` returned; QA measured 1.4 s and 5.2 s to container-healthy) and test recovery on the same app instance, without rebuilding the app.
 - **Done when:** a PR runs all jobs green; TC-PLAT-13 canary PR demonstrates blocking (then closed, not merged).
 
 ### S1-T14 — QA validation (QA Engineer Agent, independent)
