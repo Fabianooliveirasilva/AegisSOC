@@ -3,15 +3,14 @@
 Serves the production app (``create_served_app``) plus test-only routes. Synthetic markers only.
 """
 
-import logging
-
 from fastapi import FastAPI, Request
 
+from aegissoc.core.logging import get_logger
 from aegissoc.main import create_served_app
 
-_log = logging.getLogger("served_app_factory")
-# Redaction is by key (documented limit of core/logging.py): the secret goes in a key,
-# never in the message.
+# Redaction is by key (documented limit of core/logging.py): the secret goes in a key of the
+# structlog event, never in the message.
+_log = get_logger("served_app_factory")
 
 
 def build() -> FastAPI:
@@ -30,7 +29,7 @@ def build() -> FastAPI:
 
     @app.get("/__test/log")
     async def log() -> dict[str, bool]:
-        _log.warning("synthetic login attempt", extra={"password": "SYNTHMARK-pw"})
+        _log.warning("synthetic login attempt", password="SYNTHMARK-pw")  # noqa: S106
         return {"logged": True}
 
     @app.post("/__test/echo")

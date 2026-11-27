@@ -73,6 +73,8 @@ def serve() -> ServerFactory:
             [  # noqa: S607
                 "uv",
                 "run",
+                "--frozen",
+                "--no-sync",
                 "uvicorn",
                 "served_app_factory:build",
                 "--factory",
@@ -88,6 +90,7 @@ def serve() -> ServerFactory:
             ],
             cwd=API_DIR,
             env=env,
+            start_new_session=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -119,16 +122,31 @@ def serve() -> ServerFactory:
                 time.sleep(0.1)
             yield served
         finally:
-            proc.send_signal(signal.SIGTERM)
+            _signal_group(proc, signal.SIGTERM)
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                proc.kill()
+                _signal_group(proc, signal.SIGKILL)
                 proc.wait()
             for t in threads:
                 t.join(timeout=5)
 
     return _serve
+
+
+def _signal_group(proc: "subprocess.Popen[str]", sig: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, sig)
+
+
+def _json_lines(s: Served) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
+    for ln in s.out + s.err:
+        if ln.strip():
+            parsed = json.loads(ln)
+            assert isinstance(parsed, dict), ln
+            out.append(parsed)
+    return out
 
 
 def _all_output(s: Served) -> str:
@@ -155,8 +173,15 @@ def test_unhandled_error_leaves_no_trace_on_stdout_or_stderr(serve: ServerFactor
             conn.close()
         time.sleep(0.5)
         text = _all_output(s)
+        events = _json_lines(s)
     for needle in FORBIDDEN:
         assert needle not in text
+    # Positive control: the failure was captured, as its type only (SR-18).
+    assert any(
+        e.get("event") in ("unhandled_exception", "unhandled_exception_escaped")
+        and e.get("error_type") == "RuntimeError"
+        for e in events
+    ), events
 
 
 @pytest.mark.req("TC-SEC-20")
@@ -165,11 +190,16 @@ def test_app_log_lines_are_json_and_redacted(serve: ServerFactory) -> None:
     with serve("") as s:
         assert s.request("GET", "/__test/log")[0] == 200
         time.sleep(0.5)
-        lines = [ln for ln in (s.out + s.err) if ln.strip()]
-    assert lines, "server produced no output"
-    for ln in lines:
-        assert isinstance(json.loads(ln), dict), ln
-    assert "SYNTHMARK" not in "".join(lines)
+        events = _json_lines(s)
+        text = _all_output(s)
+    assert events, "server produced no output"
+    loggers = {e.get("logger") for e in events}
+    assert {"uvicorn.error", "uvicorn.access"} <= loggers, loggers
+    assert any(e.get("event") == "Application startup complete." for e in events)
+    app_lines = [e for e in events if e.get("event") == "synthetic login attempt"]
+    assert len(app_lines) == 1, events
+    assert "password" not in app_lines[0]
+    assert "SYNTHMARK" not in text
 
 
 def _client(s: Served, xff: str, xfp: str | None = None) -> dict[str, str]:

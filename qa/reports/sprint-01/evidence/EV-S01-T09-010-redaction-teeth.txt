@@ -1,0 +1,35 @@
+$ scratch copy /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/dev18/teeth: delete 'redact_sensitive,' from the processors lists in core/logging.py; uv run pytest tests/integration/test_served_app.py -k log_lines
+2026-11-27T22:52:46Z
+HEAD 6af4709911cfd0069e1dd4e8e970d54e21339161
+ M apps/api/tests/integration/served_app_factory.py
+ M apps/api/tests/integration/test_served_app.py
+?? qa/reports/sprint-01/evidence/EV-S01-T09-010-redaction-teeth.txt
+
+== scratch edit (diff orig vs edited) ==
+149d148
+<             redact_sensitive,
+177d175
+<             redact_sensitive,
+
+== WITHOUT redact_sensitive ==
+            events = _json_lines(s)
+            text = _all_output(s)
+        assert events, "server produced no output"
+        loggers = {e.get("logger") for e in events}
+        assert {"uvicorn.error", "uvicorn.access"} <= loggers, loggers
+        assert any(e.get("event") == "Application startup complete." for e in events)
+        app_lines = [e for e in events if e.get("event") == "synthetic login attempt"]
+        assert len(app_lines) == 1, events
+>       assert "password" not in app_lines[0]
+E       AssertionError: assert 'password' not in {'logger_name': 'served_app_factory', 'password': 'SYNTHMARK-pw', 'event': 'synthetic login attempt', 'request_id': '01a21f36-1cd5-722f-9604-18e2fec70432', ...}
+
+tests/integration/test_served_app.py:201: AssertionError
+=========================== short test summary info ============================
+FAILED tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted
+1 failed, 4 deselected in 2.46s
+exit: 1
+
+== RESTORED (diff vs repo file) ==
+identical
+.                                                                        [100%]
+1 passed, 4 deselected in 1.39s
