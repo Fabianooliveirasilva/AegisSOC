@@ -7,7 +7,6 @@ import pytest
 from structlog.testing import capture_logs
 
 from aegissoc.core.trusted_proxy import (
-    MAX_FORWARDED_HOPS,
     STRIPPED_HEADERS,
     TrustedProxyMiddleware,
 )
@@ -103,26 +102,78 @@ async def test_invalid_proto_leaves_scheme_unchanged(lines: list[str]) -> None:
     assert seen["scheme"] == "http"
 
 
+_TRUSTED_HOPS_33 = ",".join(f"172.20.1.{i}" for i in range(33))
+_UNTRUSTED_HOPS_33 = ",".join(f"198.51.100.{i}" for i in range(33))
+_PEER = ("172.20.0.3", ORIG_PORT)
+
+
 @pytest.mark.req("SR-41")
 @pytest.mark.req("TC-SEC-21")
 @pytest.mark.parametrize(
-    "value",
+    ("value", "expected", "reason"),
     [
-        "SYNTHMARK-garbage",
-        "1.2.3.4:5678",
-        "[::1]",
-        "1.2.3.4,,5.6.7.8",
-        ",".join(f"198.51.100.{i}" for i in range(MAX_FORWARDED_HOPS + 1)),
+        ("x", _PEER, "invalid_entry"),
+        ("1.2.3.4,,5.6.7.8", ("5.6.7.8", 0), None),
+        ("garbage, 198.51.100.7", ("198.51.100.7", 0), None),
+        ("198.51.100.7, garbage", _PEER, "invalid_entry"),
+        ("198.51.100.7, 1.2.3.4:5678", _PEER, "invalid_entry"),
+        ("198.51.100.7, [::1]", _PEER, "invalid_entry"),
+        ("198.51.100.7, ", _PEER, "invalid_entry"),
+        (_UNTRUSTED_HOPS_33, ("198.51.100.32", 0), None),
+        (_TRUSTED_HOPS_33, _PEER, "too_many_hops"),
     ],
 )
-async def test_malformed_forwarded_for_keeps_peer(value: str) -> None:
+async def test_forwarded_for_walk_stops_at_first_invalid_hop(
+    value: str, expected: tuple[str, int], reason: str | None
+) -> None:
     with capture_logs() as logs:
         seen = await _run("172.20.0.3", [("x-forwarded-for", value)])
-    assert seen["client"] == ("172.20.0.3", ORIG_PORT)
+    assert seen["client"] == expected
     ignored = [e for e in logs if e["event"] == "proxy_header_ignored"]
-    assert len(ignored) == 1
-    assert not any(value in str(v) for v in ignored[0].values())
-    assert "SYNTHMARK" not in str(ignored[0])
+    if reason is None:
+        assert ignored == []
+    else:
+        assert len(ignored) == 1
+        # Strict: only fixed keys, so no header text can leak into the log entry.
+        assert set(ignored[0]) == {"event", "log_level", "logger_name", "reason", "hops"}
+        assert ignored[0]["reason"] == reason
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+async def test_ipv6_zone_id_hop_is_invalid() -> None:
+    seen = await _run("172.20.0.3", [("x-forwarded-for", '198.51.100.7, ::1%a b;"x')])
+    assert seen["client"] == _PEER
+    seen = await _run("172.20.0.3", [("x-forwarded-for", '::1%a b;"x, 172.20.0.9')])
+    assert seen["client"] == _PEER
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+async def test_ipv6_zone_id_peer_is_untrusted() -> None:
+    mw_trusted = [ipaddress.ip_network("fe80::/10")]
+    seen: dict[str, Any] = {}
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        seen.update(scope)
+
+    scope: dict[str, Any] = {
+        "type": "http",
+        "scheme": "http",
+        "client": ("fe80::1%eth0", ORIG_PORT),
+        "headers": [(b"x-forwarded-for", b"198.51.100.7")],
+    }
+    await TrustedProxyMiddleware(app, mw_trusted)(scope, None, None)  # type: ignore[arg-type]
+    assert seen["client"] == ("fe80::1%eth0", ORIG_PORT)
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+def test_stripped_headers_literal() -> None:
+    expected = frozenset(
+        {b"forwarded", b"x-forwarded-for", b"x-forwarded-proto", b"x-forwarded-host", b"x-real-ip"}
+    )
+    assert expected == STRIPPED_HEADERS
 
 
 @pytest.mark.req("SR-41")

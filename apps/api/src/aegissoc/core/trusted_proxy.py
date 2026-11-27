@@ -1,11 +1,15 @@
 """Trusted proxy middleware (SR-41, TC-SEC-21).
 
 Forwarding headers are honoured only when the TCP peer is inside a configured trusted
-network. For a trusted peer the client address is the rightmost ``X-Forwarded-For`` hop
-that is not itself trusted (a spoofed leftmost hop is never believed) and the scheme comes
-from a single ``X-Forwarded-Proto`` line. A malformed or oversized ``X-Forwarded-For`` is
-ignored as a whole and logged without its value. The raw forwarding headers are removed
-for every peer so no handler can read them.
+network. For a trusted peer the joined ``X-Forwarded-For`` elements are walked from the
+right: trusted valid hops are skipped and the first untrusted valid hop is the client. The
+walk stops at the first invalid element (empty, not a bare IP, or an IPv6 zone id) and at
+``MAX_FORWARDED_HOPS`` elements; if no untrusted hop was found by then the peer is kept and
+``proxy_header_ignored`` is logged with a fixed reason and the hop count, never header text.
+If every element is valid and trusted the leftmost is the client. Elements left of the
+chosen hop are never parsed or used, so a client cannot discard the edge's appended hop by
+sending junk. ``X-Forwarded-Proto`` is honoured only as a single http/https line. The raw
+forwarding headers are removed for every peer so no handler can read them.
 
 Pure ASGI on purpose, like ``core.request_id``. The caller's scope is never mutated.
 """
@@ -42,9 +46,13 @@ def _normalise(addr: _IP) -> _IP:
 
 def _parse_ip(text: str) -> _IP | None:
     try:
-        return _normalise(ipaddress.ip_address(text))
+        addr = ipaddress.ip_address(text)
     except ValueError:
         return None
+    # A zone id ("%...") is attacker-controlled free text that str() would carry on.
+    if isinstance(addr, ipaddress.IPv6Address) and addr.scope_id is not None:
+        return None
+    return _normalise(addr)
 
 
 class TrustedProxyMiddleware:
@@ -85,20 +93,18 @@ class TrustedProxyMiddleware:
     def _resolve_client(self, lines: list[bytes]) -> _IP | None:
         joined = b",".join(lines).decode("latin-1")
         parts = [p.strip() for p in joined.split(",")]
-        if len(parts) > MAX_FORWARDED_HOPS:
-            _log.warning("proxy_header_ignored", reason="too_many_hops", hops=len(parts))
-            return None
-        hops: list[_IP] = []
-        for part in parts:
+        hop: _IP | None = None
+        for examined, part in enumerate(reversed(parts)):
+            if examined == MAX_FORWARDED_HOPS:
+                _log.warning("proxy_header_ignored", reason="too_many_hops", hops=len(parts))
+                return None
             hop = _parse_ip(part) if part else None
             if hop is None:
                 _log.warning("proxy_header_ignored", reason="invalid_entry", hops=len(parts))
                 return None
-            hops.append(hop)
-        for hop in reversed(hops):
             if not self._is_trusted(hop):
                 return hop
-        return hops[0]
+        return hop  # every element trusted: the leftmost
 
     @staticmethod
     def _scheme(lines: list[bytes], *, websocket: bool) -> str | None:
