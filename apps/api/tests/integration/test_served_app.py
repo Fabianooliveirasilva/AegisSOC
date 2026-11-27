@@ -216,8 +216,12 @@ def _client(s: Served, xff: str, xfp: str | None = None) -> dict[str, str]:
 def test_forwarded_for_from_untrusted_peer_is_ignored(serve: ServerFactory) -> None:
     with serve("192.0.2.0/24") as s:
         got = _client(s, "198.51.100.7", "https")
+        access = _access_lines(s, "/__test/client")
     assert got["host"] == "127.0.0.1"
     assert got["scheme"] == "http"
+    assert len(access) == 1, access
+    assert "127.0.0.1" in access[0]
+    assert "198.51.100.7" not in access[0]
 
 
 @pytest.mark.req("TC-SEC-21")
@@ -225,8 +229,25 @@ def test_forwarded_for_from_untrusted_peer_is_ignored(serve: ServerFactory) -> N
 def test_forwarded_for_from_trusted_peer_is_used(serve: ServerFactory) -> None:
     with serve("127.0.0.1/32") as s:
         got = _client(s, "198.51.100.7", "https")
+        access = _access_lines(s, "/__test/client")
     assert got["host"] == "198.51.100.7"
     assert got["scheme"] == "https"
+    assert len(access) == 1, access
+    assert "198.51.100.7" in access[0]
+    assert "127.0.0.1" not in access[0]
+
+
+def _access_lines(s: Served, path: str) -> list[str]:
+    deadline = time.monotonic() + 5
+    while True:
+        hits = [
+            str(e.get("event"))
+            for e in _json_lines(s)
+            if e.get("logger") == "uvicorn.access" and path in str(e.get("event"))
+        ]
+        if hits or time.monotonic() > deadline:
+            return hits
+        time.sleep(0.1)
 
 
 def _raw(port: int, head: str, chunks: list[bytes]) -> bytes:

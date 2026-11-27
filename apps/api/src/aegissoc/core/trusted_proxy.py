@@ -11,7 +11,11 @@ chosen hop are never parsed or used, so a client cannot discard the edge's appen
 sending junk. ``X-Forwarded-Proto`` is honoured only as a single http/https line. The raw
 forwarding headers are removed for every peer so no handler can read them.
 
-Pure ASGI on purpose, like ``core.request_id``. The caller's scope is never mutated.
+Pure ASGI on purpose, like ``core.request_id``. When (and only when) a rewrite happens,
+``client`` and ``scheme`` are also set on the caller's own scope, as uvicorn's
+``ProxyHeadersMiddleware`` does, so uvicorn's access line shows the resolved client. Headers
+on the caller's scope are never changed: the app below gets a copy with the forwarding
+headers removed.
 """
 
 import ipaddress
@@ -61,7 +65,7 @@ class TrustedProxyMiddleware:
         self.trusted = tuple(trusted)
 
     def _is_trusted(self, addr: _IP) -> bool:
-        # ``in`` across IP versions is False, never an error, for ip_network containers.
+        # The version filter is for clarity: ``in`` across IP versions is False, not an error.
         return any(addr in net for net in self.trusted if net.version == addr.version)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -83,10 +87,10 @@ class TrustedProxyMiddleware:
             if forwarded_for:
                 resolved = self._resolve_client(forwarded_for)
                 if resolved is not None:
-                    new_scope["client"] = (str(resolved), 0)
+                    scope["client"] = new_scope["client"] = (str(resolved), 0)
             scheme = self._scheme(forwarded_proto, websocket=scope["type"] == "websocket")
             if scheme is not None:
-                new_scope["scheme"] = scheme
+                scope["scheme"] = new_scope["scheme"] = scheme
 
         await self.app(new_scope, receive, send)
 

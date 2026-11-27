@@ -215,3 +215,66 @@ async def test_no_client_and_lifespan_scope_pass_through() -> None:
 
     await TrustedProxyMiddleware(app, TRUSTED)(lifespan, None, None)  # type: ignore[arg-type]
     assert got["scope"] is lifespan
+
+
+async def _run_caller_scope(
+    peer: str, headers: list[tuple[str, str]], scope_type: str = "http"
+) -> tuple[dict[str, Any], dict[str, Any], list[tuple[bytes, bytes]]]:
+    """Return (caller scope after the call, scope seen downstream, original headers)."""
+    seen: dict[str, Any] = {}
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        seen.update(scope)
+
+    original = [(k.encode(), v.encode()) for k, v in headers]
+    scope: dict[str, Any] = {
+        "type": scope_type,
+        "scheme": "ws" if scope_type == "websocket" else "http",
+        "client": (peer, ORIG_PORT),
+        "headers": list(original),
+    }
+    await TrustedProxyMiddleware(app, TRUSTED)(scope, None, None)  # type: ignore[arg-type]
+    return scope, seen, original
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+async def test_trusted_peer_rewrites_client_and_scheme_on_the_callers_scope() -> None:
+    # uvicorn logs its access line from its own scope, so the resolved client must land there.
+    caller, seen, original = await _run_caller_scope(
+        "172.20.0.3", [("x-forwarded-for", "198.51.100.7"), ("x-forwarded-proto", "https")]
+    )
+    assert caller["client"] == ("198.51.100.7", 0)
+    assert caller["scheme"] == "https"
+    assert seen["client"] == ("198.51.100.7", 0)
+    assert caller["headers"] == original  # headers on the caller's scope are never changed
+    assert seen["headers"] == []
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+async def test_websocket_trusted_peer_rewrites_callers_scheme() -> None:
+    caller, _, _ = await _run_caller_scope(
+        "172.20.0.3", [("x-forwarded-proto", "https")], "websocket"
+    )
+    assert caller["scheme"] == "wss"
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+async def test_untrusted_peer_leaves_the_callers_scope_unchanged() -> None:
+    caller, _, original = await _run_caller_scope(
+        "203.0.113.9", [("x-forwarded-for", "198.51.100.7"), ("x-forwarded-proto", "https")]
+    )
+    assert caller["client"] == ("203.0.113.9", ORIG_PORT)
+    assert caller["scheme"] == "http"
+    assert caller["headers"] == original
+
+
+@pytest.mark.req("SR-41")
+@pytest.mark.req("TC-SEC-21")
+async def test_trusted_peer_without_usable_headers_leaves_the_callers_scope_unchanged() -> None:
+    caller, _, original = await _run_caller_scope("172.20.0.3", [("x-forwarded-for", "garbage")])
+    assert caller["client"] == ("172.20.0.3", ORIG_PORT)
+    assert caller["scheme"] == "http"
+    assert caller["headers"] == original
