@@ -4,12 +4,30 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.types import ASGIApp
 
 from aegissoc import __version__
+from aegissoc.core.body_limit import BodySizeLimitMiddleware
 from aegissoc.core.config import Settings
+from aegissoc.core.error_guard import UnhandledErrorGuard
 from aegissoc.core.errors import install_error_handlers
+from aegissoc.core.logging import configure_logging
 from aegissoc.core.request_id import RequestIdMiddleware
+from aegissoc.core.security_headers import SecurityHeadersMiddleware
+from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
 from aegissoc.observability.health import HealthChecks, ReadinessResources, build_health_router
+
+
+class AegisApp(FastAPI):
+    """FastAPI app with the outermost security layers wrapped around Starlette's stack.
+
+    Order, outer to inner: SecurityHeadersMiddleware, UnhandledErrorGuard, Starlette's
+    ServerErrorMiddleware (+ telemetry), RequestIdMiddleware, TrustedProxyMiddleware,
+    BodySizeLimitMiddleware, ExceptionMiddleware, routes (S1-T09, SR-20, SR-22, SR-41).
+    """
+
+    def build_middleware_stack(self) -> ASGIApp:
+        return SecurityHeadersMiddleware(UnhandledErrorGuard(super().build_middleware_stack()))
 
 
 def create_app(
@@ -24,6 +42,10 @@ def create_app(
     ``settings`` (default: ``Settings()`` from the environment). The clients they own are
     created at startup (a bad configuration stops the process), open no connection until
     probed, and are closed at shutdown.
+
+    Proxy trust (SR-41) comes only from an explicitly passed ``settings``. Serve
+    ``create_served_app`` (uvicorn --factory); ``create_app()`` without settings trusts no
+    proxy and reads no configuration until startup.
     """
     resources: ReadinessResources | None = None
     if health_checks is None:
@@ -40,7 +62,7 @@ def create_app(
             if resources is not None:
                 await resources.aclose()
 
-    app = FastAPI(
+    app = AegisApp(
         title="AegisSOC",
         version=__version__,
         docs_url=None,
@@ -48,13 +70,23 @@ def create_app(
         openapi_url=None,
         lifespan=lifespan,
     )
-    # Middleware order: Starlette's ServerErrorMiddleware is always the outermost layer and
-    # RequestIdMiddleware is the outermost *user* middleware, i.e. just inside it. The generic
-    # 500 is built by ServerErrorMiddleware outside the request-id layer, which is why
-    # `_handle_unhandled` reads `request.state` and the response still carries the id. S1-T09
-    # middleware (body limit, headers) must be added BEFORE `add_middleware(RequestIdMiddleware)`
-    # below so that it sits inside the request-id layer and its errors carry the id too.
+    # User middleware order (last added = outermost): RequestIdMiddleware, then
+    # TrustedProxyMiddleware, then BodySizeLimitMiddleware. Starlette's ServerErrorMiddleware
+    # sits outside RequestIdMiddleware, so `_handle_unhandled` reads `request.state` and the
+    # generic 500 still carries the id; `AegisApp.build_middleware_stack` adds the guard and
+    # the security headers outside it. The body limit's 413 needs the request id, so it must
+    # stay inside RequestIdMiddleware.
+    trusted = settings.trusted_proxy_networks if settings is not None else ()
     install_error_handlers(app)
     app.include_router(build_health_router(health_checks))
+    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(TrustedProxyMiddleware, trusted=trusted)
     app.add_middleware(RequestIdMiddleware)
     return app
+
+
+def create_served_app() -> FastAPI:
+    """uvicorn ``--factory`` target: logging is configured before anything can log."""
+    configure_logging()
+    settings = Settings()
+    return create_app(settings=settings)

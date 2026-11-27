@@ -1,0 +1,170 @@
+"""Wiring of the S1-T09 security middleware in ``create_app`` (AC-PLAT-10, SR-20/22/41)."""
+
+import httpx
+import pytest
+from fastapi import FastAPI, Request
+
+from aegissoc import main as main_module
+from aegissoc.core.body_limit import DEFAULT_MAX_BODY_BYTES, BodySizeLimitMiddleware
+from aegissoc.core.config import Settings
+from aegissoc.core.error_guard import UnhandledErrorGuard
+from aegissoc.core.request_id import RequestIdMiddleware
+from aegissoc.core.security_headers import SecurityHeadersMiddleware
+from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
+from aegissoc.main import AegisApp, create_app
+from aegissoc.observability.health import HealthChecks
+
+
+async def _ok() -> None:
+    return None
+
+
+def _stub() -> HealthChecks:
+    return HealthChecks({"postgres": _ok, "redis": _ok})
+
+
+def _client(app: FastAPI, peer: str = "203.0.113.9") -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=app, client=(peer, 5000), raise_app_exceptions=False)
+    return httpx.AsyncClient(transport=transport, base_url="http://testserver")
+
+
+def _add_test_routes(app: FastAPI) -> None:
+    async def boom() -> None:
+        raise RuntimeError("SYNTHMARK-wiring-boom")
+
+    async def whoami(request: Request) -> dict[str, str | None]:
+        return {"host": request.client.host if request.client else None}
+
+    app.add_api_route("/__test/boom", boom)
+    app.add_api_route("/__test/whoami", whoami)
+
+
+@pytest.mark.req("AC-PLAT-10", "SR-20", "SR-22", "SR-41")
+def test_middleware_order_is_as_specified() -> None:
+    app = create_app(settings=Settings(env="ci"), health_checks=_stub())
+    owned = (
+        SecurityHeadersMiddleware,
+        UnhandledErrorGuard,
+        RequestIdMiddleware,
+        TrustedProxyMiddleware,
+        BodySizeLimitMiddleware,
+    )
+    seen: list[type] = []
+    layer: object = app.build_middleware_stack()
+    while layer is not None:
+        seen.append(type(layer))
+        layer = getattr(layer, "app", None)
+    names = [c.__name__ for c in seen]
+    assert [c for c in seen if c in owned] == list(owned)
+    guard = seen.index(UnhandledErrorGuard)
+    request_id = seen.index(RequestIdMiddleware)
+    assert "ServerErrorMiddleware" in names[guard:request_id]
+
+
+@pytest.mark.req("AC-PLAT-10", "SR-20")
+async def test_generic_500_carries_security_headers_and_request_id() -> None:
+    app = create_app(settings=Settings(env="ci"), health_checks=_stub())
+    _add_test_routes(app)
+    async with _client(app) as client:
+        response = await client.get("/__test/boom")
+    assert response.status_code == 500
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert len(response.headers.get_list("x-request-id")) == 1
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "SYNTHMARK-wiring-boom" not in response.text
+
+
+@pytest.mark.req("AC-PLAT-10", "SR-22")
+async def test_413_from_the_app_carries_request_id_and_security_headers() -> None:
+    app = create_app(settings=Settings(env="ci"), health_checks=_stub())
+    body = b"x" * (DEFAULT_MAX_BODY_BYTES + 1)
+    async with _client(app) as client:
+        response = await client.post("/api/v1/health/live", content=body)
+    assert response.status_code == 413
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert len(response.headers.get_list("x-request-id")) == 1
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.req("AC-PLAT-10", "SR-20")
+async def test_health_routes_still_answer() -> None:
+    app = create_app(settings=Settings(env="ci"), health_checks=_stub())
+    async with _client(app) as client:
+        response = await client.get("/api/v1/health/live")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.req("SR-41")
+async def test_injected_checks_without_settings_trust_no_proxy() -> None:
+    app = create_app(health_checks=_stub())
+    _add_test_routes(app)
+    async with _client(app, peer="172.20.0.3") as client:
+        response = await client.get("/__test/whoami", headers={"x-forwarded-for": "198.51.100.7"})
+    assert response.json() == {"host": "172.20.0.3"}
+
+
+@pytest.mark.req("SR-41")
+async def test_settings_proxy_list_is_honoured() -> None:
+    settings = Settings(env="ci", trusted_proxy_cidrs="172.20.0.0/16")
+    app = create_app(settings=settings, health_checks=_stub())
+    _add_test_routes(app)
+    async with _client(app, peer="172.20.0.3") as client:
+        response = await client.get("/__test/whoami", headers={"x-forwarded-for": "198.51.100.7"})
+    assert response.json() == {"host": "198.51.100.7"}
+
+
+@pytest.mark.req("SR-41")
+async def test_create_app_without_settings_trusts_no_proxy_and_reads_no_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def forbidden() -> Settings:
+        raise AssertionError("create_app() must not read configuration")
+
+    monkeypatch.setattr(main_module, "Settings", forbidden)
+    app = create_app()
+    _add_test_routes(app)
+    for peer in ("172.20.0.3", "203.0.113.9"):
+        async with _client(app, peer=peer) as client:
+            response = await client.get(
+                "/__test/whoami", headers={"x-forwarded-for": "198.51.100.7"}
+            )
+        assert response.json() == {"host": peer}
+
+
+@pytest.mark.req("AC-PLAT-10", "SR-18", "SR-41")
+async def test_create_served_app_configures_logging_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    built = Settings(env="ci", trusted_proxy_cidrs="172.20.0.0/16")
+
+    def fake_configure_logging() -> None:
+        calls.append("configure_logging")
+
+    def fake_settings() -> Settings:
+        calls.append("Settings")
+        return built
+
+    real_create_app = main_module.create_app
+    received: list[Settings | None] = []
+
+    def spy_create_app(
+        settings: Settings | None = None, health_checks: HealthChecks | None = None
+    ) -> FastAPI:
+        received.append(settings)
+        return real_create_app(settings=settings, health_checks=_stub())
+
+    monkeypatch.setattr(main_module, "configure_logging", fake_configure_logging)
+    monkeypatch.setattr(main_module, "Settings", fake_settings)
+    monkeypatch.setattr(main_module, "create_app", spy_create_app)
+    app = main_module.create_served_app()
+    assert calls == ["configure_logging", "Settings"]
+    assert received == [built]
+    assert received[0] is built
+    assert isinstance(app, AegisApp)
+    _add_test_routes(app)
+    async with _client(app, peer="172.20.0.3") as client:
+        response = await client.get("/__test/whoami", headers={"x-forwarded-for": "198.51.100.7"})
+    assert response.json() == {"host": "198.51.100.7"}
