@@ -1,0 +1,84 @@
+# 062
+# burst test mutation (integration test_health.py -k burst, orig copy, qa15 stack): three runs of burst_mut*.py
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+# (generated request ids in log lines were replaced by <uuid> so that gitleaks does not flag them as generic-api-key)
+## burst-mutation
+B0-unmutated => exit 0 | 1 passed, 5 deselected in 3.91s
+B1-single-flight-removed (cache kept) => exit 1 | 2026-11-25 23:34:04 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:04 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:04 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 1 failed, 5 deselected in 2.63s
+B2-cache-window-removed (single-flight kept) => exit 0 | 1 passed, 5 deselected in 3.87s
+B3-redis-cap-removed (single-flight kept) => exit 0 | 1 passed, 5 deselected in 4.36s
+B4-single-flight AND cache removed (revert of SEC-01 flow, cap kept) => exit 1 | 2026-11-25 23:34:19 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:19 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:19 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 1 failed, 5 deselected in 2.91s
+B5-single-flight removed AND redis cap removed => exit 1 | 2026-11-25 23:34:23 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:23 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:23 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 1 failed, 5 deselected in 2.99s
+B6-all three reverted (single-flight, cache, redis cap) => exit 1 | 2026-11-25 23:34:27 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:27 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:27 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 1 failed, 5 deselected in 2.98s
+## burst-mutation2
+B1-single-flight-removed (cache kept) => exit 1 | 2026-11-25 23:34:42 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / 2026-11-25 23:34:42 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuid> / /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/apps/api/tests/integration/test_health.py:297: assert {200, 503} == {200} / 1 failed, 5 deselected in 2.88s
+B7-single-flight removed + redis cap removed, Postgres serialised by a semaphore (isolates the Redis assertion) => exit 1 | 2026-11-25 23:34:47 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuid> / 2026-11-25 23:34:47 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuid> / /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/apps/api/tests/integration/test_health.py:297: assert {200, 503} == {200} / 1 failed, 5 deselected in 3.06s
+B8-same as B7 but redis cap KEPT (cap alone must hold the Redis bound) => exit 1 | 2026-11-25 23:34:51 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuid> / 2026-11-25 23:34:51 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuid> / /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/apps/api/tests/integration/test_health.py:297: assert {200, 503} == {200} / 1 failed, 5 deselected in 2.83s
+## burst-mutation3
+B7b-single-flight removed + redis cap removed, Postgres probe made a no-op (isolates the Redis assertion) => exit 1 | 2026-11-25 23:35:03 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=MaxConnectionsError request_id=<uuid> / 2026-11-25 23:35:03 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=MaxConnectionsError request_id=<uuid> / /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/apps/api/tests/integration/test_health.py:297: assert {200, 503} == {200} / 1 failed, 5 deselected in 1.95s
+B8b-same as B7 but redis cap KEPT (cap alone must hold the Redis bound) => exit 1 | 2026-11-25 23:35:06 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=MaxConnectionsError request_id=<uuid> / 2026-11-25 23:35:06 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=MaxConnectionsError request_id=<uuid> / /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/apps/api/tests/integration/test_health.py:297: assert {200, 503} == {200} / 1 failed, 5 deselected in 1.94s
+## runner burst_mut.py
+import subprocess, sys, shutil, os
+ROOT=sys.argv[1]; SRC="/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/src/aegissoc/observability/health.py"
+F=ROOT+"/src/aegissoc/observability/health.py"
+orig=open(SRC).read()
+SF="        if self._inflight is None or self._inflight.done():\n            self._inflight = asyncio.ensure_future(self._probe_all())\n"
+SF_NEW="        if True:\n            self._inflight = asyncio.ensure_future(self._probe_all())\n"
+CACHE="RESULT_CACHE_SECONDS: Final = 0.5"
+CAP="            max_connections=REDIS_MAX_CONNECTIONS,\n"
+for s in (SF,CACHE,CAP): assert s in orig
+M=[
+ ("B0-unmutated",orig),
+ ("B1-single-flight-removed (cache kept)",orig.replace(SF,SF_NEW)),
+ ("B2-cache-window-removed (single-flight kept)",orig.replace(CACHE,"RESULT_CACHE_SECONDS: Final = 0.0")),
+ ("B3-redis-cap-removed (single-flight kept)",orig.replace(CAP,"")),
+ ("B4-single-flight AND cache removed (revert of SEC-01 flow, cap kept)",orig.replace(SF,SF_NEW).replace(CACHE,"RESULT_CACHE_SECONDS: Final = 0.0")),
+ ("B5-single-flight removed AND redis cap removed",orig.replace(SF,SF_NEW).replace(CAP,"")),
+ ("B6-all three reverted (single-flight, cache, redis cap)",orig.replace(SF,SF_NEW).replace(CACHE,"RESULT_CACHE_SECONDS: Final = 0.0").replace(CAP,"")),
+]
+try:
+  for name,src in M:
+    open(F,"w").write(src)
+    r=subprocess.run(["uv","run","pytest","tests/integration/test_health.py","-k","burst","-q","--no-cov","-p","no:cacheprovider","-x"],cwd=ROOT,capture_output=True,text=True)
+    tail=[l for l in r.stdout.splitlines() if l.startswith("E ") or "passed" in l or "failed" in l][-4:]
+    print(name,"=> exit",r.returncode,"|"," / ".join(t.strip() for t in tail),flush=True)
+finally:
+  open(F,"w").write(orig)
+## runner burst_mut3.py (the final B7b/B8b definitions)
+import subprocess, sys, shutil, os
+ROOT=sys.argv[1]; SRC="/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/src/aegissoc/observability/health.py"
+F=ROOT+"/src/aegissoc/observability/health.py"
+orig=open(SRC).read()
+SF="        if self._inflight is None or self._inflight.done():\n            self._inflight = asyncio.ensure_future(self._probe_all())\n"
+SF_NEW="        if True:\n            self._inflight = asyncio.ensure_future(self._probe_all())\n"
+CACHE="RESULT_CACHE_SECONDS: Final = 0.5"
+CAP="            max_connections=REDIS_MAX_CONNECTIONS,\n"
+for s in (SF,CACHE,CAP): assert s in orig
+PG='    async def _postgres(self) -> None:\n        async with self.start().engine.connect() as connection:\n            await connection.execute(text("SELECT 1"))\n'
+assert PG in orig
+PGSEM='    async def _postgres(self) -> None:\n        async with _SEM, self.start().engine.connect() as connection:\n            await connection.execute(text("SELECT 1"))\n'
+PGNOOP='    async def _postgres(self) -> None:\n        return None\n'
+def semaphore(src): return src.replace(PG,PGNOOP)
+M=[
+ ("B7b-single-flight removed + redis cap removed, Postgres probe made a no-op (isolates the Redis assertion)",semaphore(orig.replace(SF,SF_NEW).replace(CAP,""))),
+ ("B8b-same as B7 but redis cap KEPT (cap alone must hold the Redis bound)",semaphore(orig.replace(SF,SF_NEW))),
+]
+try:
+  for name,src in M:
+    open(F,"w").write(src)
+    r=subprocess.run(["uv","run","pytest","tests/integration/test_health.py","-k","burst","-q","--no-cov","-p","no:cacheprovider","-x","--tb=line"],cwd=ROOT,capture_output=True,text=True)
+    tail=[l for l in r.stdout.splitlines() if "assert" in l.lower() or "passed" in l or "failed" in l or "Error" in l and "warning" not in l][-4:]
+    print(name,"=> exit",r.returncode,"|"," / ".join(t.strip()[:200] for t in tail),flush=True)
+finally:
+  open(F,"w").write(orig)
+
+## peak-assertion-only variant (status assertion removed in the scratch copy)
+# burst test with its status assertion removed, to see whether the peak assertions alone kill
+## variant none
+1 passed, 5 deselected in 3.93s
+## variant SF
+    assert (97 - 1) <= 2
+1 failed, 5 deselected in 5.54s
+## variant SFCAP
+    assert (97 - 1) <= 2
+1 failed, 5 deselected in 5.72s

@@ -1,0 +1,112 @@
+# 060
+# FINAL run of my suite on a fresh stack, REAL_STOP=1: 181 passed, 1 xfailed; -s shows METRIC lines (timings)
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+qui 26 nov 2026 02:57:18 UTC
+..2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ValidationError request_id=01a215c9-4084-7fe7-bca5-8932f7cd2fca
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ValidationError request_id=01a215c9-4084-7fe7-bca5-8932f7cd2fca
+.2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ConnectionRefusedError request_id=01a215c9-40bf-762b-a39a-df0739787bc5
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError request_id=01a215c9-40bf-762b-a39a-df0739787bc5
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ConnectionRefusedError request_id=01a215c9-40d1-7a2c-9020-89a428184e7c
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError request_id=01a215c9-40d1-7a2c-9020-89a428184e7c
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ConnectionRefusedError request_id=01a215c9-40db-7299-b6ae-9c205c5a6094
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError request_id=01a215c9-40db-7299-b6ae-9c205c5a6094
+...2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ConnectionError request_id=01a215c9-40f3-757b-a044-a50893081b9c
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError request_id=01a215c9-40f3-757b-a044-a50893081b9c
+.2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ConnectionRefusedError
+2026-11-25 23:57:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError
+....2026-11-25 23:57:20 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/qa/boom request_id=qa-500-request
+.2026-11-25 23:57:20 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/qa/valerr request_id=qa-500-request
+...{"logger_name": "aegissoc.errors", "error_type": "RuntimeError", "path": "/qa/boom", "request_id": "01a215c9-413f-7287-b008-276092d10f54", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-26T02:57:20.702939Z"}
+.{"logger_name": "aegissoc.errors", "error_type": "ValueError", "path": "/qa/collide", "request_id": "01a215c9-4144-7896-8381-a99853a6c541", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-26T02:57:20.710049Z"}
+............................................{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215c9-41ad-757c-98d9-2631631196fb", "level": "warning", "timestamp": "2026-11-26T02:57:20.814442Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215c9-41ad-757c-98d9-2631631196fb", "level": "warning", "timestamp": "2026-11-26T02:57:20.814592Z"}
+......{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "qa-request-0001", "level": "warning", "timestamp": "2026-11-26T02:57:20.848242Z"}
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "qa-request-0001", "level": "warning", "timestamp": "2026-11-26T02:57:20.852600Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "qa-request-0001", "level": "warning", "timestamp": "2026-11-26T02:57:20.857312Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "qa-request-0001", "level": "warning", "timestamp": "2026-11-26T02:57:20.857449Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "qa-request-0001", "level": "warning", "timestamp": "2026-11-26T02:57:21.863695Z"}
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "qa-request-0001", "level": "warning", "timestamp": "2026-11-26T02:57:22.869467Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215c9-49b9-7cc6-abac-1cd37b40fd18", "level": "warning", "timestamp": "2026-11-26T02:57:23.875174Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215c9-49b9-7cc6-abac-1cd37b40fd18", "level": "warning", "timestamp": "2026-11-26T02:57:23.875354Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215c9-4da6-7f3c-b8a1-c2d878575c23", "level": "warning", "timestamp": "2026-11-26T02:57:23.880063Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215c9-4da6-7f3c-b8a1-c2d878575c23", "level": "warning", "timestamp": "2026-11-26T02:57:23.880219Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215c9-4dab-7ce2-9ea0-44e680a0d2ea", "level": "warning", "timestamp": "2026-11-26T02:57:24.957153Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215c9-51e5-7eb0-b083-2c2019a24c07", "level": "warning", "timestamp": "2026-11-26T02:57:24.965947Z"}
+......................FINDINGS {'server_header': 'uvicorn', 'live_headers': {'date': 'Thu, 26 Nov 2026 02:57:28 GMT', 'server': 'uvicorn', 'cache-control': 'no-store', 'content-length': '15', 'content-type': 'application/json', 'x-request-id': '01a215c9-607c-7da0-a4fa-2b727dcdf547'}, 'unknown_method': (400, 'text/plain; charset=utf-8'), 'http_503_s': 1.52, 'http_recover_s': 0.53}
+.x.METRIC hang pg: 503 after 1.47s, 200 after 0.54s
+METRIC hang pg: 503 after 1.47s, 200 after 0.49s
+METRIC hang pg: 503 after 1.47s, 200 after 0.48s
+.METRIC hang redis: 503 after 1.52s, 200 after 0.49s
+METRIC hang redis: 503 after 1.52s, 200 after 0.53s
+METRIC hang redis: 503 after 1.47s, 200 after 0.53s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215c9-db25-7388-a06d-d44cd672bb3a", "level": "warning", "timestamp": "2026-11-26T02:58:00.104247Z"}
+METRIC redis stop: 503 after 0.33s, 200 after 0.28s of polling, 0.52s from docker start
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215c9-f288-708e-997f-2472becadfbc", "level": "warning", "timestamp": "2026-11-26T02:58:07.092397Z"}
+..{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-0eb0-707d-a2e3-c39ed8278de8", "level": "warning", "timestamp": "2026-11-26T02:58:14.298813Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionRefusedError", "event": "health.check.failed", "request_id": "01a215ca-14a6-7a07-a239-e6c2952cd408", "level": "warning", "timestamp": "2026-11-26T02:58:14.825163Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionRefusedError", "event": "health.check.failed", "request_id": "01a215ca-16b8-7587-b3ae-c679c62022ae", "level": "warning", "timestamp": "2026-11-26T02:58:15.356943Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionRefusedError", "event": "health.check.failed", "request_id": "01a215ca-18cb-75f3-b2b2-dcf7ef78b3fd", "level": "warning", "timestamp": "2026-11-26T02:58:15.884640Z"}
+METRIC last pre-start connect error class: ConnectionRefusedError
+METRIC pg real stop: 503 after 1.31s; 200 2.13s after docker start; 0.48s after Postgres accepted connections; stop-to-503 wall 1.53s
+...........................{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215ca-2882-79e9-9941-956716ca02d3", "level": "warning", "timestamp": "2026-11-26T02:58:19.898098Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215ca-2882-79e9-9941-956716ca02d3", "level": "warning", "timestamp": "2026-11-26T02:58:19.898260Z"}
+.........{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "level": "warning", "timestamp": "2026-11-26T02:58:20.138071Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "level": "warning", "timestamp": "2026-11-26T02:58:20.139128Z"}
+..{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "level": "warning", "timestamp": "2026-11-26T02:58:20.342565Z"}
+....{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "ConnectionError", "event": "health.check.failed", "level": "warning", "timestamp": "2026-11-26T02:58:21.003956Z"}
+..{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "level": "warning", "timestamp": "2026-11-26T02:58:21.321981Z"}
+...............{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-6185-738e-ad77-dbe4e3f6bdd6", "level": "warning", "timestamp": "2026-11-26T02:58:35.505728Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-6185-738e-ad77-dbe4e3f6bdd6", "level": "warning", "timestamp": "2026-11-26T02:58:35.506293Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-6d49-75cd-94bc-972316859dea", "level": "warning", "timestamp": "2026-11-26T02:58:38.515821Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-6d49-75cd-94bc-972316859dea", "level": "warning", "timestamp": "2026-11-26T02:58:38.516238Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-738e-70d0-b2e8-4b0e173beb91", "level": "warning", "timestamp": "2026-11-26T02:58:40.119639Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-738e-70d0-b2e8-4b0e173beb91", "level": "warning", "timestamp": "2026-11-26T02:58:40.119983Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-79d1-7720-b9b5-352c68a0327f", "level": "warning", "timestamp": "2026-11-26T02:58:41.723717Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-79d1-7720-b9b5-352c68a0327f", "level": "warning", "timestamp": "2026-11-26T02:58:41.724184Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-8016-7c67-9f06-b746e6552f96", "level": "warning", "timestamp": "2026-11-26T02:58:43.327641Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-8016-7c67-9f06-b746e6552f96", "level": "warning", "timestamp": "2026-11-26T02:58:43.327878Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-865a-7d5c-bed0-895e60553225", "level": "warning", "timestamp": "2026-11-26T02:58:44.931694Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-865a-7d5c-bed0-895e60553225", "level": "warning", "timestamp": "2026-11-26T02:58:44.932209Z"}
+{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-8c9e-7dc7-9184-8a63ae409f73", "level": "warning", "timestamp": "2026-11-26T02:58:46.536517Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-8c9e-7dc7-9184-8a63ae409f73", "level": "warning", "timestamp": "2026-11-26T02:58:46.537337Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-98ca-7b69-988d-fd6149611e10", "level": "warning", "timestamp": "2026-11-26T02:58:49.661848Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-98ca-7b69-988d-fd6149611e10", "level": "warning", "timestamp": "2026-11-26T02:58:49.662352Z"}
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-a32c-7f6f-95b2-516983ed9415", "level": "warning", "timestamp": "2026-11-26T02:58:52.310697Z"}
+METRIC worst-case pg offset=0.0: 503 after 1.52s, 200 after 0.48s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-be16-702a-b970-8a9b945c6806", "level": "warning", "timestamp": "2026-11-26T02:58:59.200952Z"}
+METRIC worst-case pg offset=0.2: 503 after 1.32s, 200 after 0.49s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-d904-778d-8d25-f0e983bfcde9", "level": "warning", "timestamp": "2026-11-26T02:59:06.093806Z"}
+METRIC worst-case pg offset=0.4: 503 after 1.12s, 200 after 0.48s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215ca-f448-75db-9216-6ed3ea113ed8", "level": "warning", "timestamp": "2026-11-26T02:59:13.073710Z"}
+METRIC worst-case pg offset=0.49: 503 after 1.03s, 200 after 0.49s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-0f42-7915-a79f-d7641d3369d2", "level": "warning", "timestamp": "2026-11-26T02:59:19.983610Z"}
+METRIC worst-case redis offset=0.0: 503 after 1.52s, 200 after 0.50s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-2a40-78d5-afe2-2f958a767851", "level": "warning", "timestamp": "2026-11-26T02:59:26.891709Z"}
+METRIC worst-case redis offset=0.2: 503 after 1.31s, 200 after 0.49s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-4525-7a7b-ac29-334e6b30c038", "level": "warning", "timestamp": "2026-11-26T02:59:33.777781Z"}
+METRIC worst-case redis offset=0.4: 503 after 1.11s, 200 after 0.50s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-6033-7ed1-9161-7677f4f50f0b", "level": "warning", "timestamp": "2026-11-26T02:59:40.702699Z"}
+METRIC worst-case redis offset=0.49: 503 after 1.04s, 200 after 0.49s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-7b33-7ae9-910f-4e3b96080bcd", "level": "warning", "timestamp": "2026-11-26T02:59:47.612731Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-7b33-7ae9-910f-4e3b96080bcd", "level": "warning", "timestamp": "2026-11-26T02:59:47.614235Z"}
+METRIC worst-case both offset=0.0: 503 after 1.52s, 200 after 0.46s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-9666-7e16-b0a3-32c5da99a89c", "level": "warning", "timestamp": "2026-11-26T02:59:54.576782Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-9666-7e16-b0a3-32c5da99a89c", "level": "warning", "timestamp": "2026-11-26T02:59:54.577829Z"}
+METRIC worst-case both offset=0.2: 503 after 1.32s, 200 after 0.45s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-b1b8-799c-86c8-926535c591b7", "level": "warning", "timestamp": "2026-11-26T03:00:01.571261Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-b1b8-799c-86c8-926535c591b7", "level": "warning", "timestamp": "2026-11-26T03:00:01.571821Z"}
+METRIC worst-case both offset=0.4: 503 after 1.12s, 200 after 0.45s
+.{"logger_name": "aegissoc.health", "check": "postgres", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-cce0-70bd-8638-9edd5c88a81b", "level": "warning", "timestamp": "2026-11-26T03:00:08.521661Z"}
+{"logger_name": "aegissoc.health", "check": "redis", "error_class": "TimeoutError", "event": "health.check.failed", "request_id": "01a215cb-cce0-70bd-8638-9edd5c88a81b", "level": "warning", "timestamp": "2026-11-26T03:00:08.522026Z"}
+METRIC worst-case both offset=0.49: 503 after 1.06s, 200 after 0.48s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215cb-e7e3-78ec-9492-48235127a3f2", "level": "warning", "timestamp": "2026-11-26T03:00:14.437732Z"}
+METRIC worst-case redis real stop offset=0.0: 503 after 0.52s (incl. docker stop), 200 after 0.34s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215cb-ffbb-7ca2-b920-856aee71d214", "level": "warning", "timestamp": "2026-11-26T03:00:20.543828Z"}
+METRIC worst-case redis real stop offset=0.3: 503 after 0.35s (incl. docker stop), 200 after 0.28s
+.{"logger_name": "aegissoc.health", "check": "redis", "error_class": "ConnectionError", "event": "health.check.failed", "request_id": "01a215cc-17b2-7c51-a581-be631f5d64f9", "level": "warning", "timestamp": "2026-11-26T03:00:26.676016Z"}
+METRIC worst-case redis real stop offset=0.49: 503 after 0.15s (incl. docker stop), 200 after 0.36s
+.
+=========================== short test summary info ============================
+XFAIL ../../qa/api/health_s1t05/test_qa_http_server.py::test_FINDING_QA_S1T05_003_unhandled_exception_message_is_not_in_the_server_log - QA-S1T05-003 (S3): Starlette re-raises after the 500 problem is sent, so uvicorn logs the full traceback including the exception MESSAGE, contradicting errors.py ('class and request id, not the message'). Remove the marker when fixed.
+181 passed, 1 xfailed in 191.83s (0:03:11)
+exit=0

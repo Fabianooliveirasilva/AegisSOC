@@ -1,0 +1,40 @@
+# EV-S01-T05-070 Real Postgres frozen (docker pause, SIGSTOP) between SELECT 1 and ROLLBACK: /ready wedges for every caller
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# The stall proxy (EV-066) is in mode delayc-Z3: it passes everything but holds the probe's next client->server bytes
+# (the ROLLBACK) for 0.6 s once, only to widen the timing window. The real Postgres container is then paused inside that
+# window, so the ROLLBACK reaches a frozen server: the case of a DB host that freezes right after answering a query.
+# The proxy is back in pass mode right after the pause, so every later connection goes to the (paused) real server.
+
+--- attempt 1 (pause issued on a fixed 0.2 s timer; the trigger process had not connected yet, so the pause landed
+--- between probes: this run is the control and behaves correctly)
+trigger 23:41:19.249
+pg paused 23:41:19.490
+observer t0 wall=1795660879.642
+observer n=2424 max_latency=1005ms
+  t=0.03s status=503 n=2424 max=1005ms
+unpause 23:41:29.708
+trigger request: 503 {'postgres': 'fail', 'redis': 'ok'} 1091ms
+observer t0 wall=1795660889.885
+observer n=2573 max_latency=49ms
+  t=0.03s status=503 n=90 max=6ms
+  t=0.14s status=200 n=2483 max=49ms
+--- control: same pause, no delay window (pause lands between probes)
+observer t0 wall=1795660894.118
+observer n=992 max_latency=1009ms
+  t=0.03s status=503 n=992 max=1009ms
+
+--- attempt 2 (pause issued as soon as the proxy logged that it is holding the ROLLBACK)
+pg paused 23:41:52.998 (after the proxy logged: conn 79072: delaying client bytes after Z#3)
+observer t0 wall=1795660913.166
+observer n=1 max_latency=30033ms
+  t=0.03s status=client-timeout-30s n=1 max=30033ms
+unpause 23:42:23.296
+trigger request: client ReadTimeout after 30060ms
+observer t0 wall=1795660943.476
+observer n=2697 max_latency=21ms
+  t=0.03s status=503 n=275 max=4ms
+  t=0.35s status=200 n=2422 max=21ms
+
+# reading: when the freeze lands between probes, /ready answers 503 in ~1 s for the whole outage (correct). When it
+# lands inside the probe's cleanup (ROLLBACK/close), the single shared round cannot finish, so NO caller gets an
+# answer for as long as the server stays frozen (30 s here); 503 then 200 only after unpause.

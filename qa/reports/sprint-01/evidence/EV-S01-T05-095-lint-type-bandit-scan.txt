@@ -1,0 +1,39 @@
+# 095
+# make lint, make typecheck, bandit -r src, make scan in the working tree (includes my qa/ suite: pre-commit covers qa/)
+2026-11-27T02:23:56Z
+## make lint
+All checks passed!
+60 files already formatted
+pre-commit run --all-files
+ruff check...............................................................Passed
+ruff format..............................................................Passed
+check yaml...............................................................Passed
+fix end of files.........................................................Passed
+prettier.................................................................Passed
+Detect hardcoded secrets.................................................Passed
+exit=0
+## make typecheck
+---------
+Contracts
+---------
+
+Analyzed 36 files, 22 dependencies.
+-----------------------------------
+
+aegissoc.core imports no other aegissoc package KEPT
+platform.auth layers (api > service > repository > models > schemas) KEPT
+platform.audit layers (api > service > models > schemas) KEPT
+Only platform.auth touches platform.auth models and repository KEPT
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+exit=0
+## make scan
+docker run --rm --network none -v "/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m2:24AM[0m [32mINF[0m [1mscanned ~8040378 bytes (8.04 MB) in 3.18s[0m
+[90m2:24AM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+exit=0
+## bandit
+exit=0
+2026-11-27T02:24:02Z

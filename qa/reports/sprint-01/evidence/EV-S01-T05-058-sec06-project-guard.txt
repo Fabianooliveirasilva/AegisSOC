@@ -1,0 +1,28 @@
+# 058
+# SEC-06 guard: test_health.py against the qa15 stack (A: no AEGIS_TEST_PROJECT; B: project qa15 with a wrong AEGIS_TEST_PG_HOST; C: matching)
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+### A: no AEGIS_TEST_PROJECT (default aegissoc-test) against qa15 stack
+>           pytest.fail(f"expected exactly one {service} container in {PROJECT}, got {len(ids)}")
+E           Failed: expected exactly one postgres container in aegissoc-test, got 0
+tests/integration/test_health.py:66: Failed
+>           pytest.fail(f"expected exactly one {service} container in {PROJECT}, got {len(ids)}")
+E           Failed: expected exactly one postgres container in aegissoc-test, got 0
+tests/integration/test_health.py:66: Failed
+>           pytest.fail(f"expected exactly one {service} container in {PROJECT}, got {len(ids)}")
+E           Failed: expected exactly one postgres container in aegissoc-test, got 0
+tests/integration/test_health.py:66: Failed
+3 deselected, 3 errors in 0.63s
+aegissoc-qa15-postgres-1 Up 21 seconds (healthy)
+aegissoc-qa15-redis-1 Up 21 seconds (healthy)
+### B: project qa15 but AEGIS_TEST_PG_HOST wrong
+the aegissoc-qa15 postgres container is not the stack at AEGIS_TEST_PG_HOST; refusing to pause or stop it (set AEGIS_TEST_PROJECT to the right project)
+the aegissoc-qa15 postgres container is not the stack at AEGIS_TEST_PG_HOST; refusing to pause or stop it (set AEGIS_TEST_PROJECT to the right project)
+aegissoc-qa15-postgres-1 Up 22 seconds (healthy)
+aegissoc-qa15-redis-1 Up 22 seconds (healthy)
+/aegissoc-qa15-postgres-1 paused=false running=true
+/aegissoc-qa15-redis-1 paused=false running=true
+/aegissoc-sec15-postgres-1 paused=false running=true
+/aegissoc-sec15-redis-1 paused=false running=true
+### C: project qa15 matching
+......                                                                   [100%]
+6 passed in 24.02s

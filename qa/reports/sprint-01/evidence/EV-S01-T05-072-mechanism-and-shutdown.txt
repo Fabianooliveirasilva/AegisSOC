@@ -1,0 +1,116 @@
+# EV-S01-T05-072 Mechanism: the Postgres probe's cleanup is outside the 1 s timeout; single-flight shares it; graceful shutdown
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+
+--- 1. DB-free reproduction with the real HealthChecks class (p_unit_wedge.py in EV-066): a check whose wait is shielded the way SQLAlchemy shields close()
+caller1 start=0.0s waited=4.00s result={'postgres': 'ok', 'redis': 'ok'}
+caller2 start=1.5s waited=2.50s result={'postgres': 'ok', 'redis': 'ok'}
+caller3 start=3.0s waited=1.00s result={'postgres': 'ok', 'redis': 'ok'}
+total 4.00s (timeout is 1.0 s; budget for 503 is 2 s)
+cache copy isolation: {'postgres': 'ok', 'redis': 'ok'}
+# every caller, whenever it arrives, waits for the one uncancellable round (4 s), not for the 1 s timeout.
+# (This fake swallows the cancellation, hence 'ok'; SQLAlchemy re-raises it after close() finishes, hence 'fail' in EV-069.)
+# 'cache copy isolation': mutating the dict returned to one caller does not change what the next caller gets.
+
+--- 2. Library source (installed versions: SQLAlchemy 2.1.9, asyncpg 0.32.0)
+sqlalchemy/ext/asyncio/engine.py:
+   914	    async def __aexit__(self, type_: Any, value: Any, traceback: Any) -> None:
+   915	        await _run_to_completion(self.close())
+sqlalchemy/ext/asyncio/base.py:
+    42	async def _run_to_completion(coro: Coroutine[Any, Any, _T]) -> _T:
+    43	    """Run ``coro`` in a task of its own and wait for it to complete, even
+    44	    if the calling task is cancelled meanwhile.
+    45	
+    46	    Used for cleanup, such as the ``close()`` performed by an async context
+    47	    manager on exit, that must not be abandoned partway through.  A
+    48	    cancellation received while waiting is re-raised once ``coro`` has
+    49	    completed, so that the caller does not return before its cleanup has
+    50	    finished; were it to return early, the cleanup would carry on in the
+    51	    background, where for example it could return a connection into a pool
+    52	    that the application has meanwhile disposed of.
+    53	
+    54	    """
+    55	    task = asyncio.create_task(coro)
+    56	    cancelled = None
+    57	    while True:
+    58	        try:
+    59	            result = await asyncio.shield(task)
+    60	        except asyncio.CancelledError as err:
+    61	            if task.done():
+    62	                raise
+    63	            cancelled = err
+    64	        else:
+    65	            break
+    66	    if cancelled is not None:
+sqlalchemy/dialects/postgresql/asyncpg.py (adapter close / graceful terminate):
+   943	    def close(self):
+   944	        self.rollback()
+   945	
+   946	        await_(self._connection.close())
+   947	
+   948	    def _terminate_handled_exceptions(self):
+   949	        return super()._terminate_handled_exceptions() + (
+   950	            self.dbapi.asyncpg.PostgresError,
+   951	        )
+   952	
+   953	    async def _terminate_graceful_close(self) -> None:
+   954	        # timeout added in asyncpg 0.14.0 December 2017
+   955	        await self._connection.close(timeout=2)
+   956	        self._transaction = None
+   957	
+   958	    def _terminate_force_close(self) -> None:
+   959	        self._connection.terminate()
+sqlalchemy/connectors/asyncio.py (terminate: shielded graceful close, 2 s):
+   434	
+   435	    def terminate(self) -> None:
+   436	        if in_greenlet():
+   437	            # in a greenlet; this is the connection was invalidated case.
+   438	            try:
+   439	                # try to gracefully close; see #10717
+   440	                await_(asyncio.shield(self._terminate_graceful_close()))
+   441	            except self._terminate_handled_exceptions() as e:
+   442	                # in the case where we are recycling an old connection
+   443	                # that may have already been disconnected, close() will
+   444	                # fail.  In this case, terminate
+   445	                # the connection without any further waiting.
+   446	                # see issue #8419
+   447	                self._terminate_force_close()
+   448	                if isinstance(e, asyncio.CancelledError):
+   449	                    # re-raise CancelledError if we were cancelled
+   450	                    raise
+   451	        else:
+asyncpg/connection.py (close: timeout=None by default):
+  1525	    async def close(self, *, timeout=None):
+  1526	        """Close the connection gracefully.
+  1527	
+  1528	        :param float timeout:
+  1529	            Optional timeout value in seconds.
+  1530	
+  1531	        .. versionchanged:: 0.14.0
+  1532	           Added the *timeout* parameter.
+  1533	        """
+  1534	        try:
+  1535	            if not self.is_closed():
+  1536	                await self._protocol.close(timeout)
+  1537	        except (Exception, asyncio.CancelledError):
+  1538	            # If we fail to close gracefully, abort the connection.
+  1539	            self._abort()
+  1540	            raise
+  1541	        finally:
+  1542	            self._cleanup()
+# health.py: `async with self.start().engine.connect() as connection: await connection.execute(text("SELECT 1"))`
+# -> AsyncConnection.__aexit__ -> _run_to_completion(close()) -> NullPool checkin -> adapter close(): rollback() then
+# asyncpg close() with no timeout. asyncio.timeout(1.0) in HealthChecks._run_one cancels the task, but the cancellation
+# is held until close() finishes; with single-flight every /ready caller awaits that same round.
+
+--- 3. Graceful shutdown while a round is wedged (api 18502, proxy stall-Z3, one /ready in flight, then SIGTERM)
+api still running 15.124026777 s after SIGTERM (wedged round blocks graceful shutdown)
+INFO:     Shutting down
+INFO:     Waiting for connections to close. (CTRL+C to force quit)
+after releasing the peer socket: api running? no
+503 {'postgres': 'fail', 'redis': 'ok'} 16509ms
+2026-11-25 23:49:17 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+INFO:     127.0.0.1:51322 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [255335]
+# uvicorn has no graceful-shutdown timeout by default; under compose the stop grace period would SIGKILL it (S1-T12 note).

@@ -1,0 +1,35 @@
+# EV-S01-T05-160 Tests: unit (copy) and integration test_health.py on aegissoc-sec16
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+
+--- unit: health + errors subset (copy, src identical to working tree)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+99 passed, 1 warning in 4.60s
+
+--- unit: full suite, copy Makefile renamed to aegissoc-sec16 (tooling tests assert the aegissoc-test lock names)
+FAILED tests/unit/tooling/test_makefile_cycle_lock_marker.py::test_an_orphaned_teardown_keeps_the_lock_until_it_finishes
+FAILED tests/unit/tooling/test_makefile_cycle_signals.py::test_cycle_refuses_at_once_when_another_run_holds_the_lock_and_touches_nothing
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[None]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[0]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[1]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[60]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[9999]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_default_wait_fails_at_once_when_the_lock_is_held
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_a_wait_value_makes_the_guard_wait_for_the_lock
+10 failed, 462 passed, 1 warning in 14.37s
+
+--- unit: full suite with the UNMODIFIED Makefile
+472 passed, 1 warning in 19.52s
+
+--- integration: AEGIS_TEST_PROJECT=aegissoc-sec16 AEGIS_REQUIRE_DB=1, AEGIS_TEST_* from make test-db-env; pytest -v tests/integration/test_health.py (console output filtered with grep PASSED|FAILED|ERROR|passed|failed; the frozen-peer test name appears twice because its live log lines split the PASSED marker)
+tests/integration/test_health.py::test_ready_and_live_are_200_when_the_stack_is_up PASSED
+tests/integration/test_health.py::test_postgres_unavailable_gives_503_within_2s_and_recovers_within_5s PASSED
+tests/integration/test_health.py::test_redis_stopped_gives_503_within_2s_and_restart_gives_200_within_5s PASSED
+tests/integration/test_health.py::test_responses_during_an_outage_contain_no_hostnames_or_versions PASSED
+tests/integration/test_health.py::test_refused_connections_fail_fast PASSED
+tests/integration/test_health.py::test_a_burst_of_ready_requests_keeps_backend_and_redis_connections_bounded PASSED
+tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers
+tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers
+tests/integration/test_health.py::test_a_peer_that_freezes_after_answering_does_not_delay_ready PASSED
+============================== 9 passed in 33.67s ==============================

@@ -1,0 +1,21 @@
+# EV-S01-T05-154 Cancellation storm during a real Postgres pause: 100 loops, 100 ms client timeout, 30 s, with a parallel sequential observer (port 18601)
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# Previous round (EV-S01-T05-071, wedge): ~4,360 abandoned requests added ~4 MB RSS. This round: 4,200 abandoned, RSS flat.
+
+=== cancellation storm during a Postgres freeze: 100 loops, 100 ms client timeout, 30 s
+  [before] api rss_kB=101932 fds=15 sockets_to_deps=1 est_http=0
+  paused
+  [t+5s] api rss_kB=101932 fds=77 sockets_to_deps=1 est_http=37
+  [t+10s] api rss_kB=101932 fds=37 sockets_to_deps=1 est_http=22
+  [t+15s] api rss_kB=101932 fds=91 sockets_to_deps=2 est_http=90
+  [t+20s] api rss_kB=101932 fds=111 sockets_to_deps=2 est_http=89
+  [t+25s] api rss_kB=101932 fds=98 sockets_to_deps=2 est_http=76
+  [t+30s] api rss_kB=101932 fds=43 sockets_to_deps=2 est_http=1
+  churn conc=100 30.0s timeout=0.1s: {'abandoned': 4200, 503: 5}
+  observer t0 wall=1795744039.879
+  observer n=10551 max_latency=804ms
+    t=0.03s status=503 n=10551 max=804ms
+  [2 s after storm (still paused)] api rss_kB=101932 fds=15 sockets_to_deps=1 est_http=0
+  unpaused
+  200 application/json {"status":"ok","checks":{"postgres":"ok","redis":"ok"}} 41ms
+  [after] api rss_kB=101932 fds=15 sockets_to_deps=1 est_http=0

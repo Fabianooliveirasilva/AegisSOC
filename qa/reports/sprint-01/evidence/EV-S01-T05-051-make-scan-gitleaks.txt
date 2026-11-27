@@ -1,0 +1,7 @@
+$ make scan
+# 2026-11-26T02:23:00Z HEAD=e351396
+docker run --rm --network none -v "/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m2:23AM[0m [32mINF[0m [1mscanned ~7236939 bytes (7.24 MB) in 2.95s[0m
+[90m2:23AM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+exit=0

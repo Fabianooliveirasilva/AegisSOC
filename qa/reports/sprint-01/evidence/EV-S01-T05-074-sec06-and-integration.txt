@@ -1,0 +1,31 @@
+# EV-S01-T05-074 SEC-06: tests/integration/test_health.py takes the project from AEGIS_TEST_PROJECT and refuses a mismatched stack; run on the right stack
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# AEGIS_TEST_PG_* exported from `make test-db-env` of the aegissoc-sec15 stack (PG host 172.20.0.3). test_health.py is
+# byte-identical to the working tree (no rename was needed this round). Mismatch probe uses the stale, EXITED stack
+# aegissoc-qa10 so that even a broken guard could not pause a running stack; the running aegissoc-qa15 (QA) was not used.
+# `docker ps -a` before and after: no state change caused by these runs.
+
+$ AEGIS_TEST_PROJECT=aegissoc-qa10 pytest tests/integration/test_health.py -q
+the aegissoc-qa10 postgres container is not the stack at AEGIS_TEST_PG_HOST; refusing to pause or stop it (set AEGIS_TEST_PROJECT to the right project)
+  (same line for each of the 6 tests)
+6 errors in 1.32s
+
+$ AEGIS_TEST_PROJECT=aegissoc-test pytest tests/integration/test_health.py -q      (no such stack is running)
+E           Failed: expected exactly one postgres container in aegissoc-test, got 0
+  (for each test)
+
+$ AEGIS_TEST_PROJECT=aegissoc-sec15 pytest tests/integration/test_health.py -v
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 6 items
+
+tests/integration/test_health.py::test_ready_and_live_are_200_when_the_stack_is_up PASSED [ 16%]
+tests/integration/test_health.py::test_postgres_unavailable_gives_503_within_2s_and_recovers_within_5s PASSED [ 33%]
+tests/integration/test_health.py::test_redis_stopped_gives_503_within_2s_and_restart_gives_200_within_5s PASSED [ 50%]
+tests/integration/test_health.py::test_responses_during_an_outage_contain_no_hostnames_or_versions PASSED [ 66%]
+tests/integration/test_health.py::test_refused_connections_fail_fast PASSED [ 83%]
+tests/integration/test_health.py::test_a_burst_of_ready_requests_keeps_backend_and_redis_connections_bounded PASSED [100%]
+
+============================== 6 passed in 24.18s ==============================
+
+# The refusal is raised in Stack.__init__ (fixture), before any docker pause/stop. Containers are matched by compose project label and the postgres container IP must equal AEGIS_TEST_PG_HOST.

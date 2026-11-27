@@ -1,0 +1,78 @@
+# 063
+# mutation of the fix-round code (m4.py): implementer unit suite and my offline files
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+qui 26 nov 2026 02:35:41 UTC
+S01 single-flight removed: implementer-unit=KILLED qa-offline=KILLED
+S02 inflight.done() check removed: implementer-unit=KILLED qa-offline=KILLED
+S03 cache check removed: implementer-unit=KILLED qa-offline=KILLED
+S04 window comparison inverted: implementer-unit=KILLED qa-offline=KILLED
+S05 window 0.5 -> 1.5: implementer-unit=KILLED qa-offline=KILLED
+S06 window 0.5 -> 60: implementer-unit=KILLED qa-offline=KILLED
+S07 shield removed: implementer-unit=KILLED qa-offline=KILLED
+S08 cached copy not returned (shared dict): implementer-unit=survived qa-offline=survived
+S09 shared result not copied: implementer-unit=survived qa-offline=KILLED
+S10 cache stamped at round start: implementer-unit=survived qa-offline=KILLED
+S11 cache not stored: implementer-unit=KILLED qa-offline=KILLED
+S12 timeout default 1.0 -> 3.0 (budget): implementer-unit=KILLED qa-offline=KILLED
+S13 redis cap 2 -> 100: implementer-unit=KILLED qa-offline=survived
+S14 redis cap removed: implementer-unit=KILLED qa-offline=survived
+S15 owned header drop disabled (handlers): implementer-unit=KILLED qa-offline=KILLED
+S16 status guard removed: implementer-unit=KILLED qa-offline=KILLED
+S17 status guard 399 boundary (>=399): implementer-unit=KILLED qa-offline=KILLED
+S18 status guard 600 boundary: implementer-unit=KILLED qa-offline=KILLED
+S19 owned header check removed (helper): implementer-unit=KILLED qa-offline=KILLED
+S20 owned set loses content-length: implementer-unit=KILLED qa-offline=KILLED
+S21 owned check case-sensitive: implementer-unit=KILLED qa-offline=KILLED
+S22 handler drop case-sensitive: implementer-unit=survived qa-offline=KILLED
+restored
+
+[exited with code 0]
+## S08 re-run after adding test_results_served_from_the_reuse_window_are_copies_too
+=========================== short test summary info ============================
+FAILED ::test_results_served_from_the_reuse_window_are_copies_too - Assertion...
+1 failed, 14 passed in 1.65s
+## runner m4.py
+import subprocess, sys
+ROOT=sys.argv[1]; H="/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/src/aegissoc/observability/health.py"
+E="/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/src/aegissoc/core/errors.py"
+F=ROOT+"/src/aegissoc/observability/health.py"; FE=ROOT+"/src/aegissoc/core/errors.py"
+oh=open(H).read(); oe=open(E).read()
+SF="        if self._inflight is None or self._inflight.done():\n"
+M=[
+ ("S01 single-flight removed", F, oh.replace(SF,"        if True:\n")),
+ ("S02 inflight.done() check removed", F, oh.replace(SF,"        if self._inflight is None:\n")),
+ ("S03 cache check removed", F, oh.replace("            if self._clock() - finished_at < self._cache_seconds:\n                return dict(outcome)\n","            if False:\n                return dict(outcome)\n")),
+ ("S04 window comparison inverted", F, oh.replace("self._clock() - finished_at < self._cache_seconds","self._clock() - finished_at > self._cache_seconds")),
+ ("S05 window 0.5 -> 1.5", F, oh.replace("RESULT_CACHE_SECONDS: Final = 0.5","RESULT_CACHE_SECONDS: Final = 1.5")),
+ ("S06 window 0.5 -> 60", F, oh.replace("RESULT_CACHE_SECONDS: Final = 0.5","RESULT_CACHE_SECONDS: Final = 60.0")),
+ ("S07 shield removed", F, oh.replace("await asyncio.shield(self._inflight)","await self._inflight")),
+ ("S08 cached copy not returned (shared dict)", F, oh.replace("return dict(outcome)","return outcome")),
+ ("S09 shared result not copied", F, oh.replace("return dict(await asyncio.shield(self._inflight))","return await asyncio.shield(self._inflight)")),
+ ("S10 cache stamped at round start", F, oh.replace("    async def _probe_all(self) -> dict[str, CheckStatus]:\n","    async def _probe_all(self) -> dict[str, CheckStatus]:\n        _t0 = self._clock()\n").replace("self._cached = (self._clock(), outcome)","self._cached = (_t0, outcome)")),
+ ("S11 cache not stored", F, oh.replace("        self._cached = (self._clock(), outcome)\n","")),
+ ("S12 timeout default 1.0 -> 3.0 (budget)", F, oh.replace("CHECK_TIMEOUT_SECONDS: Final = 1.0","CHECK_TIMEOUT_SECONDS: Final = 3.0")),
+ ("S13 redis cap 2 -> 100", F, oh.replace("REDIS_MAX_CONNECTIONS: Final = 2","REDIS_MAX_CONNECTIONS: Final = 100")),
+ ("S14 redis cap removed", F, oh.replace("            max_connections=REDIS_MAX_CONNECTIONS,\n","")),
+ ("S15 owned header drop disabled (handlers)", FE, oe.replace("if k.lower() not in _OWNED_HEADERS}","}")),
+ ("S16 status guard removed", FE, oe.replace("if not 400 <= status <= 599:","if False:")),
+ ("S17 status guard 399 boundary (>=399)", FE, oe.replace("400 <= status <= 599","399 <= status <= 599")),
+ ("S18 status guard 600 boundary", FE, oe.replace("400 <= status <= 599","400 <= status <= 600")),
+ ("S19 owned header check removed (helper)", FE, oe.replace("    if owned:\n","    if False:\n")),
+ ("S20 owned set loses content-length", FE, oe.replace('{"content-type", "content-length", "x-request-id"}','{"content-type", "x-request-id"}')),
+ ("S21 owned check case-sensitive", FE, oe.replace("k.lower() in _OWNED_HEADERS","k in _OWNED_HEADERS")),
+ ("S22 handler drop case-sensitive", FE, oe.replace("if k.lower() not in _OWNED_HEADERS}","if k not in _OWNED_HEADERS}")),
+]
+def run(paths):
+    r=subprocess.run(["uv","run","pytest",*paths,"-q","--no-cov","-p","no:cacheprovider","-x","--tb=no","-c","pyproject.toml","--rootdir",ROOT],cwd=ROOT,capture_output=True,text=True)
+    return r.returncode
+try:
+  for name,f,src in M:
+    cur=oh if f==F else oe
+    assert src!=cur, name
+    open(f,"w").write(src)
+    a=run(["tests/unit"])
+    b=run(["../../qa/api/health_s1t05/test_qa_single_flight.py","../../qa/api/health_s1t05/test_qa_health_offline.py","../../qa/api/health_s1t05/test_qa_error_model.py","../../qa/api/health_s1t05/test_qa_app_factory.py","../../qa/api/health_s1t05/test_qa_request_id.py"])
+    print(f"{name}: implementer-unit={'KILLED' if a else 'survived'} qa-offline={'KILLED' if b else 'survived'}",flush=True)
+    open(F,"w").write(oh); open(FE,"w").write(oe)
+finally:
+  open(F,"w").write(oh); open(FE,"w").write(oe)

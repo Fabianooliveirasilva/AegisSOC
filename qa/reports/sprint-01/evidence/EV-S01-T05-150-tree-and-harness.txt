@@ -1,0 +1,623 @@
+# EV-S01-T05-150 Tree under test, environment and harness (all probe scripts with SHA-256)
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+
+--- tree
+HEAD e351396; copy = git ls-files -co --exclude-standard of the working tree; venv by uv sync --frozen (offline)
+versions: asyncpg 0.32.0, fastapi 0.165.0, uvicorn 0.54.0, redis-py 8.1.0, SQLAlchemy 2.1.9; PostgreSQL 16 and Redis 7.4 from the test overlay (ssl off)
+b5885575f411cdf8f30efc71f333e182a521fde1de838db6dc7ba5d90000e5f8  apps/api/src/aegissoc/observability/health.py
+e8be61ce516dd6247a802c20609691fa61c0740ecc857a3b61a6b3315b5ca3a6  apps/api/src/aegissoc/core/errors.py
+b7748f8ecdd8dfc9a57174352caeba86b87a8e99470a7f14097b2f38cc08531d  apps/api/src/aegissoc/main.py
+9e3a78fd67fbb1c47db7bc4234384fd5dc9e7c6b77eef42e8cffe1e4e2c94122  apps/api/tests/integration/test_health.py
+dfbd47f3f094664e3560f521cc6f65f9f60d86f8417e97c970d7c8178c6d618b  apps/api/tests/unit/observability/test_observability_health.py
+a51727ac7e5a0e06b9ab4659ef772ab8452134854d16c352f0128f7ce9138348  apps/api/tests/unit/core/test_core_errors.py
+copy vs working tree: the six files above byte-identical (cmp). apps/api/pyproject.toml and uv.lock unchanged vs HEAD.
+
+--- copy vs working tree: Makefile (the only intended change; restored to the original only for the 'unmodified Makefile' unit run)
+11c11
+< override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+---
+> override TEST_COMPOSE := docker compose -p aegissoc-sec16 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+26c26
+<   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
+---
+>   cd -- "$$rt"; sn=aegissoc-sec16-secrets; sd="$$rt/$$sn"; \
+29c29
+<     if [ ! /proc/self/fd/9 -ef .aegissoc-test.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+---
+>     if [ ! /proc/self/fd/9 -ef .aegissoc-sec16.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+34c34
+<     exec 9> .aegissoc-test.lock; \
+---
+>     exec 9> .aegissoc-sec16.lock; \
+87c87
+< # Project aegissoc-test, data on tmpfs, throwaway passwords in a private temp
+---
+> # Project aegissoc-sec16, data on tmpfs, throwaway passwords in a private temp
+103c103
+< test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
+---
+> test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-sec16 only)
+126c126
+< 	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
+---
+> 	echo "# disposable DB (project aegissoc-sec16); container IPs change on every up"; \
+
+--- harness
+
+==== env.sh  sha256=1aab32542f7831d5d91fadf33c3937fd342696de9935bfba3c3ade07173b6388
+export AEGIS_ENV=ci
+export AEGIS_DATABASE_URL=${AEGIS_DATABASE_URL:-postgresql+asyncpg://aegis_app@172.20.0.2:5432/aegissoc}
+export AEGIS_DATABASE_PASSWORD_FILE=<scratchpad>/sec16/xdg/aegissoc-sec16-secrets/postgres_app_password
+export AEGIS_REDIS_URL=redis://172.20.0.3:6379/0
+export AEGIS_REDIS_PASSWORD_FILE=<scratchpad>/sec16/xdg/aegissoc-sec16-secrets/redis_password
+export PGH=172.20.0.2 RH=172.20.0.3
+
+==== serve.sh  sha256=683bab54148a2c00e16e5ece2ecee290240f49039dbad0aac16d7401bf0b0e39
+#!/bin/bash
+# serve PORT LOG [VAR=VALUE ...]: real factory under real uvicorn on 127.0.0.1
+port=$1; log=$2; shift 2
+for a in "$@"; do export "$a"; done
+. <scratchpad>/sec16/work/env.sh
+cd <scratchpad>/sec16/copy/apps/api
+exec .venv/bin/python -m uvicorn aegissoc.main:create_app --factory --host 127.0.0.1 --port $port >"$log" 2>&1
+
+==== stallproxy.py  sha256=505ff0452422e33c66323f0bde1fb57ac1f5942a0c56fbd75dddce0c48dc2a66
+"""Stall proxy 127.0.0.1:LPORT -> UPSTREAM (plain Postgres protocol; ssl is off on the test stack).
+
+Mode is read from MODEFILE at each new connection:
+  pass         forward everything, propagate EOF both ways
+  hold         accept TCP and never answer (blackhole; like a paused postmaster)
+  stall-first  forward the server's first message (auth challenge), then freeze both directions
+               (peer froze in the middle of authentication)
+  stall-Z<k>   forward until the server's k-th ReadyForQuery ('Z', len 5), then freeze both
+               directions, sockets kept open. With raw asyncpg: Z#1 = end of auth (the query is
+               then sent and never answered), Z#2 = after Parse/Describe (Bind/Execute sent, never
+               answered), Z#3 = after SELECT 1 was answered
+  nofin        forward everything, but never close the client side after the server closes
+  delayc-Z<k>  pass, but after the server's k-th ReadyForQuery hold the next client->server bytes
+               for 0.6 s once (widens the window to docker-pause the real server mid-probe)
+SIGUSR1 closes every held/stalled client socket (the peer finally goes away).
+Prints a line per connection, and the count of open/held sockets on SIGUSR2. Test harness only.
+"""
+import asyncio, signal, sys
+LPORT, UH, UP, MODEFILE = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
+HELD: dict[int, asyncio.StreamWriter] = {}
+OPEN = [0]
+ZMSG = b"Z\x00\x00\x00\x05"
+async def handle(cr, cw):
+    mode = open(MODEFILE).read().strip(); cid = id(cw) % 100000; OPEN[0] += 1
+    try:
+        if mode == "hold":
+            HELD[cid] = cw; print(f"conn {cid}: hold", flush=True)
+            await cr.read(); return
+        ur, uw = await asyncio.open_connection(UH, UP)
+        k = int(mode[len("stall-Z"):]) if mode.startswith("stall-Z") else None
+        dk = int(mode[len("delayc-Z"):]) if mode.startswith("delayc-Z") else None
+        zc = 0; delayed = [False]; frozen = [False]
+        async def c2s():
+            while (d := await cr.read(65536)):
+                if frozen[0]: continue          # swallow: the frozen peer never reads it
+                if dk is not None and zc >= dk and not delayed[0]:
+                    delayed[0] = True; print(f"conn {cid}: delaying client bytes after Z#{dk}", flush=True); await asyncio.sleep(0.6)
+                uw.write(d); await uw.drain()
+            if not frozen[0]: uw.close()
+            print(f"conn {cid}: client EOF/closed (mode {mode}, frozen={frozen[0]})", flush=True)
+        async def s2c():
+            nonlocal zc
+            first = True
+            while (d := await ur.read(65536)):
+                if mode == "stall-first" and first:
+                    cw.write(d); await cw.drain(); frozen[0] = True; HELD[cid] = cw
+                    print(f"conn {cid}: stalled after first server message", flush=True); return
+                first = False
+                if dk is not None:
+                    zc += d.count(ZMSG)
+                if k is not None:
+                    i = 0
+                    while (j := d.find(ZMSG, i)) != -1:
+                        zc += 1; i = j + 1
+                        if zc == k:
+                            cw.write(d[: j + 6]); await cw.drain(); frozen[0] = True; HELD[cid] = cw
+                            print(f"conn {cid}: stalled after Z#{k}", flush=True); return
+                cw.write(d); await cw.drain()
+            if mode == "nofin":
+                HELD[cid] = cw; frozen[0] = True; print(f"conn {cid}: upstream closed, Z seen={zc}; client side held open (nofin)", flush=True); return
+            cw.close()
+        await asyncio.gather(c2s(), s2c(), return_exceptions=True)
+    finally:
+        OPEN[0] -= 1
+def release():
+    print(f"SIGUSR1: closing {len(HELD)} held client sockets", flush=True)
+    for w in HELD.values(): w.close()
+    HELD.clear()
+def stats(): print(f"SIGUSR2: open handlers={OPEN[0]} held={len(HELD)}", flush=True)
+async def main():
+    loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGUSR1, release); loop.add_signal_handler(signal.SIGUSR2, stats)
+    srv = await asyncio.start_server(handle, "127.0.0.1", LPORT)
+    async with srv: await srv.serve_forever()
+asyncio.run(main())
+
+==== observer.py  sha256=9a53eea49b548378b0532927ba693aadbcbfa632d9bd77d1ed407bd46f631bc3
+"""Observer in its own process: sequential GET /ready for N seconds; run-length summary of statuses
+(start offset, status, count, max latency) so outage detection and recovery times are visible."""
+import sys, time, httpx
+port, secs = int(sys.argv[1]), float(sys.argv[2])
+t0 = time.monotonic(); w0 = time.time(); end = t0 + secs; out = []
+print(f"observer t0 wall={w0:.3f}")
+with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=30) as c:
+    while time.monotonic() < end:
+        t = time.monotonic()
+        try: code = c.get("/api/v1/health/ready").status_code
+        except httpx.TimeoutException: code = "client-timeout-30s"
+        out.append((t - t0, code, (time.monotonic() - t) * 1000))
+print(f"observer n={len(out)} max_latency={max(l for *_, l in out):.0f}ms")
+seg = None
+for off, s, l in out:
+    if seg is None or seg[1] != s:
+        if seg: print(f"  t={seg[0]:.2f}s status={seg[1]} n={seg[2]} max={seg[3]:.0f}ms")
+        seg = [off, s, 0, 0.0]
+    seg[2] += 1; seg[3] = max(seg[3], l)
+print(f"  t={seg[0]:.2f}s status={seg[1]} n={seg[2]} max={seg[3]:.0f}ms")
+
+==== flood.py  sha256=2777339583c438672f3a36df31acda39eede15161458bc45efa55c6a14186456
+"""Flood in its own process: CONC concurrent loops on GET /ready for SECS seconds; codes and max latency."""
+import asyncio, collections, sys, time, httpx
+port, conc, secs = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
+async def main():
+    codes = collections.Counter(); end = time.monotonic() + secs; mx = [0.0]
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", limits=httpx.Limits(max_connections=conc), timeout=30) as c:
+        async def w():
+            while time.monotonic() < end:
+                t = time.monotonic()
+                try: codes[(await c.get("/api/v1/health/ready")).status_code] += 1
+                except Exception as e: codes[type(e).__name__] += 1
+                mx[0] = max(mx[0], time.monotonic() - t)
+        await asyncio.gather(*(w() for _ in range(conc)))
+    print(f"flood conc={conc} {secs}s: {dict(codes)} max_latency={mx[0]*1000:.0f}ms")
+asyncio.run(main())
+
+==== churn.py  sha256=eb6d480ef68df45127433157b0cbfbbc54fa7f28f7cfb0fa230c0c346608f1ae
+"""Cancellation storm: CONC loops, each sends GET /ready on a fresh connection and gives up after
+TMO seconds (client disconnect), for SECS seconds. Prints how many requests were abandoned."""
+import asyncio, collections, sys, time, httpx
+port, conc, secs, tmo = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
+async def main():
+    codes = collections.Counter(); end = time.monotonic() + secs
+    async def w():
+        while time.monotonic() < end:
+            async with httpx.AsyncClient(timeout=tmo) as c:
+                try: codes[(await c.get(f"http://127.0.0.1:{port}/api/v1/health/ready")).status_code] += 1
+                except httpx.TimeoutException: codes["abandoned"] += 1
+                except Exception as e: codes[type(e).__name__] += 1
+    await asyncio.gather(*(w() for _ in range(conc)))
+    print(f"churn conc={conc} {secs}s timeout={tmo}s: {dict(codes)}")
+asyncio.run(main())
+
+==== one.py  sha256=b1596896459d3faf87ac9e157432a73357b6f69506ab636d01660ecad4f1b04f
+"""One GET with a client timeout; prints status, headers of interest, body and latency, or the exception class."""
+import sys, time, httpx
+port, tmo = sys.argv[1], float(sys.argv[2]); path = sys.argv[3] if len(sys.argv) > 3 else "/api/v1/health/ready"
+t = time.monotonic()
+try:
+    r = httpx.get(f"http://127.0.0.1:{port}{path}", timeout=tmo)
+    print(r.status_code, r.headers.get("content-type"), r.text, f"{(time.monotonic()-t)*1000:.0f}ms")
+except Exception as e:
+    print("client", type(e).__name__, f"after {(time.monotonic()-t)*1000:.0f}ms")
+
+==== scenario.sh  sha256=ffc5bf894931c44f65badbf020326b3d0315a0ae95fffa161915c3f61880d0f1
+#!/bin/bash
+# scenario MODE HOLD_S: set proxy mode, observe /ready on 18602 (sequential, 30 s client timeout) while a
+# 50-way flood runs in its own process; sample api fds / RSS / proxy sockets every second; then
+# restore pass + SIGUSR1 and observe recovery.
+W=$(dirname "$0"); S=$W/..
+MODE=$1; HOLD=$2; API=$(pgrep -f "port 18602" | head -1); PX=$(pgrep -f "stallproxy.py 15432" | head -1)
+py=$S/copy/apps/api/.venv/bin/python
+st() { echo "  [$1] api rss_kB=$(awk '/VmRSS/{print $2}' /proc/$API/status) fds=$(ls /proc/$API/fd | wc -l) api->proxy_est=$(ss -tnH state established "( dport = :15432 )" | wc -l) est_http_conns=$(ss -tnH state established "( sport = :18602 )" | wc -l)"; }
+echo "=== mode=$MODE hold=${HOLD}s"; st before
+echo "$MODE" > $W/mode; sleep 0.7
+$py $W/flood.py 18602 50 $HOLD > $W/flood-$MODE.out 2>&1 &
+FL=$!
+( for i in $(seq 1 $((HOLD-1))); do sleep 1; st "t+${i}s"; done ) > $W/samples-$MODE.out &
+SP=$!
+$py $W/observer.py 18602 $HOLD | sed 's/^/  /'
+wait $SP; awk 'NR%3==0' $W/samples-$MODE.out
+wait $FL; sed 's/^/  /' $W/flood-$MODE.out
+st "after flood"
+echo pass > $W/mode; kill -USR1 $PX; echo "  released (mode=pass, SIGUSR1)"
+$py $W/observer.py 18602 3 | sed 's/^/  /'
+sleep 1; st after-release
+
+==== realpause.sh  sha256=e7ff78977119eae437b4d647e6e30987d33ea2b3963e37bddf027f372989e5ec
+#!/bin/bash
+# realpause.sh PORT SVC HOLD [TRIGGER]: real `docker pause` of aegissoc-sec16-SVC-1 for HOLD s while a
+# sequential observer and a 50-way flood (own processes) hit /ready on PORT. TRIGGER=delay: pause the
+# moment the stall proxy logs "delaying" (delayc-Z1 mode, so the pause lands between auth and query).
+# Samples api fds, RSS, and api sockets to Postgres (direct :5432 or via proxy :15432) every second.
+W=$(dirname "$0"); S=$W/..; py=$S/copy/apps/api/.venv/bin/python
+PORT=$1; SVC=$2; HOLD=$3; TRIG=${4:-now}; API=$(pgrep -f "port $PORT" | head -1); CT=aegissoc-sec16-$SVC-1
+st() { echo "  [$1] api rss_kB=$(awk '/VmRSS/{print $2}' /proc/$API/status) fds=$(ls /proc/$API/fd | wc -l) api_sockets_to_pg_or_redis=$(ss -tnpH "( dport = :5432 or dport = :15432 or dport = :6379 )" 2>/dev/null | grep -c "pid=$API,") est_http=$(ss -tnH state established "( sport = :$PORT )" | wc -l)"; }
+echo "=== real pause $CT for ${HOLD}s, port $PORT, trigger=$TRIG"; st before
+$py $W/flood.py $PORT 50 $((HOLD+4)) > $W/rp-flood.out 2>&1 & FL=$!
+$py $W/observer.py $PORT $((HOLD+4)) > $W/rp-obs.out 2>&1 & OB=$!
+( for i in $(seq 1 $((HOLD+3))); do sleep 1; st "t+${i}s"; done ) > $W/rp-samples.out & SP=$!
+sleep 1
+if [ "$TRIG" = delay ]; then
+  n0=$(grep -c delaying $W/proxy.log); echo delayc-Z1 > $W/mode
+  while [ "$(grep -c delaying $W/proxy.log)" = "$n0" ]; do sleep 0.01; done
+fi
+echo "  pause-issued  $(date +%s.%N)"; docker pause $CT >/dev/null; echo "  pause-done    $(date +%s.%N)"
+[ "$TRIG" = delay ] && echo pass > $W/mode
+sleep $HOLD
+echo "  unpause-issued $(date +%s.%N)"; docker unpause $CT >/dev/null; echo "  unpause-done  $(date +%s.%N)"
+wait $OB; wait $FL; wait $SP
+sed 's/^/  /' $W/rp-obs.out; sed 's/^/  /' $W/rp-flood.out; awk 'NR%2==1' $W/rp-samples.out
+sleep 2; st "after (+2s)"
+
+==== burst.py  sha256=442a965c9eaa41c4ada2b4a468e4d05b575273c9157bd541dcca59a40a6f0cb9
+"""Burst: WAVES waves of CONC simultaneous raw-socket GET /ready (one connection each, Connection: close).
+Per request: time from write to status line. Prints status counts and latency p50/p99/max per wave."""
+import asyncio, collections, sys, time
+port, conc, waves = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+REQ = b"GET /api/v1/health/ready HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"
+async def one(lat, codes):
+    try:
+        r, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 10)
+    except Exception as e:
+        codes["connect-" + type(e).__name__] += 1; return
+    t = time.monotonic(); w.write(REQ); await w.drain()
+    try:
+        line = await asyncio.wait_for(r.readline(), 30); codes[line.split()[1].decode() if line else "eof"] += 1
+    except Exception as e:
+        codes[type(e).__name__] += 1
+    lat.append(time.monotonic() - t); w.close()
+async def main():
+    for i in range(waves):
+        lat, codes = [], collections.Counter(); t0 = time.monotonic()
+        await asyncio.gather(*(one(lat, codes) for _ in range(conc)))
+        lat.sort()
+        print(f"wave {i+1}: conc={conc} {dict(codes)} p50={lat[len(lat)//2]*1000:.0f}ms p99={lat[int(len(lat)*.99)-1]*1000:.0f}ms max={lat[-1]*1000:.0f}ms wave_wall={time.monotonic()-t0:.2f}s", flush=True)
+        await asyncio.sleep(0.3)
+asyncio.run(main())
+
+==== burst.sh  sha256=53e2298c2f3a418b8db72b2d18b431f2968021b69f55d48df4a4cb3948801046
+#!/bin/bash
+# burst.sh PORT SVC: pause SVC, wait 1.5 s, run 20/150/300/600-way bursts (3 waves each), sample api, unpause.
+W=$(dirname "$0"); S=$W/..; py=$S/copy/apps/api/.venv/bin/python; PORT=$1; SVC=$2; API=$(pgrep -f "port $PORT" | head -1)
+st() { echo "  [$1] api rss_kB=$(awk '/VmRSS/{print $2}' /proc/$API/status) fds=$(ls /proc/$API/fd | wc -l) api_sockets_to_deps=$(ss -tnpH "( dport = :5432 or dport = :15432 or dport = :6379 )" 2>/dev/null | grep -c "pid=$API,") est_http=$(ss -tnH state established "( sport = :$PORT )" | wc -l)"; }
+echo "=== burst during a $SVC freeze (port $PORT)"; st before
+docker pause aegissoc-sec16-$SVC-1 >/dev/null; echo "  paused at $(date +%T.%N|cut -c1-12)"; sleep 1.5
+( while :; do st sample; sleep 0.25; done ) > $W/burst-samples.out & SP=$!
+for c in 20 150 300 600; do $py $W/burst.py $PORT $c 3 | sed 's/^/  /'; done
+kill $SP; echo "  peak during bursts: fds=$(grep -o 'fds=[0-9]*' $W/burst-samples.out | cut -d= -f2 | sort -n | tail -1) sockets_to_deps=$(grep -o 'deps=[0-9]*' $W/burst-samples.out | cut -d= -f2 | sort -n | tail -1) est_http=$(grep -o 'est_http=[0-9]*' $W/burst-samples.out | cut -d= -f2 | sort -n | tail -1) rss_kB=$(grep -o 'rss_kB=[0-9]*' $W/burst-samples.out | cut -d= -f2 | sort -n | tail -1)"
+sleep 1; st "1 s after last burst (still paused)"
+docker unpause aegissoc-sec16-$SVC-1 >/dev/null; echo "  unpaused"; sleep 1; $py $W/one.py $PORT 5 | sed 's/^/  first after unpause: /'; st after
+
+==== shutdown.sh  sha256=b5fb6736940ad62c2314b3753ecc746b4fd69923af9429b05462163a2be09df4
+#!/bin/bash
+# shutdown.sh CASE: start a fresh instance on 18603 (direct) or 18604 (via stall proxy), create a freeze,
+# load it, SIGTERM it, measure SIGTERM -> process exit; print the server log tail.
+W=$(dirname "$0"); S=$W/..; py=$S/copy/apps/api/.venv/bin/python; CASE=$1
+if [ "$CASE" = proxy-stall-Z1 ]; then PORT=18604; extra=AEGIS_DATABASE_URL=postgresql+asyncpg://aegis_app@127.0.0.1:15432/aegissoc; else PORT=18603; extra=X_UNUSED=1; fi
+LOG=$W/srv-shut-$CASE.log
+$W/serve.sh $PORT $LOG $extra & SRV=$!
+for i in $(seq 1 50); do $py $W/one.py $PORT 1 /api/v1/health/live 2>/dev/null | grep -q '^200' && break; sleep 0.1; done
+PID=$(pgrep -f "port $PORT" | head -1)
+echo "=== shutdown case $CASE (port $PORT, pid ok=$([ -n "$PID" ] && echo yes))"
+case $CASE in
+  pg-paused-flood) docker pause aegissoc-sec16-postgres-1 >/dev/null; $py $W/flood.py $PORT 50 8 > $W/sh-flood.out 2>&1 & FL=$!; sleep 2.3;;
+  pg-paused-single) docker pause aegissoc-sec16-postgres-1 >/dev/null; sleep 0.7; $py $W/one.py $PORT 30 > $W/sh-one.out 2>&1 & FL=$!; sleep 0.3;;
+  proxy-stall-Z1) echo stall-Z1 > $W/mode; sleep 0.6; $py $W/flood.py $PORT 50 8 > $W/sh-flood.out 2>&1 & FL=$!; sleep 2.3;;
+esac
+t0=$(date +%s.%N); kill -TERM $PID
+while kill -0 $PID 2>/dev/null; do sleep 0.02; done; t1=$(date +%s.%N)
+echo "  SIGTERM -> exit: $(echo "$t1 - $t0" | bc | cut -c1-5) s"
+wait $FL 2>/dev/null; [ -f $W/sh-flood.out ] && sed 's/^/  client: /' $W/sh-flood.out; [ -f $W/sh-one.out ] && sed 's/^/  client: /' $W/sh-one.out
+rm -f $W/sh-flood.out $W/sh-one.out
+docker unpause aegissoc-sec16-postgres-1 >/dev/null 2>&1; echo pass > $W/mode
+echo "  server log (access lines collapsed):"; grep -v '"GET /api' $LOG | sed 's/^/    /'; echo "    access lines: $(grep -c '"GET /api' $LOG)"
+
+==== p4.py  sha256=93309a76f9523d5bb50d6668331a82ddd92b32cfaa21d20f3697b288b1ae02c1
+"""P4b: anonymous /ready flood against the single-flight fix.
+
+Measures, while CONC concurrent clients send ROUNDS waves of GET /ready:
+- peak api probe backends (aegis_app sessions whose application_name is not ours), sampled every 5 ms
+- probe sessions opened (pg_stat_database.sessions delta minus our own sessions)
+- Redis connected_clients peak (minus ours) and total_connections_received delta
+- api open fds (before, peak, after)
+- a victim: a fresh aegis_app connection + SELECT 1 every 20 ms during the flood
+Passwords are read from the throwaway secret files and never printed.
+"""
+import asyncio, collections, os, sys, time
+import asyncpg, httpx
+from redis.asyncio import Redis
+PORT, CONC, ROUNDS, APIPID = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+PW = open(os.environ["AEGIS_DATABASE_PASSWORD_FILE"]).read().strip()
+RPW = open(os.environ["AEGIS_REDIS_PASSWORD_FILE"]).read().strip()
+H = "172.20.0.2"
+def fds(): return len(os.listdir(f"/proc/{APIPID}/fd"))
+async def conn(name):
+    return await asyncpg.connect(host=H, user="aegis_app", password=PW, database="aegissoc", timeout=3,
+                                 server_settings={"application_name": name})
+async def victim(res):
+    while not stop.is_set():
+        try:
+            c = await conn("sec16-victim"); await c.execute("SELECT 1"); await c.close(); res["ok"] += 1
+        except Exception as e:
+            res[type(e).__name__] += 1
+        await asyncio.sleep(0.02)
+async def sampler(peak, r):
+    c = await conn("sec16-sampler")
+    while not stop.is_set():
+        n = await c.fetchval("select count(*) from pg_stat_activity where usename='aegis_app' and coalesce(application_name,'') not like 'sec16%'")
+        peak["pg"] = max(peak["pg"], n)
+        cc = (await r.info("clients"))["connected_clients"] - 1
+        peak["redis"] = max(peak["redis"], cc)
+        peak["fds"] = max(peak["fds"], fds())
+        await asyncio.sleep(0.005)
+    await c.close()
+async def sessions(c): return await c.fetchval("select sessions from pg_stat_database where datname='aegissoc'")
+async def main():
+    global stop; stop = asyncio.Event()
+    r = Redis(host="172.20.0.3", password=RPW, single_connection_client=True)
+    meta = await conn("sec16-meta")
+    s0 = await sessions(meta); rc0 = (await r.info("stats"))["total_connections_received"]
+    fd0 = fds(); cc0 = (await r.info("clients"))["connected_clients"] - 1
+    vres, peak, codes, checks = collections.Counter(), {"pg": 0, "redis": 0, "fds": 0}, collections.Counter(), collections.Counter()
+    samp = asyncio.create_task(sampler(peak, r)); await asyncio.sleep(0.2)
+    vt = asyncio.create_task(victim(vres))
+    limits = httpx.Limits(max_connections=CONC, max_keepalive_connections=CONC)
+    t0 = time.monotonic(); lat = []
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{PORT}", limits=limits, timeout=30) as c:
+        async def one():
+            t = time.monotonic()
+            try:
+                x = await c.get("/api/v1/health/ready"); codes[x.status_code] += 1
+                checks[str(x.json().get("checks"))] += 1
+            except Exception as e:
+                codes[type(e).__name__] += 1
+            lat.append(time.monotonic() - t)
+        for _ in range(ROUNDS):
+            await asyncio.gather(*(one() for _ in range(CONC)))
+    dur = time.monotonic() - t0
+    stop.set(); await vt; await samp
+    await asyncio.sleep(1.0)
+    s1 = await sessions(meta); rc1 = (await r.info("stats"))["total_connections_received"]
+    cc1 = (await r.info("clients"))["connected_clients"] - 1
+    own = sum(vres.values()) + 1  # victim attempts + sampler (meta was opened before s0)
+    lat.sort()
+    print(f"flood conc={CONC} rounds={ROUNDS} total={CONC*ROUNDS} in {dur:.1f}s ({CONC*ROUNDS/dur:.0f} req/s); p50={lat[len(lat)//2]*1000:.0f}ms p99={lat[int(len(lat)*.99)]*1000:.0f}ms max={lat[-1]*1000:.0f}ms")
+    print(f"  /ready status codes: {dict(codes)}")
+    print(f"  /ready checks: {dict(checks)}")
+    print(f"  peak api probe backends (pg_stat_activity, aegis_app, not ours): {peak['pg']}")
+    print(f"  probe sessions opened during flood (pg_stat_database.sessions delta - own {own}): {s1 - s0 - own}  (upper bound; failed victim attempts may not count)")
+    print(f"  victim fresh aegis_app connections during flood: {dict(vres)}")
+    print(f"  redis connected_clients (not ours): before={cc0} peak={peak['redis']} after={cc1}; total_connections_received delta={rc1-rc0-0}")
+    print(f"  api open fds: before={fd0} peak={peak['fds']} after={fds()}")
+    await meta.close(); await r.aclose()
+asyncio.run(main())
+
+
+==== victim.py  sha256=c1dfe12a9367dff9f4b7e924955e66b8bd1f4cf47fb213734b239cf8c5169de7
+"""Victim in its own process: fresh aegis_app connection + SELECT 1 every 20 ms for N seconds."""
+import asyncio, collections, os, sys, time
+import asyncpg
+PW = open(os.environ["AEGIS_DATABASE_PASSWORD_FILE"]).read().strip()
+async def main(secs):
+    res, worst, end = collections.Counter(), 0.0, time.monotonic() + secs
+    while time.monotonic() < end:
+        t = time.monotonic()
+        try:
+            c = await asyncpg.connect(host="172.20.0.2", user="aegis_app", password=PW, database="aegissoc", timeout=3,
+                                      server_settings={"application_name": "sec16-victim2"})
+            await c.execute("SELECT 1"); await c.close(); res["ok"] += 1
+        except Exception as e:
+            res[type(e).__name__] += 1
+        worst = max(worst, time.monotonic() - t)
+        await asyncio.sleep(0.02)
+    print(f"separate-process victim over {secs}s: {dict(res)} worst={worst*1000:.0f}ms")
+asyncio.run(main(float(sys.argv[1])))
+
+
+==== p_abandon.py  sha256=847bc1829a11d57ddb9dc1213e0f29f70dfe4359fb2e9cea6d0e455dbc708a10
+"""In-process probe of HealthChecks abandonment (real class, no product change).
+A: non-cooperative check (ignores cancellation for 3 s): 30 rounds x 200 concurrent callers, cache 0,
+   random caller cancellation -> max concurrent invocations of the check, max abandoned, round latency.
+B: real ReadinessResources against a paused Postgres (cache 0, 40 rounds x 100 callers, callers cancelled
+   at random) -> abandoned count, fds, all_tasks, sockets; then aclose() duration with a stuck probe.
+C: aclose() while a non-cooperative probe is in flight and abandoned: returns within grace."""
+import asyncio, os, random, subprocess, sys, time
+sys.path.insert(0, sys.argv[1])
+from aegissoc.observability.health import HealthChecks, ReadinessResources
+def fds(): return len(os.listdir("/proc/self/fd"))
+running = [0, 0]
+async def stubborn():
+    running[0] += 1; running[1] = max(running[1], running[0])
+    try:
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            try: await asyncio.sleep(end - time.monotonic())
+            except asyncio.CancelledError: pass   # ignores cancellation
+    finally:
+        running[0] -= 1
+async def ok(): return None
+async def rounds(hc, n, callers, label):
+    worst, max_ab = 0.0, 0
+    for _ in range(n):
+        t = time.monotonic()
+        tasks = [asyncio.ensure_future(hc.run()) for _ in range(callers)]
+        await asyncio.sleep(0.01)
+        for x in random.sample(tasks, callers // 4): x.cancel()
+        res = await asyncio.gather(*tasks, return_exceptions=True)
+        worst = max(worst, time.monotonic() - t); max_ab = max(max_ab, hc.abandoned_count)
+        bad = [r for r in res if not isinstance(r, (dict, asyncio.CancelledError))]
+        assert not bad, bad
+    print(f"{label}: {n} rounds x {callers} callers (1/4 cancelled): worst round {worst*1000:.0f} ms, max abandoned {max_ab}, abandoned now {hc.abandoned_count}, tasks alive {len(asyncio.all_tasks())}, fds {fds()}")
+async def main():
+    hc = HealthChecks({"stuck": stubborn, "ok": ok}, cache_seconds=0)
+    await rounds(hc, 30, 200, "A non-cooperative check")
+    print(f"A: max concurrent invocations of the stuck check = {running[1]} (cap: 1)")
+    await asyncio.sleep(3.2); print(f"A: after 3.2 s the stuck probe finished: abandoned {hc.abandoned_count}, running {running[0]}")
+    print("A: next round ->", await hc.run())
+    rr = ReadinessResources(); hcr = rr.checks(); hcr._cache_seconds = 0
+    rr.start(); print("B: baseline fds", fds(), "result", await hcr.run())
+    subprocess.run(["docker", "pause", "aegissoc-sec16-postgres-1"], check=True)
+    try:
+        await rounds(hcr, 40, 100, "B paused Postgres, real asyncpg probe")
+        ss = subprocess.run(["ss", "-tnpH", "( dport = :5432 )"], capture_output=True, text=True).stdout
+        print(f"B: sockets to :5432 from this pid now: {ss.count(f'pid={os.getpid()},')}")
+        t = time.monotonic(); r = asyncio.ensure_future(hcr.run()); await asyncio.sleep(0.5)
+        await rr.aclose(); print(f"B: aclose() with a probe in flight on a frozen peer took {(time.monotonic()-t-0.5)*1000:.0f} ms; run() caller got {type(r.exception()).__name__ if r.done() and not r.cancelled() and r.exception() else ('cancelled' if r.cancelled() else r.done())}")
+        await asyncio.sleep(1.0); print(f"B: 1 s after aclose: fds {fds()}, tasks alive {len(asyncio.all_tasks())}")
+    finally:
+        subprocess.run(["docker", "unpause", "aegissoc-sec16-postgres-1"], check=True)
+    hc2 = HealthChecks({"stuck": stubborn}, timeout=0.3)
+    r = asyncio.ensure_future(hc2.run()); await asyncio.sleep(0.1)
+    t = time.monotonic(); await hc2.aclose(0.5); print(f"C: aclose(0.5) with the inflight round on a non-cooperative probe took {(time.monotonic()-t)*1000:.0f} ms, abandoned {hc2.abandoned_count}")
+    try: await r
+    except BaseException as e: print("C: caller of the cancelled round got", type(e).__name__)
+asyncio.run(main())
+
+==== p_cred.py  sha256=be74bfc65bde73162fff20fba3a121e82bc2cbac300477610c516d2905cfd630
+"""Credential handling and ssl of the raw asyncpg probe (in-process; synthetic password SYNTHMARK-pw-0001).
+Prints only whether the marker appears in each artefact, never the real throwaway password."""
+import asyncio, io, logging, os, socket, sys, traceback, contextlib
+sys.path.insert(0, sys.argv[1])
+import structlog
+from aegissoc.core.config import Settings
+from aegissoc.observability.health import ReadinessResources
+M = "SYNTHMARK"
+def hit(label, text): print(f"  {label}: marker {'PRESENT' if M in text else 'absent'}")
+async def case(label, url, pwfile):
+    os.environ["AEGIS_DATABASE_URL"] = url; os.environ["AEGIS_DATABASE_PASSWORD_FILE"] = pwfile
+    print(f"--- {label}")
+    try:
+        rr = ReadinessResources(Settings())
+    except Exception as e:
+        print(f"  Settings() refused: {type(e).__name__}"); hit("error text", str(e) + repr(e)); return
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        hc = rr.checks(); res = await hc.run()
+    print(f"  result {res}"); hit("log output", buf.getvalue())
+    try:
+        await rr._postgres(); print("  direct probe: ok")
+    except BaseException as e:
+        tb = "".join(traceback.format_exception(e))
+        print(f"  direct probe raised {type(e).__name__}"); hit("str/repr/traceback of the exception", str(e) + repr(e) + tb)
+    c = rr.start(); hit("repr(postgres_url)", repr(c.postgres_url)); hit("str(postgres_url)", str(c.postgres_url))
+    hit("repr(resources, clients, checks)", repr(rr) + repr(c) + repr(hc) + repr(vars(rr)) + repr(vars(c)))
+    await rr.aclose()
+async def main():
+    pg = os.environ["PGH"]; fake = sys.argv[2]; real = os.environ["AEGIS_DATABASE_PASSWORD_FILE"]
+    await case("wrong password (marker) via real server", f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc", fake)
+    await case("marker password, refused port", "postgresql+asyncpg://aegis_app@127.0.0.1:1/aegissoc", fake)
+    await case("ssl=require against an ssl-off server (marker pw)", f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc?ssl=require", fake)
+    await case("ssl=verify-full against an ssl-off server (real pw)", f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc?ssl=verify-full", real)
+    for bad in ("disable", "prefer", "allow"):
+        await case(f"ssl={bad}", f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc?ssl={bad}", real)
+    await case("ssl repeated (require&disable)", f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc?ssl=require&ssl=disable", real)
+    await case("sslmode=disable (other key)", f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc?sslmode=disable", real)
+    # what the probe passes to asyncpg: capture the kwargs
+    import asyncpg
+    seen = {}
+    orig = asyncpg.connect
+    async def spy(**kw):
+        seen.update({k: (v if k != "password" else "<redacted>") for k, v in kw.items()}); raise OSError("spy")
+    asyncpg.connect = spy
+    os.environ["AEGIS_DATABASE_URL"] = f"postgresql+asyncpg://aegis_app@{pg}:5432/aegissoc?ssl=verify-full"
+    os.environ["AEGIS_DATABASE_PASSWORD_FILE"] = real
+    try: await ReadinessResources(Settings())._postgres()
+    except OSError: pass
+    print("--- kwargs passed to asyncpg.connect:", seen); asyncpg.connect = orig
+    # terminate() closes the socket: fd count and socket state around terminate()
+    pw = open(real).read().strip()
+    def socks(): return sum(1 for f in os.listdir("/proc/self/fd") if os.readlink(f"/proc/self/fd/{f}").startswith("socket:"))
+    s0 = socks(); conn = await asyncpg.connect(host=pg, user="aegis_app", password=pw, database="aegissoc")
+    s1 = socks(); conn.terminate(); await asyncio.sleep(0); s2 = socks()
+    print(f"--- terminate(): sockets before connect {s0}, connected {s1}, right after terminate() {s2}, is_closed={conn.is_closed()}")
+asyncio.run(main())
+
+==== p_term.py  sha256=5580b462f688efbaa398189fbceae6593c85c5ce55f7ebc3feb584c94ae844f0
+"""terminate() closes the socket: count socket fds and the socket to :5432 around terminate(), 20 times,
+including terminate() while a query is pending on a paused server."""
+import asyncio, os, subprocess, sys
+import asyncpg
+pg = os.environ["PGH"]; pw = open(os.environ["AEGIS_DATABASE_PASSWORD_FILE"]).read().strip()
+def socks():
+    n = 0
+    for f in os.listdir("/proc/self/fd"):
+        try: n += os.readlink(f"/proc/self/fd/{f}").startswith("socket:")
+        except OSError: pass
+    return n
+def to_pg(): return subprocess.run(["ss", "-tnpH", "( dport = :5432 )"], capture_output=True, text=True).stdout.count(f"pid={os.getpid()},")
+async def main():
+    s0, res = socks(), set()
+    for _ in range(20):
+        c = await asyncpg.connect(host=pg, user="aegis_app", password=pw, database="aegissoc")
+        a = socks(); c.terminate(); await asyncio.sleep(0); res.add((a - s0, socks() - s0, to_pg(), c.is_closed()))
+    print("idle connection, 20x: (extra sockets connected, extra after terminate, sockets to :5432 after, is_closed) =", res)
+    c = await asyncpg.connect(host=pg, user="aegis_app", password=pw, database="aegissoc")
+    subprocess.run(["docker", "pause", "aegissoc-sec16-postgres-1"], check=True, capture_output=True)
+    try:
+        q = asyncio.ensure_future(c.fetchval("SELECT 1")); await asyncio.sleep(0.3)
+        print(f"query pending on a paused server: sockets to :5432 = {to_pg()}")
+        c.terminate(); await asyncio.sleep(0.05)
+        print(f"after terminate(): sockets to :5432 = {to_pg()}, extra socket fds = {socks() - s0}, query task -> {type(q.exception()).__name__ if q.done() else 'still pending'}")
+    finally:
+        subprocess.run(["docker", "unpause", "aegissoc-sec16-postgres-1"], check=True, capture_output=True)
+asyncio.run(main())
+
+==== probeapp/hdrapp.py  sha256=90bc3b63b8b379206d8579a4f322e3777defc9ce82506dde558eb0de540ffc57
+"""Probe factory (not part of the product): the real create_app plus routes that pass framing headers
+through problem_response and through HTTPException (handled by the app's handlers)."""
+from fastapi import HTTPException, Request
+from aegissoc.main import create_app
+from aegissoc.observability.health import HealthChecks
+from aegissoc.core.errors import problem_response
+async def _ok() -> None: return None
+EVIL = {"Content-Type": "text/html", "CONTENT-LENGTH": "3", "x-Request-Id": "forged-forged", "X-Extra": "kept"}
+WS = {" Content-Type": "text/html", "Content-Length\t": "3", "X-Request-ID ": "forged-ws", "X-Extra ": "ws-dropped", "X-Kept": "kept"}
+INNER = {"Content Type": "text/html"}
+def factory():
+    app = create_app(health_checks=HealthChecks({"postgres": _ok, "redis": _ok}))
+    @app.get("/helper/{case}")
+    async def helper(request: Request, case: str):
+        hdrs = {"ct": {"content-type": "text/html"}, "CT": {"CONTENT-TYPE": "text/html"},
+                "cl": {"Content-Length": "1"}, "rid": {"X-REQUEST-ID": "forged-forged"},
+                "ok": {"X-Extra": "kept", "Cache-Control": "no-store"}, "ws": {"Content-Type ": "text/html"},
+                "lws": {" content-type": "text/html"}, "tab": {"X-Request-ID\t": "forged"}}.get(case)
+        status = {"s200": 200, "s399": 399, "s600": 600, "s302": 302, "s199": 199}.get(case, 503)
+        return problem_response(request, status=status, detail="<b>x</b>", headers=hdrs)
+    @app.get("/exc/{code}")
+    async def exc(code: int):
+        raise HTTPException(status_code=code, detail="<b>x</b>", headers=EVIL)
+    @app.get("/excws/{code}")
+    async def excws(code: int):
+        raise HTTPException(status_code=code, detail="<b>x</b>", headers=WS)
+    @app.get("/excinner/{code}")
+    async def excinner(code: int):
+        raise HTTPException(status_code=code, headers=INNER)
+    return app
+
+==== p_hdr.py  sha256=c4951796b2c0ea5f198bb546bc6bbff7493725ab2a1fb339948c6039864209ec
+"""Raw-socket responses for the header probes (status line + headers + body); also checks that the
+connection is still usable (a second request on the same keep-alive connection)."""
+import socket, sys
+PORT = int(sys.argv[1])
+def get(path):
+    s = socket.create_connection(("127.0.0.1", PORT), timeout=3)
+    req = f"GET {path} HTTP/1.1\r\nHost: x\r\nX-Request-ID: client-id-0003\r\n\r\n".encode()
+    s.sendall(req + b"GET /api/v1/health/live HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); out = b""
+    try:
+        while (d := s.recv(65536)): out += d
+    except socket.timeout: out += b"<<client timeout: connection left open>>"
+    s.close(); txt = out.decode("latin-1")
+    print(f"=== GET {path}  (then /live on the same connection)\n{txt.strip()}\n--- follow-up /live answered: {'yes' if txt.count('HTTP/1.1 ') >= 2 and '/live' or 'status\":\"ok' in txt else 'no'}; HTTP responses on the wire: {txt.count('HTTP/1.1 ')}\n")
+for c in ["ct", "CT", "cl", "rid", "ws", "lws", "tab", "ok", "s199", "s200", "s302", "s399", "s600"]:
+    get(f"/helper/{c}")
+for code in [400, 404, 503, 204, 205, 304, 100, 101, 199]:
+    get(f"/exc/{code}")
+for code in [400, 503, 204, 304, 100]:
+    get(f"/excws/{code}")
+for code in [400, 204]:
+    get(f"/excinner/{code}")

@@ -1,0 +1,27 @@
+# EV-S01-T05-071 Cancellation storms: client disconnects during a wedged round and during a healthy one
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# churn.py (EV-066): 100 loops, each opens a fresh connection, sends GET /ready, gives up after the timeout (disconnect).
+# api 18502 (pid 255335) via the stall proxy. rss/fds/threads/cpu from /proc.
+=== cancellation storm during a wedge (stall-Z3)
+before: rss_kB=90412 fds=15 threads=5 cpu_ticks=1820
+client ReadTimeout after 3041ms
+churn conc=100 20.0s timeout=0.1s: {'abandoned': 2007}
+after 20 s storm: rss_kB=91896 fds=16 threads=5 cpu_ticks=1881
+churn conc=100 20.0s timeout=0.1s: {'abandoned': 2355}
+after 40 s storm: rss_kB=94364 fds=16 threads=5 cpu_ticks=1934
+released
+503 {'postgres': 'fail', 'redis': 'ok'} 31ms
+503 {'postgres': 'fail', 'redis': 'ok'} 27ms
+503 {'postgres': 'fail', 'redis': 'ok'} 27ms
+drain: rss_kB=94436 fds=15 threads=5 cpu_ticks=1935
+5 s later: rss_kB=94436 fds=15 threads=5 cpu_ticks=1936
+=== cancellation storm, healthy dependency (does a disconnect cancel the shared round for others?)
+observer t0 wall=1795660829.664
+observer n=6963 max_latency=26ms
+  t=0.03s status=200 n=6963 max=26ms
+churn conc=100 10.0s timeout=0.002s: {'abandoned': 1136}
+after: rss_kB=94436 fds=15 threads=5 cpu_ticks=2434
+
+# reading: disconnects never cancel or disturb the shared round (healthy: 6963/6963 200, max 26 ms while 1136 callers
+# vanished mid-request). During a wedge, each abandoned request leaves a parked handler: ~4362 abandoned -> +~4 MB RSS
+# (~1 KB each), fds return to baseline; growth is linear in the anonymous request count while the wedge lasts.

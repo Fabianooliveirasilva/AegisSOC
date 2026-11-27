@@ -1,0 +1,57 @@
+# EV-S01-T05-032 P2: /ready timing and body per outage (pause PG, stop Redis, both); app log lines
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+# Post-capture edit: the request_id=<uuidv7> values in the app-log lines were replaced by a placeholder because Gitleaks generic-api-key flags them (false positive). Nothing else changed.
+
+up: n=10 median=12ms min=11 max=16
+  200 [('checks', {'postgres': 'ok', 'redis': 'ok'}), ('status', 'ok')]
+pg-paused: n=5 median=1003ms min=1002 max=1005
+  503 [('checks', {'postgres': 'fail', 'redis': 'ok'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+pg-unpaused: n=3 median=13ms min=13 max=17
+  200 [('checks', {'postgres': 'ok', 'redis': 'ok'}), ('status', 'ok')]
+redis-stopped: n=5 median=1003ms min=14 max=1004
+  503 [('checks', {'postgres': 'ok', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+both-down: n=3 median=1004ms min=1003 max=1007
+  503 [('checks', {'postgres': 'fail', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+redis-restarted: n=3 median=12ms min=11 max=15
+  200 [('checks', {'postgres': 'ok', 'redis': 'ok'}), ('status', 'ok')]
+==== app log (health.check.failed lines)
+2026-11-25 22:25:09 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:10 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:11 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:12 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:13 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:15 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError request_id=<uuidv7>
+2026-11-25 22:25:16 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:17 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:18 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:19 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:20 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:20 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:21 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:21 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:22 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:25:22 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>
+2026-11-25 22:26:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError request_id=<uuidv7>

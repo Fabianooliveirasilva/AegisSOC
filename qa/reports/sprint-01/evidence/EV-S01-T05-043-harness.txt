@@ -1,0 +1,246 @@
+# EV-S01-T05-043 Harness: probe scripts and the diff of the review copy against the working tree
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+# Post-capture edit: the synthetic exception-message marker was rewritten to SYNTH-SECRET-MARKER (it had the form password=<word>-MARKER and trips Gitleaks generic-api-key). The probe route raised RuntimeError("MARKER-EXC-MESSAGE " + that marker); every other byte is as captured.
+
+==== p1.py  sha256=1fcce0977589d372446be72a3a1ed5fd259682a3937fc1045b66011b85efa67c
+"""P1: wire-level responses of the real app under uvicorn (raw sockets, no curl)."""
+import socket, sys, time
+PORT = int(sys.argv[1])
+def raw(req: bytes) -> str:
+    s = socket.create_connection(("127.0.0.1", PORT), timeout=5)
+    s.sendall(req)
+    out = b""
+    try:
+        while True:
+            d = s.recv(65536)
+            if not d: break
+            out += d
+    except socket.timeout:
+        pass
+    s.close()
+    return out.decode("latin-1")
+def get(path, method="GET", extra=b"", body=b""):
+    req = f"{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n".encode() + extra
+    if body: req += f"Content-Length: {len(body)}\r\n".encode()
+    req += b"\r\n" + body
+    t = time.monotonic(); r = raw(req); dt = time.monotonic() - t
+    print(f"=== {method} {path} extra={extra!r} ({dt*1000:.0f} ms)\n{r}\n")
+get("/api/v1/health/live")
+get("/api/v1/health/ready")
+get("/api/v1/health/nope?token=SECRETQ")
+get("/api/v1/health/live", "POST", body=b'{"a":1}')
+get("/api/v1/health/live", "HEAD")
+get("/api/v1/health/live", "OPTIONS")
+get("/api/v1/health/ready?x=1&x=2")
+get("/%3Cscript%3Ealert(1)%3C/script%3E")
+get("/api/v1/health/live", extra=b"X-Request-ID: abcdefgh-1234\r\n")
+get("/api/v1/health/live", extra=b"X-Request-ID: short\r\n")
+get("/api/v1/health/live", extra=b"X-Request-ID: " + b"a"*65 + b"\r\n")
+get("/api/v1/health/live", extra=b"X-Request-ID: abcdefgh\x0bSet-Cookie: x=1\r\n")
+get("/api/v1/health/live", extra=b"X-Request-ID: abcdefgh%0d%0aSet-Cookie:x\r\n")
+get("/api/v1/health/live", extra=b"X-Request-ID: bad id!!\r\nX-Request-ID: goodgood-1\r\n")
+get("/api/v1/health/live", extra=b"X-Request-ID: goodgood-1\r\nX-Request-ID: goodgood-2\r\n")
+get("/api/v1/health/live", extra="X-Request-ID: abcdefghé\r\n".encode("latin-1"))
+get("/api/v1/health/ready", extra=b"X-Request-ID: 01234567-aaaa\r\n")
+get("/api/v1/health/nope", extra=b"X-Request-ID: 01234567-bbbb\r\n")
+
+==== p2.py  sha256=1bdee0fff434f440f6477b363c64dbfd0963576f159d4dc760bf4176750cafa8
+"""P2: /ready timing and body per failure mode (N sequential requests, median/min/max ms)."""
+import statistics, sys, time, httpx
+port, label, n = int(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+ts, bodies = [], set()
+with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10) as c:
+    for _ in range(n):
+        t = time.monotonic(); r = c.get("/api/v1/health/ready"); ts.append((time.monotonic()-t)*1000)
+        b = r.json(); b.pop("request_id", None); bodies.add((r.status_code, repr(sorted(b.items()))))
+print(f"{label}: n={n} median={statistics.median(ts):.0f}ms min={min(ts):.0f} max={max(ts):.0f}")
+for s, b in bodies: print(f"  {s} {b}")
+
+==== p3.py  sha256=659825bce54c7a29c00a459da9ec6c086f2b8aba36c28bbd2a893fa0843cb17b
+"""P3: 500 path, request-id ordering, extension collision, caller headers (probe factory)."""
+import socket, sys
+def raw(req: bytes) -> str:
+    s = socket.create_connection(("127.0.0.1", 18415), timeout=5); s.sendall(req); out=b""
+    while (d := s.recv(65536)): out += d
+    s.close(); return out.decode("latin-1")
+for path, extra in [
+    ("/boom/x", b""),
+    ("/boom/x", b"X-Request-ID: client-id-500\r\n"),
+    ("/boom/a%0a2026-11-25 [error    ] forged_line injected=yes", b""),
+    ("/collide", b""),
+    ("/hdr", b"X-Request-ID: client-id-hdr\r\n"),
+]:
+    req = f"GET {path.replace(' ', '%20')} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n".encode() + extra + b"\r\n"
+    print(f"=== GET {path!r} {extra!r}\n{raw(req)}\n")
+
+==== p4.py  sha256=3f0564b74771129e82b17b91c7d00687667b08d3658dad81ec030e708183aaa3
+"""P4: unauthenticated /ready flood vs Postgres max_connections and Redis/api resources.
+
+Victim = a fresh aegis_app connection (what the api pool does on first use / after a
+recycle) attempted while the flood runs. Password read from the throwaway secret file,
+never printed.
+"""
+import asyncio, collections, os, sys, time
+import asyncpg, httpx
+PORT, CONC, ROUNDS = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+PW = open(os.environ["AEGIS_DATABASE_PASSWORD_FILE"]).read().strip()
+HOST = "172.20.0.3"
+async def victim(results):
+    while not stop.is_set():
+        t = time.monotonic()
+        try:
+            c = await asyncpg.connect(host=HOST, user="aegis_app", password=PW, database="aegissoc", timeout=3)
+            await c.execute("SELECT 1"); await c.close(); results["ok"] += 1
+        except Exception as e:
+            results[type(e).__name__] += 1
+        await asyncio.sleep(0.02)
+async def sampler(peak):
+    c = await asyncpg.connect(host=HOST, user="aegis_app", password=PW, database="aegissoc")
+    while not stop.is_set():
+        try:
+            n = await c.fetchval("select count(*) from pg_stat_activity where usename='aegis_app'")
+            peak["max"] = max(peak["max"], n)
+        except Exception:
+            pass
+        await asyncio.sleep(0.05)
+    await c.close()
+async def main():
+    global stop; stop = asyncio.Event()
+    vres, peak, codes, checks = collections.Counter(), {"max": 0}, collections.Counter(), collections.Counter()
+    samp = asyncio.create_task(sampler(peak)); await asyncio.sleep(0.3)
+    vt = asyncio.create_task(victim(vres))
+    limits = httpx.Limits(max_connections=CONC, max_keepalive_connections=CONC)
+    t0 = time.monotonic(); lat = []
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{PORT}", limits=limits, timeout=30) as c:
+        async def one():
+            t = time.monotonic()
+            try:
+                r = await c.get("/api/v1/health/ready"); codes[r.status_code] += 1
+                checks[str(r.json().get("checks"))] += 1
+            except Exception as e:
+                codes[type(e).__name__] += 1
+            lat.append(time.monotonic() - t)
+        for _ in range(ROUNDS):
+            await asyncio.gather(*(one() for _ in range(CONC)))
+    dur = time.monotonic() - t0
+    stop.set(); await vt; await samp
+    lat.sort()
+    print(f"flood conc={CONC} rounds={ROUNDS} total={CONC*ROUNDS} in {dur:.1f}s ({CONC*ROUNDS/dur:.0f} req/s); p50={lat[len(lat)//2]*1000:.0f}ms p99={lat[int(len(lat)*.99)]*1000:.0f}ms")
+    print(f"  /ready status codes: {dict(codes)}")
+    print(f"  /ready checks: {dict(checks)}")
+    print(f"  peak aegis_app backends (pg_stat_activity): {peak['max']} (max_connections=100, 3 reserved)")
+    print(f"  victim fresh aegis_app connections during flood: {dict(vres)}")
+asyncio.run(main())
+
+==== p5.py  sha256=3fd9cc334ad2e39eebea457d40b39e47ab02db0853897c5f5ef71d5c4d62d37b
+"""P5: flood while Postgres is paused, then unpause: do orphaned/half-open backends linger?"""
+import asyncio, os, subprocess, sys, time
+import asyncpg, httpx
+PORT, CONC = int(sys.argv[1]), int(sys.argv[2])
+PW = open(os.environ["AEGIS_DATABASE_PASSWORD_FILE"]).read().strip()
+CT = "aegissoc-sec14-postgres-1"
+async def count():
+    c = await asyncpg.connect(host="172.20.0.3", user="aegis_app", password=PW, database="aegissoc", timeout=5)
+    n = await c.fetchval("select count(*) from pg_stat_activity where usename='aegis_app' and pid<>pg_backend_pid()")
+    total = await c.fetchval("select count(*) from pg_stat_activity where backend_type='client backend' and pid<>pg_backend_pid()")
+    await c.close(); return n, total
+async def main():
+    print("before:", await count())
+    subprocess.run(["docker", "pause", CT], check=True, capture_output=True)
+    t = time.monotonic()
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{PORT}", limits=httpx.Limits(max_connections=CONC), timeout=30) as c:
+        rs = await asyncio.gather(*(c.get("/api/v1/health/ready") for _ in range(CONC)), return_exceptions=True)
+    print(f"flood of {CONC} during pause done in {time.monotonic()-t:.1f}s; codes:",
+          sorted({getattr(r, 'status_code', type(r).__name__) for r in rs}, key=str))
+    subprocess.run(["docker", "unpause", CT], check=True, capture_output=True)
+    for s in (0.5, 2, 5, 10, 20):
+        await asyncio.sleep(s if s == 0.5 else s - prev)
+        prev = s
+        print(f"t+{s}s after unpause (aegis_app others, all client backends):", await count())
+prev = 0.5
+asyncio.run(main())
+
+==== crashapp.py  sha256=fbbe9fa4c292f802e7d6f87545b958b058e634a6ecfd751f28a18ed8ea1706dd
+"""Probe factory: the real create_app plus one route that raises (not part of the product)."""
+from fastapi import Request
+from aegissoc.main import create_app
+from aegissoc.observability.health import HealthChecks
+from aegissoc.core.errors import problem_response
+
+async def _ok() -> None:
+    return None
+
+def factory():
+    app = create_app(health_checks=HealthChecks({"postgres": _ok, "redis": _ok}))
+    @app.get("/boom/{rest:path}")
+    async def boom(rest: str) -> None:
+        raise RuntimeError("MARKER-EXC-MESSAGE SYNTH-SECRET-MARKER")
+    @app.get("/collide")
+    async def collide(request: Request):
+        return problem_response(request, status=503, extensions={"request_id": "forged"})
+    @app.get("/hdr")
+    async def hdr(request: Request):
+        return problem_response(request, status=503, headers={"X-Request-ID": "forged-forged", "content-type": "text/html"}, detail="<b>x</b>")
+    return app
+
+==== serve.sh  sha256=2b6677762d5e45c34368ee7c4619333ad12ffbe7ecfe98c31794a62f850c5eb6
+#!/bin/bash
+S=<scratchpad>
+. $S/work/env.sh
+port=$1; log=$2; shift 2
+for a in "$@"; do export "$a"; done
+cd $S/copy/apps/api
+exec .venv/bin/python -m uvicorn aegissoc.main:create_app --factory --host 127.0.0.1 --port $port >"$log" 2>&1
+
+==== serve_crash.sh  sha256=ce86bb7e9a236bcdbdd194a65605857b480f81a8503131a2579a59d727dc0661
+#!/bin/bash
+S=<scratchpad>
+cd $S/copy/apps/api
+exec .venv/bin/python -m uvicorn crashapp:factory --factory --app-dir $S/work/crash --host 127.0.0.1 --port 18415 >$S/work/srv-crash.log 2>&1
+
+==== env.sh  sha256=befd2da32f82156ff7de52025c26a602aeb02f50107ee2dde9ccc8e59b898b57
+export AEGIS_ENV=ci
+export AEGIS_DATABASE_URL=postgresql+asyncpg://aegis_app@172.20.0.3:5432/aegissoc
+export AEGIS_DATABASE_PASSWORD_FILE=<scratchpad>/xdg/aegissoc-sec14-secrets/postgres_app_password
+export AEGIS_REDIS_URL=redis://172.20.0.2:6379/0
+export AEGIS_REDIS_PASSWORD_FILE=<scratchpad>/xdg/aegissoc-sec14-secrets/redis_password
+
+==== copy vs working tree (only intended renames)
+11c11
+< override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+---
+> override TEST_COMPOSE := docker compose -p aegissoc-sec14 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+26c26
+<   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
+---
+>   cd -- "$$rt"; sn=aegissoc-sec14-secrets; sd="$$rt/$$sn"; \
+29c29
+<     if [ ! /proc/self/fd/9 -ef .aegissoc-test.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+---
+>     if [ ! /proc/self/fd/9 -ef .aegissoc-sec14.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+34c34
+<     exec 9> .aegissoc-test.lock; \
+---
+>     exec 9> .aegissoc-sec14.lock; \
+87c87
+< # Project aegissoc-test, data on tmpfs, throwaway passwords in a private temp
+---
+> # Project aegissoc-sec14, data on tmpfs, throwaway passwords in a private temp
+103c103
+< test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
+---
+> test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-sec14 only)
+126c126
+< 	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
+---
+> 	echo "# disposable DB (project aegissoc-sec14); container IPs change on every up"; \
+30c30
+< PROJECT = "aegissoc-test"
+---
+> PROJECT = "aegissoc-sec14"
+identical: apps/api/src/aegissoc/main.py
+identical: apps/api/src/aegissoc/observability/health.py
+identical: apps/api/src/aegissoc/core/errors.py
+identical: apps/api/src/aegissoc/core/request_id.py
+==== teardown
+containers=0 volumes=0 networks=0

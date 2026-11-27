@@ -1,0 +1,10 @@
+# EV-S01-T05-035 P5: flood while Postgres is paused, then unpause: lingering backends
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+before: (0, 0)
+flood of 80 during pause done in 1.2s; codes: [503]
+t+0.5s after unpause (aegis_app others, all client backends): (0, 0)
+t+2s after unpause (aegis_app others, all client backends): (0, 0)
+t+5s after unpause (aegis_app others, all client backends): (0, 0)
+t+10s after unpause (aegis_app others, all client backends): (0, 0)
+t+20s after unpause (aegis_app others, all client backends): (0, 0)

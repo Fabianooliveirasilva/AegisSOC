@@ -1804,3 +1804,352 @@ None for `docs/THREAT_MODEL.md`. The harness is not product attack surface. Prop
 | **S1-T04** | **No blocking findings** | **0** | **0** | Low: SEC-12 (partial, unchanged), **SEC-22 (new, pre-existing)**. Info: **SEC-23 (new)**, plus the items carried from earlier rounds. Fixed and closed: **SEC-19, SEC-20, SEC-21** (`413fea6`); SEC-16, -17 and -18 still hold |
 
 **Blockers: no.** I recommend fixing SEC-22 before Sprint 1 closes (with S1-T12 at the latest), or at least documenting it, because the agent protocol makes private runtime dirs common. This review approves nothing. HC-3 and the merge stay with the maintainer.
+
+## S1-T05 review (2026-11-25)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | HEAD `e351396` plus the **uncommitted** S1-T05 change: `git diff` of `apps/api/src/aegissoc/core/errors.py`, `main.py`, `observability/health.py`, `tests/unit/core/test_core_errors.py` (and `docs/DECISIONS.md` D-12, `docs/sprints/SPRINT_01.md`), plus the untracked `tests/integration/test_health.py` and `tests/unit/observability/` |
+| Date (UTC) | 2026-11-26T01:20Z to 2026-11-26T01:35Z (2026-11-25 local) |
+| Environment | Python 3.12 (copy venv, `uv sync --frozen`, offline), FastAPI 0.165.0, Starlette 1.10.0, uvicorn 0.54.0, SQLAlchemy 2.1.9, asyncpg 0.32.0, redis-py 8.1.0; PostgreSQL 16.16 (`max_connections` 100, 3 reserved, no role connection limit), Redis 7.4 (`maxclients` 10000); Bandit 1.9.4; Gitleaks v8.30.1 (Makefile digest, `--network none`, repo mounted read-only) |
+| Method | Static review of the diff against SECURITY.md, THREAT_MODEL.md, API_SPECIFICATION §1.3/§1.6/§2.1, D-12. Then probes on a copy of the working tree (`git ls-files -co --exclude-standard`) in my session scratchpad. The only changes in the copy: project rename `aegissoc-test` → `aegissoc-sec14` in the `Makefile` and in the `PROJECT` constant of `test_health.py` (diff in EV-043). Private `XDG_RUNTIME_DIR`. The **real factory** (`aegissoc.main:create_app --factory`) under real uvicorn on 127.0.0.1, against my own disposable stack. One probe used a separate factory (real `create_app` plus three probe routes that raise, collide or pass headers; it is not part of the product). Raw sockets only (no curl). The shared `aegissoc-test` stack and `aegissoc-qa*` were not touched. Torn down afterwards: 0 containers, volumes or networks for `aegissoc-sec14`, secrets dir removed, all probe servers stopped |
+| Requirements / threats | AC-PLAT-09, AC-PLAT-10; SR-16, SR-18, SR-20, SR-21, SR-24, SR-35; T-14, T-22 (T-09 by analogy); D-12; open S1-T03-SEC-01/-02 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, **1 Medium**). **New:** S1-T05-SEC-01 (Medium, anonymous `/ready` fan-out: unbounded Postgres connections and Redis pool growth), S1-T05-SEC-02 (Low, the app runs without `configure_logging`, so the SR-18 JSON and redaction chain is inactive), S1-T05-SEC-03 to -06 (Info). S1-T03-SEC-01 is still open and is now reachable from every future route, because `create_app` installs the handlers (re-verified).
+
+### File-bounds check
+
+The source changes are `core/errors.py` (extension members plus the public `problem_response`), `main.py` (handlers, request-id middleware, health router, lifespan) and `observability/health.py`, together with their tests. The `errors.py` and `main.py` changes are covered by D-12 (2). There is no change to config, db, migrations, compose, CI, scanner configuration or dependencies. `uv.lock` and `pyproject.toml` are unchanged, and `redis` and `sqlalchemy` were already runtime dependencies.
+
+### Task checks
+
+| # | Question | Result |
+|---|---|---|
+| 1 | Information disclosure in the `/live` and `/ready` bodies and headers | **None found.** `/live` returns `{"status":"ok"}`. `/ready` returns the fixed check names plus `ok`/`fail` only (200), or problem+json with exactly `type,title,status,detail,instance,request_id,checks` (503). I tested 9 failure modes: paused PG, stopped Redis, both down, wrong PG password, wrong Redis password, unknown DB, unresolvable host, refused port, blackholed IP. No host, IP, port, version, driver name, role or exception text appeared in the body or headers (EV-032, -036; integration `test_responses_during_an_outage_contain_no_hostnames_or_versions` passes on my stack, EV-042). `Cache-Control: no-store` is set on 200 and 503. The header `server: uvicorn` comes from uvicorn, and the edge strips it in S1-T12 (`-Server`) |
+| 2 | Logs | The probe logs `check`, `error_class` and `request_id`, never the message (EV-032, -036: `TimeoutError`, `ConnectionError`, `AuthenticationError`, `DBAPIError`, `gaierror`, `ConnectionRefusedError`, `ValidationError`). With synthetic wrong-password markers, neither password appears in the log or in the client `repr`/`str`: the engine URL renders `***` and redis-py renders `password=<REDACTED>`. `traceback.format_exception` of the driver errors also has no host (EV-037). **However**, the logger is never configured in the running app (see SEC-02) |
+| 3 | Timing differences between failure modes | Refused, auth failure, unknown DB and DNS failure answer in about 5 ms. A hang (pause) or a blackhole answers in about 1003 ms (EV-032, -036). This reveals only the coarse class of failure ("rejecting" vs "not answering"), on top of which check failed, and the per-check name is already in the body by API_SPECIFICATION §2.1. It reveals no topology. → SEC-05 (Info, accept) |
+| 4 | `problem_response` and the extension merge | A collision with any standard member (all 7 keys, including `errors`, which is excluded from the body when `None` but still reserved) raises `ValueError`. That reaches the client as the generic 500 with no detail. Verified over the wire: the `request_id` collision gives a 500 whose body has the real id and no "collide" text (EV-033). Keys are matched exactly, so `Request_Id` would pass as an extension. That is harmless, because it cannot replace a member. Extension values come only from code (`checks` from a fixed dict), and nothing from the caller reaches them. **But** the `headers` argument is passed straight to `JSONResponse`, so a caller can override `content-type`. Verified: `headers={"content-type": "text/html"}` produced `content-type: text/html` with the `detail` reflected. A caller-supplied `X-Request-ID` is correctly overwritten. → SEC-04 (Info, programming-only) |
+| 5 | `X-Request-ID` validation, echo, header injection | `fullmatch [A-Za-z0-9-]{8,64}`. I sent short, 65-char, non-ASCII (`é`), literal `%0d%0a`, and `bad id!!` values. Each was replaced by a fresh UUIDv7 and never echoed. A VT/CR byte inside the header is rejected by uvicorn with 400 before the app sees it. With duplicate headers, the first wins. If the first is invalid, a fresh id is used (the second valid one is ignored), which is fine. A valid id is echoed on 200, 404, 405 and 503, and on the **500** (EV-031, -033). The id is bound into every app log line of the request (EV-032) |
+| 6 | Middleware ordering vs the 500 handler and future S1-T09 middleware | The traceback in EV-033 shows the actual stack: `ServerErrorMiddleware` → FastAPI telemetry/body-limit → `RequestIdMiddleware` → `ExceptionMiddleware` → router. The request-id middleware is therefore **inside** the server-error layer, not "outermost" as the `main.py` comment says. The 500 still carries the same id in both body and header, because the middleware writes it into `scope["state"]` and `_problem_response` sets the header itself (verified, including a client-supplied id). The comment's instruction for S1-T09 ("add before this line, i.e. sit inside it") is correct: middleware added earlier sits inside `RequestIdMiddleware`, so a 413 built there gets the id from `send_with_id`. Info: correct the comment wording |
+| 7 | 404/405/422/500 as problem+json | No stack trace, exception text or class in any body. A 404 with a query string (`?token=…`) gives `instance` without the query. A 405 keeps `Allow: GET`. HEAD and OPTIONS on the health routes return 405 (orchestrator probes must use GET; note for S1-T12). `instance` reflects the decoded path (`/<script>alert(1)</script>`) inside JSON with `application/problem+json`. That is not renderable, but `nosniff` (S1-T09) should still back it. The 404/405 problems carry no `Cache-Control: no-store` (SR-20; S1-T09 adds it app-wide). The 405 body uses `type …/bad-request`, `title "Bad request"`, `status 405`, a type/status mismatch caused by the `_slug_and_title` fallback (API_SPECIFICATION §1.3 has no 405 slug). Not a security issue; noted for the implementer. On stderr, the 500 still prints uvicorn's full traceback **with the exception message** (synthetic marker present 4×, EV-033). That is S1-T03-SEC-01, unchanged. The access log still records the query string (S1-T03-SEC-02, unchanged, EV-031) |
+| 8 | Resource use of `/ready` (anonymous) | **Unbounded fan-out.** Every request opens a **new** Postgres connection (NullPool, TCP + SCRAM as `aegis_app`) and takes a Redis connection from an **unbounded** pool. Flood results (EV-034): 20 concurrent: fine. 60 concurrent: 61 `aegis_app` backends. **150 concurrent: 92 backends** (of 97 usable). A fresh `aegis_app` connection made at the same time, which is what the api pool does on first use or after a recycle, failed with **`TooManyConnectionsError`**, and `/ready` itself returned 503 `postgres: fail` for 55 of 450 requests. 300 concurrent: 223 of 900 returned 503, Redis also reported `fail`, and victim connections failed. Throughput was only 74 to 140 req/s, bounded by the SCRAM handshakes. Redis connections are **kept**: `connected_clients` 2 → 101, and the api's open fds grew 15 → 114 and did not shrink. If compose or the edge used `ready` for health (D-12 (4) leaves this open), an anonymous flood would also mark the api unhealthy, a self-inflicted outage. Recovery is clean: after a flood during a Postgres pause, 0 backends linger at any time up to 20 s after unpause (EV-035). The generic rate limiter is in S2-T02 (SPRINT_01 §S1-T09, audit R3), so nothing in Sprint 1 bounds this. → **SEC-01 (Medium)** |
+| 9 | Probe credentials and secret files | The probe connects through `build_app_url`, as `aegis_app` with the app password file. It never touches the owner password. The Redis password comes from `Settings.redis_password` and is passed to the client, never put in the URL. `hide_parameters=True` is set. The probe engine has no `server_settings` timeouts, which is irrelevant for `SELECT 1` because the 1 s asyncio timeout bounds it (and asyncpg's `timeout=1` bounds the connect). The secret file is re-read only when `Settings()` is built again (see check 10). S1-T04-SEC-09 (the owner password is loaded if a runtime process is handed the file) still applies, because `Settings()` here is the same model |
+| 10 | Config errors: startup vs first probe | With the lifespan on (the uvicorn default), a password in the URL, a forbidden query key, an empty file, a missing file or a missing `*_FILE` stops the process with exit 3, and the error message names the variable and never the value (`hide_input_in_errors`; marker 0 hits; EV-036). With `--lifespan off`, startup succeeds, `/live` returns 200, and every `/ready` returns 503 with `error_class=ValidationError`. `start()` caches only on success, so each probe re-runs `Settings()` and re-reads the secret files, which masks the misconfiguration. → SEC-03 (Info) |
+| 11 | Tests | 91 unit tests (observability, `test_core_errors.py`, request-id) and the 5 integration tests in `test_health.py` pass on my copy and stack (EV-042). **But** `test_health.py` addresses containers by the hard-coded project `aegissoc-test`, while the DB under test comes from `AEGIS_TEST_PG_*`. A run against another stack would pause or stop the **shared** stack's Postgres and Redis. I had to rename it in my copy. → SEC-06 (Info, same family as S1-T04-SEC-22) |
+
+### New findings
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T05-SEC-01 | **Medium** | `observability/health.py`: `ReadinessResources` / `_Clients` (NullPool engine, `Redis.from_url` with the default pool) and `ready()` | T-14 (application-level DoS), SR-35, SR-21 (limiter deferred to S2-T02), AC-PLAT-09 | An anonymous `GET /api/v1/health/ready` costs one new Postgres connection (SCRAM handshake) and one Redis connection, with no concurrency bound. At 150 concurrent requests, 92 `aegis_app` backends were open, a fresh app connection failed with `TooManyConnectionsError`, and `/ready` itself flapped to 503. At 300 concurrent, Redis also failed. Redis pool connections and api fds stay at their peak after the flood (EV-034). Exposure is limited by SR-24 (edge on 127.0.0.1), but a local process or a browser making cross-origin no-cors GETs to `https://localhost:8443` can still trigger it. Availability only, and it ends when the flood stops (EV-035) | **S1-T05 (recommended, small):** (a) single-flight. Concurrent callers await one in-flight `checks.run()`, optionally with a short result cache (≤ 1 s, which keeps AC-PLAT-09: 503 within 2 s, 200 within 5 s). This bounds Postgres and Redis to 1 connection each whatever the request rate. (b) Bound the probe's Redis client (`max_connections=1`/`2`, `BlockingConnectionPool` with timeout ≤ 1 s). **S1-T12:** do not proxy `/api/v1/health/*` (at least `ready`) from the edge to outside callers. Compose healthchecks run in-network (decide with D-12 (4)), or add a Caddy rate limit. Regression test: N=200 concurrent `/ready` → at most 1 to 2 probe backends in `pg_stat_activity`, and a parallel app connection succeeds |
+| S1-T05-SEC-02 | Low | `main.py` `create_app` (and the future uvicorn entrypoint); `core/logging.py` `configure_logging` is never called in `src` (EV-038) | SR-18, T-22 | Under uvicorn the app logs through structlog's **default** configuration: `ConsoleRenderer`, not JSON, without `redact_sensitive` or `render_exception`. Verified: a `password=` key is printed in clear by default and dropped once `configure_logging()` runs. Today the only app log events (`health.check.failed`, `unhandled_exception`) carry fixed or validated values, so nothing sensitive is reachable yet (newlines are `repr`-escaped by the console renderer, so no log forging). It becomes material as soon as S1-T06 logs authentication events. No Sprint 1 task explicitly owns calling `configure_logging` | Call `configure_logging()` from the process entrypoint (an `aegissoc.asgi` module or `create_app` when not under test) and fix it together with S1-T03-SEC-01 (route stdlib/uvicorn logs through the same chain). Owner: implementer, S1-T09 or S1-T12 as the maintainer assigns. **Must close before S1-T06 merges.** Test: under real uvicorn, an app log line is JSON and a `password` key is redacted |
+| S1-T05-SEC-03 | Info | `ReadinessResources.start()`; uvicorn command line (S1-T12) | AC-PLAT-09, SR-16 | When the lifespan does not run, a bad configuration does not stop the process. `/live` returns 200 and `/ready` returns 503 for ever, and every probe re-parses `Settings()` and re-reads the secret files (EV-036) | S1-T12: run uvicorn with `--lifespan on` explicitly (the Dockerfile `CMD` and compose). Optionally cache the failure, or build `Settings()` eagerly in `create_app` |
+| S1-T05-SEC-04 | Info | `core/errors.py` `problem_response(..., headers=...)` / `_problem_response` | SR-20, AC-PLAT-10 | Caller headers can replace `content-type` (verified: `text/html` with the `detail` reflected, EV-033). Programming-only, because no route passes untrusted header names | At the next `errors.py` touch, drop or refuse `content-type` (and `content-length`) in `headers`, and default `Cache-Control: no-store` on problem responses (or leave that to S1-T09's app-wide header). Unit test |
+| S1-T05-SEC-05 | Info | `HealthChecks._run_one` | T-22 | Failure-class timing oracle: about 5 ms for refused, auth, unknown DB or DNS failures, against about 1 s for a hang or blackhole (EV-032, -036). It adds nothing material beyond the per-check names that the API exposes by design | Accept. Optionally note it in T-22. SEC-01's cache would also flatten it |
+| S1-T05-SEC-06 | Info | `tests/integration/test_health.py` `PROJECT = "aegissoc-test"` | Protocol §6 (a run never disturbs another run's stack); see S1-T04-SEC-22 | The test pauses or stops containers by the fixed project label while it tests whatever DB `AEGIS_TEST_PG_*` points at. A run from a renamed copy or another stack would pause the shared Postgres and stop the shared Redis under another agent's tests | Derive the project from the environment (for example, `test-db-env` exports `AEGIS_TEST_COMPOSE_PROJECT`), or resolve the container from `AEGIS_TEST_PG_HOST`. Fix with S1-T04-SEC-22 in S1-T12, or now in S1-T05 (cheap) |
+
+Informational, no ID:
+- The `main.py` comment "Request id outermost" is inaccurate: Starlette's `ServerErrorMiddleware` wraps it (check 6). Behaviour is correct, so only the wording needs fixing.
+- The 405 problem has `type …/bad-request` with `status 405`. This is a contract nit for the implementer, not a security issue.
+- HEAD/OPTIONS on the health routes return 405, so probes must use GET (S1-T12).
+- 404/405 problems have no `no-store` or `nosniff` header (S1-T09).
+- S1-T03-SEC-01 (traceback with the message on stderr) and S1-T03-SEC-02 (query string in the access log) are re-verified as still open. SEC-01 is now live for any route under `create_app`.
+
+### Scanners (raw output in the evidence files)
+
+- **Bandit 1.9.4**, `bandit -r src` on the copy: 1421 LOC, **0 issues** (0 Low, 0 Medium, 0 High), 0 `#nosec`. The changed files alone: 401 LOC, 0 issues. JSON in EV-040.
+- **Gitleaks v8.30.1** (Makefile digest, `--network none`, read-only): working tree `dir /repo` (6.64 MB): **no leaks**. `dir /repo/apps/api/src`: no leaks. `git /repo` (47 commits): no leaks (EV-041). My own evidence files then tripped `generic-api-key` 29 times. All were false positives: UUIDv7 request ids after `request_id=` in app-log lines, and the synthetic `password=<word>-MARKER` exception marker. I replaced those values in EV-032, -033 and -043 with placeholders, and each file's header says so. A re-scan of the evidence directory then reported **no leaks**.
+- Not run in this pass: Semgrep, pip-audit and Trivy. They are not requested for S1-T05, and they become CI stages in S1-T13. No dependency change.
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+These files are written outside `docs/security/reviews/`, at the caller's request and following the S1-T04 review precedent.
+
+| File | Content | SHA-256 |
+|---|---|---|
+| `EV-S01-T05-031-wire-responses.txt` | P1: raw-socket responses for live/ready/404/405/HEAD/OPTIONS, `X-Request-ID` cases, uvicorn log | `d13f00445feb3ba9ff317103ac9479c31e9c8ff52b099e97e3d113e66314e433` |
+| `EV-S01-T05-032-outage-timing.txt` | P2: timing and bodies per outage, app log lines (request ids placeholdered) | `5c632f463801183c677d336d42269f4d38a22265643b8e994b3709b4baf6860e` |
+| `EV-S01-T05-033-500-and-helper.txt` | P3: 500 path and request-id ordering, extension collision, caller headers; uvicorn stderr (S1-T03-SEC-01) | `681b3b3d49796c8f2c90b81845a1a2978916cfba4173ced1982f8bcc8a904cf1` |
+| `EV-S01-T05-034-ready-flood.txt` | P4: anonymous flood vs `max_connections`, victim connections, Redis clients, api fds | `6bca930244df47700d9ef2561b72c94766847a590389cf7b84073e1e004dc887` |
+| `EV-S01-T05-035-paused-flood.txt` | P5: flood during a Postgres pause; no lingering backends | `53951afe47ee186fe726344a01df52a022aab87d3aeb6aa863b37655c9e86a4c` |
+| `EV-S01-T05-036-config-and-failure-modes.txt` | P6: startup config errors; 7 runtime failure modes, including `--lifespan off` | `b6b5a2f2c164fee4a4e108ce00d8343e8f8bae7b7277f38cd29ea29c47a6a817` |
+| `EV-S01-T05-037-client-reprs.txt` | P7: engine/Redis `repr`, driver tracebacks with wrong passwords | `99ba45159d9adb17bf8c5c5877caaba3c0107e4b436b6f4ad5d3689f87e0db41` |
+| `EV-S01-T05-038-logging-unconfigured.txt` | P8: default structlog output vs `configure_logging()`; `configure_logging` never called in `src` | `c98841e97201f58ffb6aec3a3c103f78c873d2ef549ee783d9d8797e1e201977` |
+| `EV-S01-T05-039-bandit.txt` | Bandit text runs | `15cbc928adcf259b33611275cd7004103b39a4ea3c9cf755151a4bfcaab2c293` |
+| `EV-S01-T05-040-bandit.json` | Bandit JSON (`src`) | `47c4f52a796d77c2ef574ebfc764300584305972e3e83c4c30c7830c78d03d50` |
+| `EV-S01-T05-041-gitleaks.txt` | Gitleaks working tree, `src`, history | `ab60f58aaf6b848039c8c3e2e81c882359d6f0060d5bfc05558031bc11a92b6d` |
+| `EV-S01-T05-042-tests.txt` | 91 unit tests and 5 integration tests (`test_health.py`) on `aegissoc-sec14` | `f4564a465db74ec94ee0d4f5cc4c6e699fe5f0d55024ddc256be43897c8e6a40` |
+| `EV-S01-T05-043-harness.txt` | All probe scripts with SHA-256, copy-vs-tree diff (renames only), teardown counts | `1d6c896cc95bf621472165ec67fe2b1f8ab88e965624fa836bd8bdc4f97eb796` |
+
+EV-S01-T05-044 and -045 are unused.
+
+### Threat-model change proposals (not applied)
+
+- **T-14:** add "anonymous readiness endpoint fan-out (one DB connection and one Redis connection per request)" as a concrete instance. Mitigations: single-flight or cache in the app (S1-T05-SEC-01), no external exposure of `/health/*` at the edge (S1-T12), the generic limiter (S2-T02). Test: the proposed regression above (in TC-PERF-02 or a new TC-PLAT case).
+- **T-22:** add "readiness failure-class timing" as accepted residual (S1-T05-SEC-05), and "logger not configured at runtime" as a control gap until SEC-02 is closed (TC-SEC-20 addition: under real uvicorn, app log lines are JSON and redacted).
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Open Low/Info |
+|---|---|---|---|---|
+| **S1-T05** | **No blocking findings** | **0** | **1** (SEC-01) | Low: **SEC-02**. Info: **SEC-03, -04, -05, -06**. Carried and re-verified still open: S1-T03-SEC-01 (now reachable from every route under `create_app`), S1-T03-SEC-02 |
+
+**Blockers: no** (nothing is High or above). I recommend fixing SEC-01 in S1-T05 before the PR (single-flight plus a bounded Redis pool is a few lines), and in any case before Sprint 1 closes, with the edge exposure decided in S1-T12. SEC-02 must close before S1-T06 merges. This review approves nothing. QA validation, HC gates and the merge stay with the maintainer.
+
+## S1-T05 re-verification (2026-11-25)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | HEAD `e351396` plus the **uncommitted** S1-T05 change after the fix round: `core/errors.py` (owned framing headers, `problem_response` status restriction), `observability/health.py` (single-flight `HealthChecks.run()`, `RESULT_CACHE_SECONDS = 0.5`, `asyncio.shield`, `REDIS_MAX_CONNECTIONS = 2`), `main.py` (comment), `tests/integration/test_health.py` (`AEGIS_TEST_PROJECT` + host match), unit tests. SHA-256 of the three source files in EV-066 |
+| Date (UTC) | 2026-11-26T02:20Z to 2026-11-26T02:52Z (2026-11-25 local) |
+| Environment | Python 3.12, FastAPI 0.165.0, uvicorn 0.54.0, SQLAlchemy 2.1.9, asyncpg 0.32.0, redis-py 8.1.0; PostgreSQL 16.16 (ssl off, `max_connections` 100), Redis 7.4; Bandit 1.9.4; Gitleaks v8.30.1 (Makefile digest, `--network none`, read-only) |
+| Method | Attack-driven re-test on a copy of the working tree (`git ls-files -co --exclude-standard`) in a new scratchpad subdirectory. Compose project `aegissoc-sec15`, new private `XDG_RUNTIME_DIR`. The only change in the copy is the project rename in the `Makefile` (diff in EV-066). `test_health.py` needed no rename this round. The **real factory** ran under real uvicorn on 127.0.0.1. A second instance reached Postgres through a **stall proxy** I wrote (EV-066). It forwards the Postgres protocol and can freeze the peer at chosen protocol points. A probe factory (real `create_app` plus two header routes; not product code) ran on its own port. Floods, observers and victims each ran in **separate processes**, so client-side event-loop starvation is not mistaken for server behaviour. `aegissoc-test` was not used. `aegissoc-qa15` (QA, running) was not touched. The stale `aegissoc-qa10` was only listed. Everything was torn down (EV-080) |
+| Requirements / threats | AC-PLAT-09, AC-PLAT-10; SR-16, SR-18, SR-20, SR-35; T-14, T-22; D-12; S1-T05-SEC-01..06 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High). **SEC-01 is fixed for S1-T05**: the fan-out is gone. **But the fix introduces S1-T05-SEC-07 (Medium).** The shared round is not bounded in time. A Postgres peer that freezes inside the probe's cleanup (ROLLBACK/close) leaves `/ready` with **no answer for any caller** for as long as the freeze lasts. I reproduced it with a real `docker pause` (EV-070). SEC-04: fixed for every problem+json path, with an Info residual in the bodyless branch (SEC-08). SEC-06: fixed. No regressions.
+
+### SEC-01 by attack (fan-out)
+
+| # | Probe | Result |
+|---|---|---|
+| 1 | 20 / 150 / 300 / 600 concurrent `/ready` × 3 waves (EV-067) | **All 200.** Peak api probe backends in `pg_stat_activity` (sampled every 5 ms): **≤ 1** at every level (previous round: 92 at 150). Probe sessions opened: 2 to 11 per flood, about 1 to 2 per second, whatever the request rate. Redis `connected_clients` (api): **1** before, at peak and after. `total_connections_received` grew by 1 to 4. api open fds: the peak equals the number of HTTP client sockets (36 / 166 / 315 / 616), and they return to the **15 baseline** after every flood (previous round: they stayed at 114) |
+| 2 | Normal app connection during the flood | A fresh `aegis_app` connection + `SELECT 1` every 20 ms, **in its own process**, during the 600-way flood: **718/718 OK, worst 23 ms**. The in-loop victim's 2 `TimeoutError`s at 600 were starvation of my client's event loop (it shares the loop with 600 httpx requests), not server behaviour |
+| 3 | Flood while a dependency is paused (EV-068) | 200 loops for 6 s with Postgres paused, then the same with Redis paused: **every response 503**, none hangs. Each of about 450 requests per run carried its own `X-Request-ID`. **0 mismatches** between the sent id, the header and the body `request_id`. After unpause, the first 200 came after 0.02 s (PG) and 0.44 s (Redis). 0 api backends and 1 Redis client up to 18 s later. A sequential observer in its own process saw the outage **about 1.1 s after `docker pause` completed** (wall-clock aligned, budget 2 s) and 200 on the first request after unpause, with and without a parallel 200-way flood |
+| 4 | Cancellation storms (EV-071) | 100 loops that disconnect after 2 ms (1136 abandoned requests) during healthy operation: a parallel observer got **6963/6963 200, max 26 ms**. A disconnect never cancels or disturbs the shared round (`asyncio.shield` works) |
+| 5 | Cached result served to the wrong caller / leakage | The cache holds only `{check: ok/fail}`, which is the same for every caller by design. `request_id`, `instance` and the headers are built per request, so the id check in #3 found 0 mismatches. Each caller gets a **copy**: mutating the dict returned to one caller does not change the next caller's result (EV-072 §1). Nothing caller-specific or secret is cached |
+| 6 | Roles | Only `aegis_app` client backends during a 200-way flood (EV-076). The probe still uses `build_app_url` and the app password file |
+
+**SEC-01 status: Fixed for S1-T05 (closed for this task).** Residual, as the maintainer decided (SPRINT_01 §S1-T12): do not expose `/api/v1/health/*` at the edge, or rate-limit it there. The generic limiter stays in S2-T02. Note: the bound holds only while each round ends. See SEC-07.
+
+### New finding found by attack: the shared round can wedge (S1-T05-SEC-07)
+
+I froze the Postgres peer at defined protocol points (stall proxy, EV-069). Each probe connection receives 4 `ReadyForQuery` messages: after authentication, after the dialect's per-connection setup, after `SELECT 1` (implicit BEGIN) and after `ROLLBACK`.
+
+| Peer behaviour | `/ready` (sequential observer + 50-way flood, 12 s) |
+|---|---|
+| Blackhole (accepts TCP, never answers; like a paused postmaster) | 503 within **1010 ms**. Correct |
+| Freezes after authentication, before any query (`stall-Z1`) | 503, but after up to **3010 ms**. The 1 s timeout fires, then SQLAlchemy's shielded `terminate()` → `close(timeout=2)` runs. That exceeds the AC-PLAT-09 2 s budget |
+| Freezes after answering `SELECT 1` (`stall-Z3`), after ROLLBACK (`stall-Z4`), or never sends FIN (`nofin`) | **No answer to anyone.** The observer and all 50 flood clients hit their 30 s client timeout. Recovery came only when the peer socket closed: one 0.5 s window of 503, then 200 |
+| **Real Postgres** `docker pause` landing between `SELECT 1` and ROLLBACK (the proxy only widens the window to 0.6 s; EV-070) | **No answer for the whole 30 s pause**, for every caller. Control run, where the pause lands between probes: 503 in about 1 s throughout |
+
+Cause (EV-072): in `ReadinessResources._postgres`, the `async with engine.connect()` exit is `AsyncConnection.__aexit__` → `_run_to_completion(self.close())`. SQLAlchemy 2.1 deliberately shields this, and re-raises a cancellation only after `close()` finishes. The asyncpg adapter's `close()` runs `rollback()` and then `asyncpg.Connection.close()` with **no timeout**. So `asyncio.timeout(1.0)` in `_run_one` cannot end a probe whose cleanup is blocked. A DB-free reproduction with the real `HealthChecks` class and a shielded fake check shows every caller waiting for the one uncancellable round (4 s), not for the timeout. Before the fix, such a hang held only the unlucky request, and new requests opened new connections and got 503 in about 1 s. With single-flight, **one stuck probe is a stuck endpoint**.
+
+Side effects measured: during a wedge, every abandoned anonymous request leaves a parked handler. About 4,360 abandoned requests (100 loops, 100 ms client timeout, 40 s) added **about 4 MB RSS** (about 1 KB each, linear in the request count while the wedge lasts), and fds returned to baseline (EV-071). Graceful shutdown also blocks: 15 s after SIGTERM uvicorn was still "Waiting for connections to close", and it exited only when the peer went away (EV-072 §3). A compose stop grace period would SIGKILL it. The unit test `test_worst_case_timing_fits_the_acceptance_budget` checks only `0.5 + 1.0 ≤ 2` and assumes that a round ends at the timeout. No test uses a check that resists cancellation.
+
+### SEC-04 and SEC-06
+
+| Item | Result |
+|---|---|
+| `problem_response` (EV-073) | `content-type`, `CONTENT-TYPE`, `Content-Length` and `X-REQUEST-ID` in `headers`, and statuses 200, 302, 399 and 600, all raise `ValueError` → generic 500 with no detail. `X-Request-ID` is the caller's valid id. Allowed headers (`X-Extra`, `Cache-Control`) pass. **Fixed** |
+| Handlers with `HTTPException(headers=…)` for problem statuses 400, 401, 404, 418, 429 and 503 | The caller's `Content-Type`, `CONTENT-LENGTH` and `x-Request-Id` are dropped. The body is problem+json, with exactly one `X-Request-ID` (the request's), and `X-Extra` is kept. **Fixed** |
+| Bodyless branch of `_handle_http_exception` (204, 304, 1xx) | The filter is **not** applied: `content-type: text/html` and `content-length: 3` are emitted. uvicorn then raises "Response content shorter than Content-Length" and closes the connection. I saw no desync, and `X-Request-ID` stays single and correct. `HTTPException(100)` is sent as a final `100 Continue`. → SEC-08 (Info) |
+| Header name with trailing whitespace (`"Content-Type "`) | Passes the `k.lower()` filter. uvicorn refuses the name ("Invalid HTTP header name.") and drops the connection without a response. Not exploitable. Part of SEC-08 |
+| SEC-06 (EV-074) | `AEGIS_TEST_PROJECT=aegissoc-qa10` (a stale, **exited** stack, chosen so that a broken guard could not pause anything running) against my PG host: **6 errors, "refusing to pause or stop it"**, raised in the `Stack` fixture before any `docker` mutation. Default `aegissoc-test` (absent): fails closed with "expected exactly one postgres container … got 0". With `AEGIS_TEST_PROJECT=aegissoc-sec15`: **6/6 pass**, including the new burst test. **Fixed** |
+
+### Regressions of what held last round
+
+| Check | Result |
+|---|---|
+| Leakage (EV-076) | `/live`, `/ready` 200/503, 404, 405, HEAD and OPTIONS are unchanged. The 503 during a blackhole has exactly `type,title,status,detail,instance,request_id,checks`, with `Cache-Control: no-store`. No host, port, driver, version or exception text. The log carries the check name and exception class only |
+| `X-Request-ID` | Unchanged: valid ids are echoed. Short, 65-char, non-ASCII, `%0d%0a` and `bad id!!` are replaced by a fresh UUIDv7. VT inside the header → uvicorn 400. With duplicates the first wins. The id is echoed on 503 and 404 |
+| Credentials | `aegis_app` only (EV-076). The Redis password is still passed out-of-URL |
+| Startup on a bad config (EV-077) | Password in URL, forbidden query key, missing, empty or unset `*_FILE`: **exit 3** in each case. The value never appears. The missing-file message shows the path, as before |
+| New constants / helper | `REDIS_MAX_CONNECTIONS = 2` is never approached (1 connection). An over-cap pool would raise and be reported as `fail`, not block. The status restriction is verified (above). After a Redis restart the first round fails once on the dead pooled connection, then recovers within one 0.5 s window. That is within the budgets, so no ID |
+| Tests (EV-074, -075) | Unit: 457 passed with the unmodified Makefile. The 10 tooling failures with the renamed copy Makefile are caused by the rename. Health + errors unit tests: 84 passed. Integration `test_health.py`: 6 passed on `aegissoc-sec15` |
+
+### New findings
+
+| ID | Severity | Location | Ref | Finding | Fix suggestion |
+|---|---|---|---|---|---|
+| S1-T05-SEC-07 | **Medium** | `observability/health.py` `ReadinessResources._postgres` (`async with engine.connect()`) together with `HealthChecks.run()` single-flight; `_run_one` relies on cancellation | T-14 (availability), SR-35, AC-PLAT-09 | The probe's wall-clock bound is not enforced. SQLAlchemy runs the connection close to completion despite cancellation, and the asyncpg close/rollback has no timeout. A Postgres peer that freezes after answering (real `docker pause` in the close window, EV-070), or that never sends FIN, makes the **shared** round hang, so `/ready` answers **nobody** until the peer resumes or the socket dies (no TCP keepalive, so possibly indefinitely). A freeze right after authentication gives 503 only after about 3 s (budget 2 s). While it lasts, anonymous requests accumulate as parked handlers (about 1 KB each, EV-071), and graceful shutdown blocks. Not anonymously triggerable: it needs a dependency or network fault at an unlucky moment, so it does not block. But it is a regression introduced by the SEC-01 fix, under exactly the failure readiness exists to report. Why Medium and not Low: endpoint-wide and unbounded in time, against a per-request hang before the fix | **S1-T05 (recommended before the PR), implementer.** (a) Make `_run_one` enforce the bound: run the check as a task, `asyncio.wait({task}, timeout=…)`; on timeout, `task.cancel()` and return `"fail"` **without awaiting it** (keep a reference, consume its exception in a done-callback). Allow at most one outstanding abandoned probe per check: while one still runs, report `fail` immediately. That keeps the SEC-01 bound (≤ 2 Postgres connections). (b) Make the probe itself cancellable: raw `asyncpg.connect(timeout=…)`, `fetchval("SELECT 1", timeout=…)`, and in `finally` `conn.terminate()` (no graceful round trip), or `close(timeout=…)` with a `terminate()` fallback. This avoids the shielded `AsyncConnection` exit and the implicit ROLLBACK. (a) and (b) together are best. **Tests:** unit, a check whose cleanup ignores cancellation → `run()` returns `fail` within timeout + ε, and a second caller does not wait for the stuck task. Integration, a stall proxy or fake server that stops answering after the query, and after auth → 503 within 2 s. Replace the arithmetic-only budget test. **S1-T12:** uvicorn `--timeout-graceful-shutdown` and the compose `stop_grace_period` |
+| S1-T05-SEC-08 | Info | `core/errors.py` `_handle_http_exception`, bodyless branch (`status in {204, 205, 304}` or `< 200`): `{**(exc.headers or {}), "X-Request-ID": …}` | SR-20, AC-PLAT-10 | SEC-04 residual. Caller `Content-Type`/`Content-Length` from `HTTPException.headers` are still emitted on 204/304/1xx. uvicorn then aborts the response on the length mismatch (EV-073). A header name with trailing whitespace passes the `k.lower()` filter, and uvicorn drops the connection. `HTTPException(100)` becomes a final `100 Continue`. Programming-only, because no route passes untrusted header names | At the next `errors.py` touch: apply the same `_OWNED_HEADERS` filter in the bodyless branch, normalise names with `.strip().lower()`, and map `status < 200` to a 500 problem instead of a 1xx final response. Unit tests |
+
+### Status of the earlier findings
+
+| ID | Status |
+|---|---|
+| S1-T05-SEC-01 (Medium) | **Fixed for S1-T05 / closed for this task** (above). Residual edge exposure / rate limit → S1-T12 (maintainer), generic limiter S2-T02. Its time bound depends on SEC-07 |
+| S1-T05-SEC-02 (Low) | **Deferred by the maintainer to S1-T09, before S1-T06 merges.** Re-confirmed open: `configure_logging()` is still never called in `src` |
+| S1-T05-SEC-03 (Info) | **Deferred to S1-T12** (`--lifespan on`). Partly mitigated: with single-flight and the cache, `Settings()` re-parsing under `--lifespan off` is bounded to one round per window instead of one per request |
+| S1-T05-SEC-04 (Info) | **Fixed** for `problem_response` and the problem+json handlers (all case variants). Residual → SEC-08 (Info) |
+| S1-T05-SEC-05 (Info) | Accepted, unchanged. The cache flattens it for callers inside a window, but the first caller of each round still sees the failure-class timing |
+| S1-T05-SEC-06 (Info) | **Fixed** (EV-074) |
+| S1-T03-SEC-01 (Medium) | **Deferred to S1-T09, before S1-T06 merges.** Re-confirmed open: 12 "Exception in ASGI application" tracebacks on stderr with the exception message in this run (`srv-hdr` log, EV-073) |
+| S1-T03-SEC-02 (Low) | S1-T12. Re-confirmed: the access log still records `?token=SECRETQ` |
+
+### Scanners (raw output in the evidence files)
+
+- **Bandit 1.9.4**, `bandit -r src` (copy; src byte-identical to the working tree): 1460 LOC, **0 issues**, 0 `#nosec`. The three changed files: 439 LOC, 0 issues. Text in EV-078, JSON in EV-079.
+- **Gitleaks v8.30.1** (Makefile digest, `--network none`, repo mounted read-only): `dir /repo` (7.25 MB): **no leaks**. `dir /repo/apps/api/src`: no leaks. `git /repo` (47 commits): no leaks (EV-080). My 15 new evidence files scanned on their own afterwards: **no leaks**. UUIDv7 request ids in EV-072 and EV-076 are replaced by `<uuidv7>`, and the scratchpad path by `<scratchpad>`. Synthetic markers are `SYNTHMARK` / `SECRETQ` only.
+- Not run: Semgrep, pip-audit, Trivy. They are not requested, there is no dependency change (`uv.lock` and `pyproject.toml` are unchanged), and they become CI stages in S1-T13.
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+These files are written outside `docs/security/reviews/` at the caller's request, as in earlier rounds.
+
+| File | Content | SHA-256 |
+|---|---|---|
+| `EV-S01-T05-066-tree-and-harness.txt` | Tree under test, versions, file hashes, copy-vs-tree diff, all probe scripts with SHA-256 | `fce1ae8b27f082c9e399c0b503064b0747bfe87b443a0c20e60603508a261c54` |
+| `EV-S01-T05-067-ready-flood.txt` | Floods 20/150/300/600: backends, sessions, Redis clients, fds, victims | `69c01e0f83e3bd07c6eda7e1f6209ae4bd97c96e734a243237cba4eefd5474c4` |
+| `EV-S01-T05-068-paused-flood.txt` | Floods during PG/Redis pause, per-caller id check, observer timelines | `5da364ea953076d43e49c17bf570c35159048351a60d7c6f4e483094b51937bb` |
+| `EV-S01-T05-069-stall-scenarios.txt` | Stall proxy: hold, stall-Z1/Z3/Z4, nofin, release | `7d21fe65e96e6150c145202db5f04ddb18fa9921bddc18211b819098d3cdc32f` |
+| `EV-S01-T05-070-real-pause-in-close-window.txt` | Real Postgres pause between SELECT 1 and ROLLBACK, plus control | `9fbf04880cd4bb3ba70127e892f22b4f26f4f73dd1ca5f06bbdf52ea84e20f03` |
+| `EV-S01-T05-071-cancellation-storms.txt` | Disconnect storms: during a wedge and when healthy | `a3934301959c702bba7af4c8effd0dfccd1c917178bb4a65d2b7bed311bf74a3` |
+| `EV-S01-T05-072-mechanism-and-shutdown.txt` | DB-free reproduction, SQLAlchemy/asyncpg source excerpts, graceful-shutdown block | `24bc34f978e62ae87ee9bcc36658e8ef9a099ec9e46c804c23992148572f019b` |
+| `EV-S01-T05-073-framing-headers.txt` | SEC-04 wire probes: helper, handlers, bodyless branch, whitespace name | `fa15d057b2d91e4ebf64342f6a7f485dc208fad232ba8170fe708268160a2d54` |
+| `EV-S01-T05-074-sec06-and-integration.txt` | SEC-06 refusal runs; integration 6/6 on `aegissoc-sec15` | `85e0e4a0d4659d0740ad3e0d9648116406d9e28e2ad8d9c4d9e9f368c6eff32d` |
+| `EV-S01-T05-075-unit-tests.txt` | Unit runs (renamed vs unmodified Makefile), health/errors subset | `3ed2759bf58b498de0c3e6d0f8adab053224b50266bfc7646d12934e0b864cce` |
+| `EV-S01-T05-076-wire-regressions.txt` | P1 rerun, 503 during a blackhole, roles under a flood, transient Redis fail | `9b053de535a59e5ab075091e2a01ca8b407ad34358a1c3a3638c1f0d893ce1b8` |
+| `EV-S01-T05-077-startup-config.txt` | Bad-config startup: exit codes, marker hits | `9886981b6c1f7ef1ac176740d11bef116987ae975c53c72b4a7a7d8067edd0d2` |
+| `EV-S01-T05-078-bandit.txt` | Bandit text | `92ef617083e0e13fad50e7903ff5dc404da9c182e1cdb1d667cbd0a6b8f09cf7` |
+| `EV-S01-T05-079-bandit.json` | Bandit JSON (`src`) | `61999a39d5d38ab0703ba6a0f632a02280ca4852a75923c5bb20e960c0b800b4` |
+| `EV-S01-T05-080-gitleaks-and-teardown.txt` | Gitleaks working tree / src / history; teardown counts | `9893f7c8c03fef1dd8bb1f6e1d6f4a8cfb73687314633b05acbf6a9626078810` |
+
+### Threat-model change proposals (not applied)
+
+- **T-14:** update the readiness instance proposed last round. Mitigated in the app by single-flight + cache + bounded Redis pool (SEC-01). Add "a dependency that stops answering mid-session can stall the shared readiness round. Mitigation: hard wall-clock bound per probe that does not depend on cancellation, and at most one abandoned probe per check" (SEC-07). Test: a stall-proxy / non-cooperative-check case in TC-PLAT-07.
+- **T-22:** no change from last round (SEC-05 accepted).
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Open Low/Info |
+|---|---|---|---|---|
+| **S1-T05** | **No blocking findings** | **0** | **1 new** (SEC-07). SEC-01 fixed for this task | Info: **SEC-08** (new), SEC-05 (accepted). Deferred by the maintainer: SEC-02 and S1-T03-SEC-01 → S1-T09 (before S1-T06 merges); SEC-03 and the SEC-01 edge residual → S1-T12; S1-T03-SEC-02 → S1-T12 |
+
+**Blockers: no** (nothing is High or above). I recommend fixing SEC-07 in S1-T05 before the PR. It is a regression introduced by the SEC-01 fix, and the fix is local to `health.py` with a unit test. If the maintainer prefers to defer it, it needs an owner and a deadline before Sprint 1 closes. This review approves nothing. QA validation, HC gates and the merge stay with the maintainer.
+
+## S1-T05 re-verification 2 (2026-11-26)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T04-db-migrations` |
+| Commit | HEAD `e351396` plus the **uncommitted** S1-T05 change after fix round 2: `observability/health.py` (raw asyncpg probe with per-step timeouts and `terminate()`, wall-clock bound via `asyncio.wait` that abandons a stuck probe, at most one abandoned probe per check, bounded `aclose`), `core/errors.py` (owned-header filter in the bodyless branch, `strip().lower()` names, whitespace names dropped, `< 200` → 500 problem), and their tests. SHA-256 of the six files in EV-150 |
+| Date (UTC) | 2026-11-27T01:40Z to 2026-11-27T02:00Z (2026-11-26 local) |
+| Environment | Python 3.12, asyncpg 0.32.0, FastAPI 0.165.0, uvicorn 0.54.0, redis-py 8.1.0, SQLAlchemy 2.1.9; PostgreSQL 16 and Redis 7.4 from the test overlay (ssl off); Bandit 1.9.4; pip-audit (copy venv); Gitleaks v8.30.1 (Makefile digest, `--network none`, read-only) |
+| Method | Attack-driven re-test on a copy of the working tree (`git ls-files -co --exclude-standard`) in a new scratchpad subdirectory (`sec16`). Compose project `aegissoc-sec16`, new private `XDG_RUNTIME_DIR`. The only change in the copy is the project rename in the `Makefile` (diff in EV-150). The six S1-T05 files are byte-identical to the working tree. The **real factory** ran under real uvicorn on 127.0.0.1: one instance direct, one through a rewritten **stall proxy** that freezes the Postgres peer at chosen protocol points, and one probe factory for the headers (not product code). Floods, observers and bursts each ran in their own processes. Real `docker pause` was used for Postgres and Redis. `aegissoc-qa16` (QA, running) and the stale `aegissoc-qa10` were not touched. Torn down afterwards (EV-164) |
+| Requirements / threats | AC-PLAT-09, AC-PLAT-10; SR-16, SR-18, SR-20, SR-35; T-14, T-22; D-12; S1-T05-SEC-01..08 |
+| Producer | security-reviewer agent |
+
+**Status: No blocking findings** (0 Critical, 0 High, 0 Medium open for this task). **SEC-07 is fixed**: every reproduction from the last round now answers 503 in at most about 1 s, the old wedge point no longer delays `/ready` at all, parked handlers no longer accumulate, and shutdown is bounded. **SEC-08 is fixed.** **SEC-01 stays fixed**, and its bound now also holds in time. No new finding needs an ID. There are three Info notes below.
+
+### SEC-07: reproductions
+
+The stall proxy confirms how a raw asyncpg probe uses the protocol. `ReadyForQuery` #1 ends authentication, and #2 answers `SELECT 1`. After that, `terminate()` sends nothing, so there is no ROLLBACK or close handshake left to freeze in.
+
+| # | Probe | Last round | This round |
+|---|---|---|---|
+| 1 | Blackhole (`hold`) (EV-151) | 503 in 1010 ms | **503 throughout, observer max 807 ms**; recovery on the first request after release |
+| 2 | Freeze in the middle of authentication (`stall-first`, new) | — | **503 throughout, max 806 ms** |
+| 3 | Freeze after auth: the query is sent and never answered (`stall-Z1`) | 503 after up to 3010 ms (over budget) | **503 throughout, max 812 ms**. The asyncpg CancelRequest connection opened after the 0.8 s query timeout is closed with the probe |
+| 4 | Freeze right after answering `SELECT 1` (`stall-Z2`, the old wedge point); `nofin` | **No answer to anyone** for the whole hold | **200 throughout, observer max 16 ms.** The probe already has its answer and `terminate()` never waits on the peer |
+| 5 | Real `docker pause` of Postgres under an observer and a 50-way flood, 15 s (EV-152) | 30 s with no answer when the pause hit the close window | 503 is reported **≤ about 0.93 s after `pause-done`** (wall-clock aligned), observer max 804 ms. 200 resumes within about 0.1 s of unpause. api sockets to Postgres: **≤ 1** at every sample |
+| 6 | Real pause landing **between auth and query** (proxy holds the query bytes for 0.6 s, pause issued in that window) | — | Same shape: 503, **max 809 ms**, ≤ 1 socket, fds back to baseline |
+| 7 | Real pause of Redis, 15 s | — | 503, **max 1004 ms**, recovery 0.09 s after unpause; ≤ 1 Redis socket |
+| 8 | Burst during a freeze: 20/150/300/600 simultaneous raw-socket requests × 3 waves (EV-153) | — | **All 503, worst 1030 ms at 600** (p50 62 to 981 ms). Peak sockets to dependencies **2** (1 pooled Redis + 1 probe). fds 614 at peak (HTTP clients), **15 baseline** one second after the last wave |
+| 9 | Cancellation storm during a freeze: 100 loops, 100 ms client timeout, 30 s (EV-154) | +4 MB RSS for ~4,360 abandoned requests (handlers parked) | **4,200 abandoned, RSS flat** (101,932 kB before and after). A parallel observer got **10,551/10,551 503, max 804 ms**. fds back to 15 |
+| 10 | Graceful shutdown (SIGTERM) during a freeze (EV-155) | Still waiting 15 s after SIGTERM | **0.20 s** (PG paused + 50-way flood), **0.68 s** (PG paused, one request in flight: it still got its 503 first), **0.20 s** (stall-Z1 + flood). "Application shutdown complete", no traceback |
+
+In-process with the real classes (EV-157):
+
+- A check that **ignores cancellation for 3 s**, 30 rounds × 200 concurrent callers with a quarter of the callers cancelled, cache 0: worst round **1003 ms**, **at most 1** abandoned probe, and **at most 1 concurrent invocation** of the stuck check. Later rounds report `fail` at once (`ProbeStuck`) and start nothing. Once the probe ends, it is reaped (abandoned 0) and the next round probes again.
+- The real `ReadinessResources` against a paused Postgres, 40 rounds × 100 callers with random cancellation: worst round **806 ms**. **No probe is ever abandoned**, because asyncpg's own 0.8 s step timeout fires before the 1.0 s bound and `terminate()` unwinds at once. fds stay bounded (7 → 8 → 7), 0 sockets left to :5432.
+- `aclose()` with a probe in flight on a frozen peer: **2 ms**, and fds are back to baseline one second later. `HealthChecks.aclose(0.5)` with a non-cooperative probe returns at once. Its callers get `CancelledError`, which happens only at shutdown.
+
+The unit tests now include the cases I asked for: a probe that ignores cancellation fails within timeout + ε, at most one abandoned probe per check, exceptions are consumed, and `aclose` stays bounded with a stuck probe. The integration tests now cover a frozen peer at three points and a peer that freezes after answering. **9/9 pass** on `aegissoc-sec16` (EV-160).
+
+**SEC-07 status: Fixed.** The S1-T12 item (uvicorn `--timeout-graceful-shutdown` and compose `stop_grace_period`) is now only defence in depth, not a condition for closing this finding.
+
+### SEC-01: fan-out (regression check, EV-156)
+
+Healthy stack, 20/150/300/600 concurrent × 3 waves: **all 200**. Peak api probe backends **≤ 1**. Redis clients: 1 per api instance, unchanged before, at peak and after (`total_connections_received` +0 to +3). api fds peak at the number of HTTP client sockets (36/166/316/616) and **return to the 15 baseline** after every flood. A separate-process victim opening a fresh `aegis_app` connection every 20 ms during the 600 flood: **395/395 OK, worst 15 ms**. Throughput and latency match the last round (client-bound). Rows 5 to 9 above show the bound also holds during a freeze. **SEC-01 status: Fixed for S1-T05** (edge residual → S1-T12, as decided).
+
+### New asyncpg probe: review
+
+| Item | Result |
+|---|---|
+| Credentials (EV-158) | Synthetic password marker in the password file, against the real server (wrong password), a refused port, and `ssl=require`/`verify-full` against an ssl-off server. The marker is **absent** from the log output, from `str`/`repr`/full traceback of the raised exception (`InvalidPasswordError`, `ConnectionRefusedError`, `ConnectionError`, `ClientConfigurationError`), from `repr`/`str` of the URL (`***`), and from `repr`/`vars` of `ReadinessResources`, `_Clients` and `HealthChecks`. The log carries the check name and exception class only. The real throwaway passwords appear in **none** of the server logs. No "never retrieved" or "Task was destroyed" lines. The password is passed to `asyncpg.connect` as a keyword, never as a DSN string |
+| ssl allow-list | The kwargs passed to asyncpg are `host, port, user, password, database, ssl, timeout`, with `ssl` taken verbatim from the validated URL (`'verify-full'` in the spy). `ssl=require` and `ssl=verify-full` against a plaintext server **fail closed** (no fallback). `ssl=disable/prefer/allow`, a repeated `ssl`, and `sslmode=disable` are all refused by `Settings()`. Without an `ssl` key, asyncpg's default applies, exactly as on the previous SQLAlchemy path (no change in exposure) |
+| `terminate()` | 20 connect/terminate cycles: the socket fd is released and `ss` shows 0 sockets to :5432 immediately (`is_closed()` true). With a query pending on a **paused** server, the socket is gone 50 ms after `terminate()` and the pending query fails with `ConnectionDoesNotExistError`. `terminate()` also cancels asyncpg's CancelRequest tasks (`_clean_tasks`, source read in the venv) |
+| Abandoned tasks | Bounded at one per check under 200-way concurrency with cancellation (above). They are kept by a strong reference and reaped by a done-callback that consumes the exception. An abandoned non-cooperative probe holds at most its own resources. With the real probes, none is abandoned in practice. For Redis, one abandoned ping plus one new ping fit the pool cap of 2, and I saw no `fail` caused by pool exhaustion |
+| Roles | The probe still connects as `aegis_app` via `build_app_url`. No new dependency: `asyncpg` was already a direct dependency in `pyproject.toml`, and `uv.lock` is unchanged |
+
+### SEC-08 (EV-159)
+
+Each probe was followed by a second request on the **same** keep-alive connection, to show whether the connection survives.
+
+| Case | Result |
+|---|---|
+| `HTTPException(204/205/304, headers={Content-Type, CONTENT-LENGTH, x-Request-Id, X-Extra})` | Owned headers **dropped**. One `X-Request-ID` (the caller's), `X-Extra` kept. 205 carries `content-length: 0`. The connection **survives** (last round: uvicorn aborted the connection on the length mismatch) |
+| Whitespace names in `HTTPException.headers` (`" Content-Type"`, `"Content-Length\t"`, `"X-Request-ID "`, `"X-Extra "`) on 400/503/204/304/100 | All **dropped**. A normal `X-Kept` is kept. The connection survives |
+| `HTTPException(100/101/199)` | **500 problem+json** (`internal-error`, fixed detail), one `X-Request-ID`, and the connection survives. Logged as `http_exception_invalid_status` with the status and path only (last round: a final `100 Continue`) |
+| `problem_response` with `" content-type"`, `"Content-Type "`, `"X-Request-ID\t"`, any case of the owned names, status 199/200/302/399/600 | `ValueError` → generic 500, no detail. Allowed headers pass on 503 |
+
+**SEC-08 status: Fixed.** The residual is Info note 1 below.
+
+### Info notes (no ID; not blocking)
+
+1. **Header names with characters that are not valid token characters are not filtered** (`core/errors.py` `_without_owned`). An inner space (`{"Content Type": …}`) passes the filter, and uvicorn then refuses the name and drops the connection with no response (EV-159 `/excinner`). This is the same class as the old trailing-whitespace case, programming-only, and I saw no desync. Suggestion: at the next `errors.py` touch, drop any name that does not match the RFC 9110 `token` grammar.
+2. **A non-cooperative probe can outlive shutdown** (`HealthChecks.aclose`). `aclose` waits at most `grace` and then returns, by design. A probe that ignored cancellation would keep running until the loop closes. Both real probes are cooperative (measured above), so this applies only to future checks. Keep the "probes must honour cancellation" rule in the docstring for later checks (S1-T09 onward).
+3. **Log attribution of a shared round**: `health.check.failed` carries the `request_id` of the request that started the round, not of every caller that received its result. This does not matter for security. Mention it if `/ready` logs are ever used for per-request correlation.
+
+### Status of all S1-T05 findings
+
+| ID | Status |
+|---|---|
+| S1-T05-SEC-01 (Medium) | **Fixed for S1-T05**, re-verified at 20/150/300/600 and during freezes (EV-153, -156). Edge residual → S1-T12 (maintainer), generic limiter S2-T02 |
+| S1-T05-SEC-02 (Low) | **Open, deferred by the maintainer to S1-T09** (before S1-T06 merges). Re-confirmed: `configure_logging()` is still never called in `src` |
+| S1-T05-SEC-03 (Info) | **Deferred to S1-T12** (`--lifespan on`). Unchanged |
+| S1-T05-SEC-04 (Info) | **Fixed** (residual SEC-08 now fixed too) |
+| S1-T05-SEC-05 (Info) | **Accepted**, unchanged (failure-class timing; the cache flattens it within a window) |
+| S1-T05-SEC-06 (Info) | **Fixed**. Not re-attacked this round: the guard in `Stack.__init__` is unchanged, the two new frozen-peer tests use the same guarded `stack` fixture and an in-test proxy, and 9/9 pass on `aegissoc-sec16` |
+| S1-T05-SEC-07 (Medium) | **Fixed** (above) |
+| S1-T05-SEC-08 (Info) | **Fixed** (above); inner-space residual is Info note 1 |
+| S1-T03-SEC-01 (Medium) | **Deferred to S1-T09, before S1-T06 merges.** Re-confirmed open: 16 tracebacks on stderr in the probe-factory log (EV-159) |
+
+### Scanners (raw output in the evidence files)
+
+- **Bandit 1.9.4**, `bandit -r src` (copy; src byte-identical): 1,560 LOC, **0 issues**, 0 `#nosec` (EV-161 text, EV-162 JSON).
+- **pip-audit** on `uv export --frozen` of `apps/api` (80 pinned packages, `--strict --no-deps`): **No known vulnerabilities found**. It queried the public advisory service with package names and versions only (EV-163).
+- **Gitleaks v8.30.1** (Makefile digest, `--network none`, repo read-only, `--redact`): working tree (7.87 MB) **no leaks**, `apps/api/src` no leaks, history (47 commits) no leaks. The 15 new evidence files, scanned on their own, have no leaks (EV-164). UUIDv7 request ids are replaced by `<uuidv7>` and the scratchpad path by `<scratchpad>`. The only synthetic marker is `SYNTHMARK`.
+- Not run: Semgrep and Trivy. They were not requested, there is no dependency or image change, and they become CI stages in S1-T13.
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+These files are written outside `docs/security/reviews/` at the caller's request, as in earlier rounds.
+
+| File | Content | SHA-256 |
+|---|---|---|
+| `EV-S01-T05-150-tree-and-harness.txt` | Tree under test, versions, file hashes, copy-vs-tree diff, all probe scripts with SHA-256 | `5a9dd526495f0c0ed5d2bf54a1313b57d7c28f9967e2c2eb1efc9f310b2fea4d` |
+| `EV-S01-T05-151-stall-scenarios.txt` | Stall proxy: hold, stall-first, stall-Z1/Z2/Z3, nofin; proxy log summary | `cf460f0ded6159c74f9e1b9b5dbe52bf95bad09c50a5eb2b583019369a40a628` |
+| `EV-S01-T05-152-real-pause.txt` | Real pause: Postgres, Postgres between auth and query, Redis | `c42401956e616be9ec8de01d5e284f3c8ce8d09d4ba1b8500635d306195c29c2` |
+| `EV-S01-T05-153-burst-during-freeze.txt` | 20/150/300/600 raw-socket bursts during a Postgres pause | `24651969bb10a817fc84371919105b8670439b32f8c3a72db1143569398ac674` |
+| `EV-S01-T05-154-cancellation-storm-freeze.txt` | Disconnect storm during a pause; RSS, fds, observer | `040d83ced5ea6dde9a323494f6b2bc55e9a398dadfe1dca721b3ae44f217251a` |
+| `EV-S01-T05-155-shutdown-during-freeze.txt` | SIGTERM during a freeze, three cases, server logs | `53673025cc117b2fbc966c87b5a4698810a070f2717f150f3ceaa8d68dd763e5` |
+| `EV-S01-T05-156-sec01-floods.txt` | SEC-01 floods 20/150/300/600 and separate-process victim | `109ed64b54c7927ddeec83f63f9f1637cb121c9b56158ee55272f2fbecebb676` |
+| `EV-S01-T05-157-abandoned-probe-cap.txt` | Abandoned-probe cap, concurrency/cancellation, fds, `aclose` bounds | `f3a557c6026c6079c99cf3769f52fe29c0da320fa75688253232a30f84b4b36b` |
+| `EV-S01-T05-158-credentials-ssl-terminate.txt` | Marker-password leakage checks, ssl allow-list, asyncpg kwargs, `terminate()` | `e67293729e43b0c4930eb14863a5b08c88eaf079664508eacf848adcc804107d` |
+| `EV-S01-T05-159-sec08-framing-headers.txt` | SEC-08 wire probes with keep-alive follow-up; server log excerpt | `8ae0e68d1ec8f79cb57b186cca01a196348b30735e13a81deaee709ccc3dad48` |
+| `EV-S01-T05-160-tests.txt` | Unit (renamed vs unmodified Makefile, health/errors subset), integration 9/9 | `428c0b66d5c76e406f3078205318d86053b45984a6103737a04680819292461f` |
+| `EV-S01-T05-161-bandit.txt` | Bandit text | `d40a43e55fe8c7d53778151326d61b8e0aacb1b3d4998670a5c7023c71d233f5` |
+| `EV-S01-T05-162-bandit.json` | Bandit JSON (`src`) | `8168d6afac0596a56fabbf175f7afa7b964e343a66aa165604cddb1e4486bd12` |
+| `EV-S01-T05-163-pip-audit.txt` | pip-audit on the locked requirements | `9d82d394381df8211d05a28a97b6c60d811dd67d11496fd1fbbda2f63500a81b` |
+| `EV-S01-T05-164-gitleaks-and-teardown.txt` | Gitleaks working tree / src / history; teardown counts | `4077bfad77b9b4dcb158ae78fee1e1ccd489973cb4c82296b6935b30c5ff4f0d` |
+
+Tests (EV-160): health + errors unit **99 passed**. Full unit suite: **472 passed** with the unmodified Makefile. With the renamed copy Makefile, 10 tooling tests fail because they assert the `aegissoc-test` lock names; that is expected from the rename, as last round.
+
+### Threat-model change proposals (not applied)
+
+- **T-14:** record the readiness instance as mitigated. Single-flight, the 0.5 s cache and the Redis pool cap of 2 bound connections (SEC-01). A per-probe wall-clock bound that does not wait on cancellation, at most one abandoned probe per check, and a cleanup-free Postgres probe (`terminate()`) bound time (SEC-07). Test reference: the frozen-peer integration tests in `test_health.py`. Residual: edge exposure / rate limit (S1-T12).
+- **T-22:** no change (SEC-05 accepted).
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Open Low/Info |
+|---|---|---|---|---|
+| **S1-T05** | **No blocking findings** | **0** | **0 open** (SEC-01 and SEC-07 fixed) | Info notes 1 to 3 (no ID). Accepted: SEC-05. Deferred by the maintainer: SEC-02 and S1-T03-SEC-01 → S1-T09 (before S1-T06 merges); SEC-03 and the SEC-01 edge residual → S1-T12; S1-T03-SEC-02 → S1-T12 |
+
+**Blockers: no.** From a security standpoint, nothing in S1-T05 stands in the way of the PR. This review approves nothing. QA validation, HC gates and the merge stay with the maintainer.

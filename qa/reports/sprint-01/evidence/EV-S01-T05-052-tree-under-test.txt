@@ -1,0 +1,30 @@
+# EV-S01-T05-052 tree under test (re-validation 1), 2026-11-26T03:02:15Z
+HEAD=e351396
+ M apps/api/src/aegissoc/core/errors.py
+ M apps/api/src/aegissoc/main.py
+ M apps/api/src/aegissoc/observability/health.py
+ M apps/api/tests/unit/core/test_core_errors.py
+ M docs/DECISIONS.md
+ M docs/security/reviews/open-findings.md
+ M docs/security/reviews/sprint-01.md
+ M docs/sprints/SPRINT_01.md
+?? apps/api/tests/integration/test_health.py
+?? apps/api/tests/unit/observability/
+--- sha256 of files under test
+d817c8ad7782987c40452c2af2e1c9e8c06fd120233d4a1dacfd5559d5eff3f8  apps/api/src/aegissoc/core/errors.py
+b7748f8ecdd8dfc9a57174352caeba86b87a8e99470a7f14097b2f38cc08531d  apps/api/src/aegissoc/main.py
+ef333fdba9b92401ffd65b212bf5b9ac1ec88cd0338e5bc6a4c85b1634eb0786  apps/api/src/aegissoc/observability/health.py
+3e14096ea52686319102fee3f6ef2860c2af3bdfb8623dd785c2dfc300ce7aec  apps/api/tests/unit/core/test_core_errors.py
+e412fe5415b181306f3fe3de06f48e8ac9371da985738ba55dbc1ce2a133f0cc  apps/api/tests/unit/observability/test_observability_health.py
+6135c593d8d4beac9827ff30adc6f9075cd6ed0d3eb8ebc2d9c459f8a62173f4  apps/api/tests/integration/test_health.py
+--- cmp against the scratch copy used (orig)
+same apps/api/src/aegissoc/core/errors.py
+same apps/api/src/aegissoc/main.py
+same apps/api/src/aegissoc/observability/health.py
+same apps/api/tests/unit/core/test_core_errors.py
+same apps/api/tests/unit/observability/test_observability_health.py
+same apps/api/tests/integration/test_health.py
+--- sed copy differs from orig only here:
+Somente em /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/apps/api: .import_linter_cache
+Os arquivos /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/sed/infrastructure/compose/compose.test.yaml e /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/infrastructure/compose/compose.test.yaml são diferentes
+Os arquivos /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/sed/Makefile e /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/orig/Makefile são diferentes

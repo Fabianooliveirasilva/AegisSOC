@@ -1,0 +1,27 @@
+# EV-S01-T05-034 P4: anonymous /ready flood vs Postgres max_connections (100) and Redis/api resources
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+flood conc=20 rounds=3 total=60 in 0.4s (140 req/s); p50=87ms p99=210ms
+  /ready status codes: {200: 60}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 60}
+  peak aegis_app backends (pg_stat_activity): 11 (max_connections=100, 3 reserved)
+  victim fresh aegis_app connections during flood: {'ok': 11}
+  api fds_after=33 connected_clients:20
+flood conc=60 rounds=3 total=180 in 1.3s (138 req/s); p50=277ms p99=459ms
+  /ready status codes: {200: 180}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 180}
+  peak aegis_app backends (pg_stat_activity): 61 (max_connections=100, 3 reserved)
+  victim fresh aegis_app connections during flood: {'ok': 16}
+  api fds_after=66 connected_clients:53
+flood conc=150 rounds=3 total=450 in 6.1s (74 req/s); p50=1062ms p99=3034ms
+  /ready status codes: {503: 55, 200: 395}
+  /ready checks: {"{'postgres': 'fail', 'redis': 'ok'}": 55, "{'postgres': 'ok', 'redis': 'ok'}": 395}
+  peak aegis_app backends (pg_stat_activity): 92 (max_connections=100, 3 reserved)
+  victim fresh aegis_app connections during flood: {'ok': 36, 'TooManyConnectionsError': 2}
+  api fds_after=108 connected_clients:95
+flood conc=300 rounds=3 total=900 in 10.9s (82 req/s); p50=1705ms p99=3722ms
+  /ready status codes: {503: 223, 200: 676, 'RemoteProtocolError': 1}
+  /ready checks: {"{'postgres': 'fail', 'redis': 'fail'}": 156, "{'postgres': 'fail', 'redis': 'ok'}": 49, "{'postgres': 'ok', 'redis': 'ok'}": 676, "{'postgres': 'ok', 'redis': 'fail'}": 18}
+  peak aegis_app backends (pg_stat_activity): 30 (max_connections=100, 3 reserved)
+  victim fresh aegis_app connections during flood: {'ok': 45, 'ConnectionError': 6, 'TimeoutError': 1}
+  api fds_after=114 connected_clients:101

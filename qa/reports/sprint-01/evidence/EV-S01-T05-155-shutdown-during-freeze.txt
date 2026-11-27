@@ -1,0 +1,49 @@
+# EV-S01-T05-155 Graceful shutdown (SIGTERM) during a freeze: fresh instance per case, real factory under real uvicorn
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# Previous round (EV-S01-T05-072 section 3): still 'Waiting for connections to close' 15 s after SIGTERM.
+
+=== shutdown case pg-paused-flood (port 18603, pid ok=yes)
+  SIGTERM -> exit: .1960 s
+  client: flood conc=50 8.0s: {503: 197, 'ReadError': 3, 'ConnectError': 8594} max_latency=1357ms
+  server log (access lines collapsed):
+    INFO:     Started server process [68770]
+    INFO:     Waiting for application startup.
+    INFO:     Application startup complete.
+    INFO:     Uvicorn running on http://127.0.0.1:18603 (Press CTRL+C to quit)
+    2026-11-26 22:48:13 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+    2026-11-26 22:48:14 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+    INFO:     Shutting down
+    INFO:     Waiting for application shutdown.
+    INFO:     Application shutdown complete.
+    INFO:     Finished server process [68770]
+    access lines: 198
+=== shutdown case pg-paused-single (port 18603, pid ok=yes)
+  SIGTERM -> exit: .6788 s
+  client: 503 application/problem+json {"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"One or more dependencies are unavailable.","instance":"/api/v1/health/ready","request_id":"<uuidv7>","checks":{"postgres":"fail","redis":"ok"}} 828ms
+  server log (access lines collapsed):
+    INFO:     Started server process [69372]
+    INFO:     Waiting for application startup.
+    INFO:     Application startup complete.
+    INFO:     Uvicorn running on http://127.0.0.1:18603 (Press CTRL+C to quit)
+    INFO:     Shutting down
+    INFO:     Waiting for connections to close. (CTRL+C to force quit)
+    2026-11-26 22:48:23 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+    INFO:     Waiting for application shutdown.
+    INFO:     Application shutdown complete.
+    INFO:     Finished server process [69372]
+    access lines: 2
+=== shutdown case proxy-stall-Z1 (port 18604, pid ok=yes)
+  SIGTERM -> exit: .1969 s
+  client: flood conc=50 8.0s: {503: 190, 'ConnectError': 8556} max_latency=1340ms
+  server log (access lines collapsed):
+    INFO:     Started server process [69775]
+    INFO:     Waiting for application startup.
+    INFO:     Application startup complete.
+    INFO:     Uvicorn running on http://127.0.0.1:18604 (Press CTRL+C to quit)
+    2026-11-26 22:48:25 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+    2026-11-26 22:48:27 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError request_id=<uuidv7>
+    INFO:     Shutting down
+    INFO:     Waiting for application shutdown.
+    INFO:     Application shutdown complete.
+    INFO:     Finished server process [69775]
+    access lines: 191

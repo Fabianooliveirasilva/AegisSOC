@@ -1,0 +1,24 @@
+# EV-S01-T05-153 Raw-socket bursts (20/150/300/600 simultaneous connections x 3 waves) during a real Postgres pause (port 18601)
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# api_sockets_to_deps = api sockets to :5432 or :6379 (1 is the pooled Redis connection).
+
+=== burst during a postgres freeze (port 18601)
+  [before] api rss_kB=89840 fds=15 api_sockets_to_deps=1 est_http=0
+  paused at 22:45:51.658
+  wave 1: conc=20 {'503': 20} p50=805ms p99=806ms max=806ms wave_wall=0.81s
+  wave 2: conc=20 {'503': 20} p50=7ms p99=12ms max=12ms wave_wall=0.02s
+  wave 3: conc=20 {'503': 20} p50=862ms p99=863ms max=864ms wave_wall=0.87s
+  wave 1: conc=150 {'503': 150} p50=24ms p99=45ms max=46ms wave_wall=0.07s
+  wave 2: conc=150 {'503': 150} p50=834ms p99=841ms max=841ms wave_wall=0.86s
+  wave 3: conc=150 {'503': 150} p50=17ms p99=30ms max=30ms wave_wall=0.05s
+  wave 1: conc=300 {'503': 300} p50=849ms p99=861ms max=861ms wave_wall=0.90s
+  wave 2: conc=300 {'503': 300} p50=36ms p99=62ms max=62ms wave_wall=0.10s
+  wave 3: conc=300 {'503': 300} p50=905ms p99=921ms max=921ms wave_wall=0.96s
+  wave 1: conc=600 {'503': 600} p50=964ms p99=993ms max=993ms wave_wall=1.07s
+  wave 2: conc=600 {'503': 600} p50=62ms p99=928ms max=928ms wave_wall=1.00s
+  wave 3: conc=600 {'503': 600} p50=981ms p99=1030ms max=1030ms wave_wall=1.14s
+  peak during bursts: fds=614 sockets_to_deps=2 est_http=568 rss_kB=100712
+  [1 s after last burst (still paused)] api rss_kB=100712 fds=15 api_sockets_to_deps=1 est_http=0
+  unpaused
+  first after unpause: 200 application/json {"status":"ok","checks":{"postgres":"ok","redis":"ok"}} 36ms
+  [after] api rss_kB=100712 fds=15 api_sockets_to_deps=1 est_http=0

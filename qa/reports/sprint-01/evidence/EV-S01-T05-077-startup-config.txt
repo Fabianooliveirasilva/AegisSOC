@@ -1,0 +1,9 @@
+# EV-S01-T05-077 Startup with a bad configuration (real uvicorn, lifespan on by default)
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# serve.sh with one override each; SYNTHMARK is a synthetic marker standing in for a secret value; marker_hits = occurrences in the whole server output.
+[pw-in-url] exit=3 marker_hits=0 last:   Value error, AEGIS_DATABASE_URL must not contain a password; use AEGIS_DATABASE_PASSWORD_FILE [type=value_error]     For further information visit https://errors.pydantic.dev/2.14/v/value_error
+[missing-file] exit=3 marker_hits=1 last:   Value error, AEGIS_DATABASE_PASSWORD_FILE: secret file <scratchpad>/work/does-not-exist-SYNTHMARK cannot be read: No su
+[empty-file] exit=3 marker_hits=0 last:   Value error, AEGIS_REDIS_PASSWORD_FILE: secret file <scratchpad>/work/empty_pw is empty or only whitespace [type=value_
+[bad-query] exit=3 marker_hits=0 last:   Value error, AEGIS_DATABASE_URL query string is restricted to an allow-list (allowed keys: ssl) [type=value_error]     For further information visit https://errors.pydantic.dev/2.14/v/value_error
+[unset-file] exit=3 marker_hits=0 last:   Value error, AEGIS_DATABASE_PASSWORD_FILE: secret file . is not a regular file [type=value_error]     For further information visit https://errors.pydantic.dev/2.14/v/value_error
+# missing-file: the single hit is the marker placed in the FILE PATH (a path, not a value), as in the previous round.

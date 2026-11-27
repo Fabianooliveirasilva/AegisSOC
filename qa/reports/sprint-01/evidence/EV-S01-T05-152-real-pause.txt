@@ -1,0 +1,74 @@
+# EV-S01-T05-152 Real docker pause during load: Postgres (direct), Postgres landing between auth and query (proxy delayc-Z1), Redis
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# Observer offsets are request START times relative to 'observer t0 wall'. Wall-clock alignment, run 1: pause-done 833.258 - t0 832.325 = 0.93 s; first 503 request started at 1.05 s (0.12 s after pause-done) and took <= 804 ms, so the outage was reported <= ~0.93 s after the pause. Run 2 (pause landed while the probe's query bytes were held by the proxy, i.e. the query reached a frozen server): same shape, max 809 ms. Redis: max 1004 ms.
+# Flood max latencies (1.6-1.9 s) are measured in a 50-way httpx client process and include client-side scheduling; the raw-socket bursts in EV-153 measure 600-way server latency at <= 1030 ms.
+
+=== real pause aegissoc-sec16-postgres-1 for 15s, port 18601, trigger=now
+  [before] api rss_kB=89040 fds=15 api_sockets_to_pg=0 est_http=0
+  pause-issued  1795743833.220331855
+  pause-done    1795743833.258444208
+  unpause-issued 1795743848.262129522
+  unpause-done  1795743848.317517516
+  observer t0 wall=1795743832.325
+  observer n=7255 max_latency=804ms
+    t=0.03s status=200 n=942 max=13ms
+    t=1.05s status=503 n=3962 max=804ms
+    t=15.36s status=200 n=2351 max=623ms
+  flood conc=50 19.0s: {200: 733, 503: 1306} max_latency=1798ms
+  [t+1s] api rss_kB=89220 fds=66 api_sockets_to_pg=0 est_http=51
+  [t+3s] api rss_kB=89756 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+5s] api rss_kB=89776 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+7s] api rss_kB=89784 fds=66 api_sockets_to_pg=0 est_http=51
+  [t+9s] api rss_kB=89784 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+11s] api rss_kB=89788 fds=66 api_sockets_to_pg=0 est_http=51
+  [t+13s] api rss_kB=89788 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+15s] api rss_kB=89792 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+17s] api rss_kB=89808 fds=66 api_sockets_to_pg=0 est_http=51
+  [after (+2s)] api rss_kB=89808 fds=15 api_sockets_to_pg=0 est_http=0
+
+=== real pause aegissoc-sec16-postgres-1 for 15s, port 18602, trigger=delay
+  [before] api rss_kB=89864 fds=15 api_sockets_to_pg=0 est_http=0
+  pause-issued  1795743867.763711095
+  pause-done    1795743867.806845579
+  unpause-issued 1795743882.811233680
+  unpause-done  1795743882.847030739
+  observer t0 wall=1795743866.708
+  observer n=8011 max_latency=809ms
+    t=0.03s status=200 n=918 max=12ms
+    t=1.05s status=503 n=4440 max=809ms
+    t=15.37s status=200 n=2653 max=773ms
+  flood conc=50 19.0s: {200: 765, 503: 1369} max_latency=1609ms
+  [t+1s] api rss_kB=89864 fds=66 api_sockets_to_pg=0 est_http=51
+  [t+3s] api rss_kB=89864 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+5s] api rss_kB=89864 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+7s] api rss_kB=89868 fds=66 api_sockets_to_pg=0 est_http=51
+  [t+9s] api rss_kB=89876 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+11s] api rss_kB=89876 fds=66 api_sockets_to_pg=0 est_http=51
+  [t+13s] api rss_kB=89876 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+15s] api rss_kB=89876 fds=67 api_sockets_to_pg=1 est_http=51
+  [t+17s] api rss_kB=89876 fds=66 api_sockets_to_pg=0 est_http=51
+  [after (+2s)] api rss_kB=89876 fds=15 api_sockets_to_pg=0 est_http=0
+
+=== real pause aegissoc-sec16-redis-1 for 15s, port 18601, trigger=now
+  [before] api rss_kB=89808 fds=15 api_sockets_to_pg_or_redis=1 est_http=0
+  pause-issued  1795743909.514859003
+  pause-done    1795743909.559769514
+  unpause-issued 1795743924.562999092
+  unpause-done  1795743924.596677535
+  observer t0 wall=1795743908.622
+  observer n=7492 max_latency=1004ms
+    t=0.03s status=200 n=985 max=11ms
+    t=1.04s status=503 n=4087 max=1004ms
+    t=16.06s status=200 n=2420 max=12ms
+  flood conc=50 19.0s: {200: 707, 503: 1257} max_latency=1855ms
+  [t+1s] api rss_kB=89808 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [t+3s] api rss_kB=89812 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [t+5s] api rss_kB=89816 fds=65 api_sockets_to_pg_or_redis=0 est_http=51
+  [t+7s] api rss_kB=89820 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [t+9s] api rss_kB=89832 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [t+11s] api rss_kB=89840 fds=65 api_sockets_to_pg_or_redis=0 est_http=51
+  [t+13s] api rss_kB=89840 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [t+15s] api rss_kB=89840 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [t+17s] api rss_kB=89840 fds=66 api_sockets_to_pg_or_redis=1 est_http=51
+  [after (+2s)] api rss_kB=89840 fds=15 api_sockets_to_pg_or_redis=1 est_http=0
+

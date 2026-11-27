@@ -1,0 +1,91 @@
+# 064
+# T04 regression: db_s1t04 on a fresh qa15 stack, sed copy (2 expected sed artefacts), then the two Makefile-text files on the unmodified copy
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+qui 26 nov 2026 02:52:29 UTC
+........................................................................ [  9%]
+.........F......................................................F....... [ 18%]
+........................................................................ [ 27%]
+........................................................................ [ 36%]
+........................................................................ [ 46%]
+........................................................................ [ 55%]
+........................................................................ [ 64%]
+........................................................................ [ 73%]
+........................................................................ [ 83%]
+........................................................................ [ 92%]
+............................................................             [100%]
+=================================== FAILURES ===================================
+__________ test_lock_held_by_another_run_refuses_before_any_sub_make ___________
+
+cyc = <function cyc.<locals>.run at 0x7cb643b974c0>
+tmp_path = PosixPath('/tmp/pytest-of-fabiano/pytest-168/test_lock_held_by_another_run_0')
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_lock_held_by_another_run_refuses_before_any_sub_make(
+        cyc, tmp_path: Path
+    ) -> None:
+        """QA-S1T04-024: the guard takes the lock first; with it held, nothing runs (no up, no down, no uv)."""
+        import subprocess as sp
+    
+        rt = tmp_path / "run"
+        rt.mkdir(mode=0o700, exist_ok=True)
+        holder = sp.Popen(["flock", str(rt / ".aegissoc-test.lock"), "sleep", "20"])
+        time.sleep(0.5)
+        try:
+            rc, _, err, log, left = cyc()
+        finally:
+            holder.kill()
+            holder.wait()
+>       assert rc != 0 and LOCK_LINE in err and log == "" and left == []
+E       AssertionError: assert (2 != 0 and 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' in 'make: *** [Makefile:149: test-db-migrate-cycle] Error 99\n')
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:105: AssertionError
+________ test_marker_with_fd9_on_the_free_lock_takes_it_and_serialises _________
+
+tmp_path = PosixPath('/tmp/pytest-of-fabiano/pytest-168/test_marker_with_fd9_on_the_fr0')
+
+    @pytest.mark.req("SR-16")
+    def test_marker_with_fd9_on_the_free_lock_takes_it_and_serialises(
+        tmp_path: Path,
+    ) -> None:
+        """Exploratory: a caller who opens fd 9 on the lock file themselves while nobody holds it is accepted, but only
+        because the guard then holds the lock itself (flock -n 9 succeeded): exclusion is preserved, not bypassed."""
+        import subprocess as sp
+    
+        env, rt, log = _marker_rig(tmp_path)
+        lock = rt / ".aegissoc-test.lock"
+        lock.touch()
+        r = sp.run(
+            [
+                "sh",
+                "-c",
+                'exec 9>"$0"; exec "$@"',
+                str(lock),
+                "make",
+                "--no-print-directory",
+                "-C",
+                str(ROOT),
+                "test-db-down",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+>       assert r.returncode == 0, r.stderr
+E       AssertionError: test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry
+E         make: *** [Makefile:104: test-db-down] Error 1
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['sh', '-c', 'exec 9>"$0"; exec "$@"', '/tmp/pytest-of-fabiano/pytest-168/test_marker_with_fd9_o...e test-db-migrate-cycle and needs its held lock; unset it and retry\nmake: *** [Makefile:104: test-db-down] Error 1\n').returncode
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:442: AssertionError
+=========================== short test summary info ============================
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_lock_held_by_another_run_refuses_before_any_sub_make
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_marker_with_fd9_on_the_free_lock_takes_it_and_serialises
+2 failed, 778 passed in 218.32s (0:03:38)
+exit=1
+## unmodified copy, the two files
+........................................................................ [ 62%]
+...........................................                              [100%]
+115 passed in 60.24s (0:01:00)

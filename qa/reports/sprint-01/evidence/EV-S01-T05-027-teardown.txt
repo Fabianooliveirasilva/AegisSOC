@@ -1,0 +1,15 @@
+2026-11-26T02:04:39Z
+ Volume aegissoc-qa14_pg_data  Removed
+ Volume aegissoc-qa14_redis_data  Removed
+ Network aegissoc-qa14_app_net  Removed
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/xdg/aegissoc-qa14-secrets
+--- containers/volumes/networks for qa14:
+0
+0
+0
+--- private XDG dir:
+.aegissoc-qa14.lock
+.aegissoc-sec14.lock
+--- other projects (not touched):
+aegissoc-qa10-postgres-1 Exited (0) 24 hours ago
+aegissoc-qa10-redis-1 Exited (0) 24 hours ago

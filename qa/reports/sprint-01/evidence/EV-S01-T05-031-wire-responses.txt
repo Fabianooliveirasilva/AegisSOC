@@ -1,0 +1,240 @@
+# EV-S01-T05-031 P1: wire responses (live, ready, 404, 405, HEAD, OPTIONS, X-Request-ID validation/echo/injection)
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+=== GET /api/v1/health/live extra=b'' (7 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: 01a21574-a1ec-7d42-b2df-96ecbb339514
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/ready extra=b'' (17 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 55
+content-type: application/json
+x-request-id: 01a21574-a1f0-747e-bc1b-98a1935c470e
+connection: close
+
+{"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
+
+=== GET /api/v1/health/nope?token=SECRETQ extra=b'' (1 ms)
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+content-length: 191
+content-type: application/problem+json
+x-request-id: 01a21574-a201-757c-91d0-805dad5a88ff
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/api/v1/health/nope","request_id":"01a21574-a201-757c-91d0-805dad5a88ff"}
+
+=== POST /api/v1/health/live extra=b'' (1 ms)
+HTTP/1.1 405 Method Not Allowed
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+allow: GET
+content-length: 204
+content-type: application/problem+json
+x-request-id: 01a21574-a202-7706-994d-8d14eaa3c92a
+connection: close
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":405,"detail":"Method Not Allowed","instance":"/api/v1/health/live","request_id":"01a21574-a202-7706-994d-8d14eaa3c92a"}
+
+=== HEAD /api/v1/health/live extra=b'' (0 ms)
+HTTP/1.1 405 Method Not Allowed
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+allow: GET
+content-length: 204
+content-type: application/problem+json
+x-request-id: 01a21574-a203-7b4a-ba41-63e80c98bb22
+connection: close
+
+
+
+=== OPTIONS /api/v1/health/live extra=b'' (0 ms)
+HTTP/1.1 405 Method Not Allowed
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+allow: GET
+content-length: 204
+content-type: application/problem+json
+x-request-id: 01a21574-a204-78c8-a5d7-55f2c7625d66
+connection: close
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":405,"detail":"Method Not Allowed","instance":"/api/v1/health/live","request_id":"01a21574-a204-78c8-a5d7-55f2c7625d66"}
+
+=== GET /api/v1/health/ready?x=1&x=2 extra=b'' (10 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 55
+content-type: application/json
+x-request-id: 01a21574-a205-7909-b165-10811a26b478
+connection: close
+
+{"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
+
+=== GET /%3Cscript%3Ealert(1)%3C/script%3E extra=b'' (1 ms)
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+content-length: 198
+content-type: application/problem+json
+x-request-id: 01a21574-a20e-731a-9469-a1145e09fdb7
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/<script>alert(1)</script>","request_id":"01a21574-a20e-731a-9469-a1145e09fdb7"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh-1234\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: abcdefgh-1234
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: short\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: 01a21574-a20f-7191-bddb-b7932b45c0ac
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: 01a21574-a210-78bc-a28d-db6e8e956bde
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh\x0bSet-Cookie: x=1\r\n' (0 ms)
+HTTP/1.1 400 Bad Request
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+content-type: text/plain; charset=utf-8
+content-length: 30
+connection: close
+
+Invalid HTTP request received.
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh%0d%0aSet-Cookie:x\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: 01a21574-a211-7a1c-9582-c76ebbdb38f6
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: bad id!!\r\nX-Request-ID: goodgood-1\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: 01a21574-a212-74e1-bbc5-bdd7869e4ac6
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: goodgood-1\r\nX-Request-ID: goodgood-2\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: goodgood-1
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh\xe9\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: 01a21574-a213-7710-9863-a415a40c415b
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/ready extra=b'X-Request-ID: 01234567-aaaa\r\n' (11 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 55
+content-type: application/json
+x-request-id: 01234567-aaaa
+connection: close
+
+{"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
+
+=== GET /api/v1/health/nope extra=b'X-Request-ID: 01234567-bbbb\r\n' (1 ms)
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 01:24:54 GMT
+server: uvicorn
+content-length: 168
+content-type: application/problem+json
+x-request-id: 01234567-bbbb
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/api/v1/health/nope","request_id":"01234567-bbbb"}
+
+==== uvicorn stdout/stderr
+INFO:     Started server process [146459]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:18414 (Press CTRL+C to quit)
+INFO:     127.0.0.1:43984 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43996 - "GET /api/v1/health/ready HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44010 - "GET /api/v1/health/nope?token=SECRETQ HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:44018 - "POST /api/v1/health/live HTTP/1.1" 405 Method Not Allowed
+INFO:     127.0.0.1:44022 - "HEAD /api/v1/health/live HTTP/1.1" 405 Method Not Allowed
+INFO:     127.0.0.1:44024 - "OPTIONS /api/v1/health/live HTTP/1.1" 405 Method Not Allowed
+INFO:     127.0.0.1:44032 - "GET /api/v1/health/ready?x=1&x=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44034 - "GET /%3Cscript%3Ealert%281%29%3C/script%3E HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:44046 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44050 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44056 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+WARNING:  Invalid HTTP request received.
+INFO:     127.0.0.1:44084 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44096 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44100 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44110 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44112 - "GET /api/v1/health/ready HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44120 - "GET /api/v1/health/nope HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:37098 - "GET /api/v1/health/ready HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37098 - "GET /api/v1/health/ready HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37098 - "GET /api/v1/health/ready HTTP/1.1" 200 OK

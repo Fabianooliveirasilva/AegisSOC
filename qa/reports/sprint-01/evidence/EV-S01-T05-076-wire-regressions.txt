@@ -1,0 +1,245 @@
+# EV-S01-T05-076 Regressions: wire responses and X-Request-ID handling (P1 rerun), 503 body during a blackhole, probe roles under a flood, transient Redis fail after restart
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# p1.py is the previous round's script (EV-S01-T05-043), unchanged; api 18501. Fresh UUIDv7 request ids are replaced with <uuidv7>.
+
+=== GET /api/v1/health/live extra=b'' (4 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/ready extra=b'' (13 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 55
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
+
+=== GET /api/v1/health/nope?token=SECRETQ extra=b'' (1 ms)
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+content-length: 191
+content-type: application/problem+json
+x-request-id: <uuidv7>
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/api/v1/health/nope","request_id":"<uuidv7>"}
+
+=== POST /api/v1/health/live extra=b'' (1 ms)
+HTTP/1.1 405 Method Not Allowed
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+allow: GET
+content-length: 204
+content-type: application/problem+json
+x-request-id: <uuidv7>
+connection: close
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":405,"detail":"Method Not Allowed","instance":"/api/v1/health/live","request_id":"<uuidv7>"}
+
+=== HEAD /api/v1/health/live extra=b'' (1 ms)
+HTTP/1.1 405 Method Not Allowed
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+allow: GET
+content-length: 204
+content-type: application/problem+json
+x-request-id: <uuidv7>
+connection: close
+
+
+
+=== OPTIONS /api/v1/health/live extra=b'' (2 ms)
+HTTP/1.1 405 Method Not Allowed
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+allow: GET
+content-length: 204
+content-type: application/problem+json
+x-request-id: <uuidv7>
+connection: close
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":405,"detail":"Method Not Allowed","instance":"/api/v1/health/live","request_id":"<uuidv7>"}
+
+=== GET /api/v1/health/ready?x=1&x=2 extra=b'' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 55
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
+
+=== GET /%3Cscript%3Ealert(1)%3C/script%3E extra=b'' (1 ms)
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+content-length: 198
+content-type: application/problem+json
+x-request-id: <uuidv7>
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/<script>alert(1)</script>","request_id":"<uuidv7>"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh-1234\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: abcdefgh-1234
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: short\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh\x0bSet-Cookie: x=1\r\n' (1 ms)
+HTTP/1.1 400 Bad Request
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+content-type: text/plain; charset=utf-8
+content-length: 30
+connection: close
+
+Invalid HTTP request received.
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh%0d%0aSet-Cookie:x\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: bad id!!\r\nX-Request-ID: goodgood-1\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: goodgood-1\r\nX-Request-ID: goodgood-2\r\n' (1 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: goodgood-1
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/live extra=b'X-Request-ID: abcdefgh\xe9\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+
+=== GET /api/v1/health/ready extra=b'X-Request-ID: 01234567-aaaa\r\n' (0 ms)
+HTTP/1.1 200 OK
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 55
+content-type: application/json
+x-request-id: 01234567-aaaa
+connection: close
+
+{"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
+
+=== GET /api/v1/health/nope extra=b'X-Request-ID: 01234567-bbbb\r\n' (0 ms)
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 02:47:20 GMT
+server: uvicorn
+content-length: 168
+content-type: application/problem+json
+x-request-id: 01234567-bbbb
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/api/v1/health/nope","request_id":"01234567-bbbb"}
+
+
+--- 503 during a blackhole (api 18502, stall proxy in hold mode; Redis on this instance still had its pre-restart pooled connection, see below)
+HTTP/1.1 503 Service Unavailable
+date: Thu, 26 Nov 2026 02:47:43 GMT
+server: uvicorn
+cache-control: no-store
+content-length: 258
+content-type: application/problem+json
+x-request-id: client-id-0503
+connection: close
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"One or more dependencies are unavailable.","instance":"/api/v1/health/ready","request_id":"client-id-0503","checks":{"postgres":"fail","redis":"fail"}}
+
+--- roles of all client backends, sampled every 2 ms during a 200-way /ready flood on 18501 (p_roles.py; own sampler excluded)
+flood: flood conc=200 6.0s: {200: 474}
+client backends seen (role, application_name): samples = {('aegis_app', ''): 10}
+
+--- transient: right after the integration test stopped/started Redis, the first /ready round on 18501 failed once
+--- (one ConnectionError on the pooled connection that died with the server), cached 0.5 s, then 200 again; one api
+--- connection to Redis afterwards (no pool leak, cap 2 not reached)
+200 {'postgres': 'ok', 'redis': 'ok'} 66ms
+200 {'postgres': 'ok', 'redis': 'ok'} 52ms
+200 {'postgres': 'ok', 'redis': 'ok'} 50ms
+200 {'postgres': 'ok', 'redis': 'ok'} 44ms
+200 {'postgres': 'ok', 'redis': 'ok'} 43ms
+health.check.failed counts in the 18501 log over the whole session (check, error_class):
+     14 check=postgres error_class=TimeoutError
+      1 check=redis error_class=ConnectionError
+      7 check=redis error_class=TimeoutError
+api sockets to Redis afterwards: ESTAB 172.20.0.1:34756 172.20.0.2:6379   (one)

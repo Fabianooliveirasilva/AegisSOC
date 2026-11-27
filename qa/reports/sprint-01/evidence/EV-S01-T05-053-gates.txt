@@ -1,0 +1,22 @@
+# 053
+# unmodified copy, apps/api: uv run ruff check . / ruff format --check . / mypy / lint-imports
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+$ uv run ruff check .
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+60 files already formatted
+exit=0
+$ uv run mypy
+Success: no issues found in 59 source files
+exit=0
+$ uv run lint-imports
+
+aegissoc.core imports no other aegissoc package KEPT
+platform.auth layers (api > service > repository > models > schemas) KEPT
+platform.audit layers (api > service > models > schemas) KEPT
+Only platform.auth touches platform.auth models and repository KEPT
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+exit=0

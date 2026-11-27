@@ -1,0 +1,26 @@
+# EV-S01-T05-080 Gitleaks (working tree, src, history) and teardown
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+
+# image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f (Makefile GITLEAKS_IMG), --network none, repository mounted read-only
+
+$ gitleaks dir /repo --redact --no-banner -v
+2:48AM INF scanned ~7251848 bytes (7.25 MB) in 3.61s
+2:48AM INF no leaks found
+exit=0
+
+$ gitleaks dir /repo/apps/api/src --redact --no-banner -v
+2:48AM INF scanned ~178425 bytes (178.43 KB) in 47ms
+2:48AM INF no leaks found
+exit=0
+
+$ gitleaks git /repo --redact --no-banner -v
+2:48AM INF 47 commits scanned.
+2:48AM INF scanned ~4634239 bytes (4.63 MB) in 2.89s
+2:48AM INF no leaks found
+exit=0
+
+--- teardown (make test-db-down on the copy with the private XDG_RUNTIME_DIR; probe servers and the stall proxy stopped first)
+containers=0 volumes=0 networks=0
+secrets dir present: no
+probe listeners left (18501-18509, 15432): 0
+aegissoc-test was not started, used or touched; aegissoc-qa15 (QA) was not touched; aegissoc-qa10 only read via docker ps (exited).

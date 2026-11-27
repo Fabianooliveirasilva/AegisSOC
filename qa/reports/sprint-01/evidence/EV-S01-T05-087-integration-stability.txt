@@ -1,0 +1,42 @@
+# 087
+# stability: tests/integration/test_health.py, 3 full runs then 6 runs of the 3 frozen-peer tests (-k frozen_postgres or freezes_after), fresh stack aegissoc-qa16, tree copy of HEAD e351396 + uncommitted S1-T05 (re-validation 2)
+# cmd: uv run pytest tests/integration/test_health.py [-k ...] -q -p no:cacheprovider --no-cov
+2026-11-27T01:40:05Z
+.........                                                                [100%]
+9 passed in 33.82s
+2026-11-27T01:40:40Z
+.........                                                                [100%]
+9 passed in 33.71s
+2026-11-27T01:41:15Z
+.........                                                                [100%]
+9 passed in 33.58s
+2026-11-27T01:41:49Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.74s
+aegis_app backends after run: Password for user aegis_owner: 
+aegis_app backends after run: psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: fe_sendauth: no password supplied
+2026-11-27T01:42:01Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.91s
+aegis_app backends after run: Password for user aegis_owner: 
+aegis_app backends after run: psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: fe_sendauth: no password supplied
+2026-11-27T01:42:13Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.96s
+aegis_app backends after run: Password for user aegis_owner: 
+aegis_app backends after run: psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: fe_sendauth: no password supplied
+2026-11-27T01:42:25Z
+...                                                                      [100%]
+3 passed, 6 deselected in 11.01s
+aegis_app backends after run: Password for user aegis_owner: 
+aegis_app backends after run: psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: fe_sendauth: no password supplied
+2026-11-27T01:42:37Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.92s
+aegis_app backends after run: Password for user aegis_owner: 
+aegis_app backends after run: psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: fe_sendauth: no password supplied
+2026-11-27T01:42:49Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.88s
+aegis_app backends after run: Password for user aegis_owner: 
+aegis_app backends after run: psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: fe_sendauth: no password supplied

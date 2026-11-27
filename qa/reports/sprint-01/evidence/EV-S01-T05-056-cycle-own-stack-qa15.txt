@@ -1,0 +1,131 @@
+# 056
+# own stack aegissoc-qa15, private XDG: AEGIS_TEST_LOCK_WAIT=60 AEGIS_TEST_PROJECT=aegissoc-qa15 make test-db-migrate-cycle (sed copy; 02:25Z)
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+test-db: throwaway secrets in /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/xdg/aegissoc-qa15-secrets (dir mode 700; files readable by the container UID, never printed)
+ Network aegissoc-qa15_app_net  Creating
+ Network aegissoc-qa15_app_net  Created
+ Volume aegissoc-qa15_pg_data  Creating
+ Volume aegissoc-qa15_pg_data  Created
+ Volume aegissoc-qa15_redis_data  Creating
+ Volume aegissoc-qa15_redis_data  Created
+ Container aegissoc-qa15-redis-1  Creating
+ Container aegissoc-qa15-postgres-1  Creating
+ Container aegissoc-qa15-redis-1  Created
+ Container aegissoc-qa15-postgres-1  Created
+ Container aegissoc-qa15-redis-1  Starting
+ Container aegissoc-qa15-postgres-1  Starting
+ Container aegissoc-qa15-postgres-1  Started
+ Container aegissoc-qa15-redis-1  Started
+ Container aegissoc-qa15-postgres-1  Waiting
+ Container aegissoc-qa15-redis-1  Waiting
+ Container aegissoc-qa15-postgres-1  Healthy
+ Container aegissoc-qa15-redis-1  Healthy
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/sed/apps/api/.venv/bin/python
+rootdir: /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/sed/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 82 items
+
+tests/integration/test_audit_immutability.py::test_app_can_select_and_insert_audit_rows PASSED [  1%]
+tests/integration/test_audit_immutability.py::test_app_cannot_update_delete_or_truncate_audit_log[UPDATE public.audit_log SET action = 'tampered.row'] PASSED [  2%]
+tests/integration/test_audit_immutability.py::test_app_cannot_update_delete_or_truncate_audit_log[DELETE FROM public.audit_log] PASSED [  3%]
+tests/integration/test_audit_immutability.py::test_app_cannot_update_delete_or_truncate_audit_log[TRUNCATE public.audit_log] PASSED [  4%]
+tests/integration/test_audit_immutability.py::test_triggers_block_a_non_owner_even_if_grants_were_wrong[UPDATE public.audit_log SET action = 'tampered.row'-UPDATE denied] PASSED [  6%]
+tests/integration/test_audit_immutability.py::test_triggers_block_a_non_owner_even_if_grants_were_wrong[DELETE FROM public.audit_log-DELETE denied] PASSED [  7%]
+tests/integration/test_audit_immutability.py::test_triggers_block_a_non_owner_even_if_grants_were_wrong[TRUNCATE public.audit_log-TRUNCATE denied] PASSED [  8%]
+tests/integration/test_audit_immutability.py::test_owner_direct_dml_is_permitted_by_design PASSED [  9%]
+tests/integration/test_audit_immutability.py::test_purge_refuses_a_cutoff_inside_the_90_day_floor PASSED [ 10%]
+tests/integration/test_audit_immutability.py::test_purge_deletes_only_older_rows_and_writes_a_summary_row PASSED [ 12%]
+tests/integration/test_audit_immutability.py::test_purge_works_in_batches PASSED [ 13%]
+tests/integration/test_audit_immutability.py::test_purge_execute_is_limited_to_the_app_and_owner_roles PASSED [ 14%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE TABLE public.evil (id int)] PASSED [ 15%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE FUNCTION public.evil() RETURNS int LANGUAGE sql AS 'SELECT 1'] PASSED [ 17%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE SCHEMA evil] PASSED [ 18%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.users ADD COLUMN evil int] PASSED [ 19%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log ADD COLUMN evil int] PASSED [ 20%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP TABLE public.audit_log] PASSED [ 21%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP TABLE public.users] PASSED [ 23%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP FUNCTION public.aegis_purge_audit_before(timestamptz)] PASSED [ 24%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP TRIGGER audit_log_immutable ON public.audit_log] PASSED [ 25%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[statement9] PASSED [ 26%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[statement10] PASSED [ 28%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE EXTENSION pgcrypto] PASSED [ 29%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log DISABLE TRIGGER audit_log_immutable] PASSED [ 30%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log DISABLE TRIGGER ALL] PASSED [ 31%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log OWNER TO aegis_app] PASSED [ 32%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER FUNCTION public.aegis_purge_audit_before(timestamptz) SECURITY INVOKER] PASSED [ 34%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET session_replication_role = replica] PASSED [ 35%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET SESSION session_replication_role = 'replica'] PASSED [ 36%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET ROLE aegis_owner] PASSED [ 37%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET SESSION AUTHORIZATION aegis_owner] PASSED [ 39%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET SESSION AUTHORIZATION postgres] PASSED [ 40%]
+tests/integration/test_audit_immutability.py::test_search_path_hijack_does_not_change_what_the_purge_does PASSED [ 41%]
+tests/integration/test_audit_immutability.py::test_app_cannot_grant_itself_more_privileges PASSED [ 42%]
+tests/integration/test_audit_immutability.py::test_statement_timeout_is_not_a_security_boundary PASSED [ 43%]
+tests/integration/test_audit_immutability.py::test_app_cannot_create_temp_objects_by_default PASSED [ 45%]
+tests/integration/test_audit_immutability.py::test_app_supplied_id_and_occurred_at_are_overridden PASSED [ 46%]
+tests/integration/test_audit_immutability.py::test_app_cannot_pre_claim_ids_or_break_later_inserts PASSED [ 47%]
+tests/integration/test_audit_immutability.py::test_app_cannot_write_the_reserved_purge_action PASSED [ 48%]
+tests/integration/test_audit_immutability.py::test_app_cannot_disable_or_drop_the_insert_guard PASSED [ 50%]
+tests/integration/test_audit_immutability.py::test_insert_guard_still_applies_when_replication_role_is_attempted PASSED [ 51%]
+tests/integration/test_audit_immutability.py::test_owner_inserts_keep_their_own_id_and_timestamp PASSED [ 52%]
+tests/integration/test_audit_immutability.py::test_purge_summary_row_is_not_backdated_by_a_long_transaction PASSED [ 53%]
+tests/integration/test_audit_immutability.py::test_action_check_accepts_valid_and_rejects_everything_else[app] PASSED [ 54%]
+tests/integration/test_audit_immutability.py::test_action_check_accepts_valid_and_rejects_everything_else[owner] PASSED [ 56%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[AUDIT.RETENTION.PURGE] PASSED [ 57%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[Audit.Retention.Purge] PASSED [ 58%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[ audit.retention.purge] PASSED [ 59%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\n] PASSED [ 60%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\taudit.retention.purge] PASSED [ 62%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\r] PASSED [ 63%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\r\n Audit.Retention.PURGE \t] PASSED [ 64%]
+tests/integration/test_db_session_and_models.py::test_engine_connects_as_the_app_role_with_a_15s_statement_timeout PASSED [ 65%]
+tests/integration/test_db_session_and_models.py::test_dependency_commits_on_success_and_rolls_back_on_error PASSED [ 67%]
+tests/integration/test_db_session_and_models.py::test_models_round_trip_and_database_checks_apply PASSED [ 68%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[ab-analyst-ck_users_username_format] PASSED [ 69%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-analyst-ck_users_username_format] PASSED [ 70%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[Upper.Case-analyst-ck_users_username_format] PASSED [ 71%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[bad name-analyst-ck_users_username_format] PASSED [ 73%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[good.name-superuser-ck_users_role] PASSED [ 74%]
+tests/integration/test_db_session_and_models.py::test_username_and_email_are_unique_case_insensitively PASSED [ 75%]
+tests/integration/test_db_session_and_models.py::test_commit_happens_before_the_response_and_a_failing_commit_is_not_a_200 PASSED [ 76%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[] PASSED [ 78%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ ] PASSED [ 79%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\t] PASSED [ 80%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\n] PASSED [ 81%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ \r\n\t ] PASSED [ 82%]
+tests/integration/test_db_session_and_models.py::test_email_check_accepts_null_and_a_real_address PASSED [ 84%]
+tests/integration/test_health.py::test_ready_and_live_are_200_when_the_stack_is_up PASSED [ 85%]
+tests/integration/test_health.py::test_postgres_unavailable_gives_503_within_2s_and_recovers_within_5s PASSED [ 86%]
+tests/integration/test_health.py::test_redis_stopped_gives_503_within_2s_and_restart_gives_200_within_5s PASSED [ 87%]
+tests/integration/test_health.py::test_responses_during_an_outage_contain_no_hostnames_or_versions PASSED [ 89%]
+tests/integration/test_health.py::test_refused_connections_fail_fast PASSED [ 90%]
+tests/integration/test_health.py::test_a_burst_of_ready_requests_keeps_backend_and_redis_connections_bounded PASSED [ 91%]
+tests/integration/test_migration_cycle.py::test_upgrade_assert_downgrade_assert_upgrade_assert PASSED [ 92%]
+tests/integration/test_migration_cycle.py::test_models_match_the_migrated_schema PASSED [ 93%]
+tests/integration/test_migration_cycle.py::test_migration_refuses_to_run_without_the_owner_password PASSED [ 95%]
+tests/integration/test_migration_cycle.py::test_downgrade_refuses_when_tables_hold_rows_and_echoes_no_data PASSED [ 96%]
+tests/integration/test_migration_cycle.py::test_downgrade_proceeds_with_the_explicit_opt_in PASSED [ 97%]
+tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log] PASSED [ 98%]
+tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[users] PASSED [100%]
+
+============================= 82 passed in 56.91s ==============================
+test-db-migrate-cycle: OK (============================= 82 passed in 56.91s ==============================)
+ Container aegissoc-qa15-redis-1  Stopping
+ Container aegissoc-qa15-postgres-1  Stopping
+ Container aegissoc-qa15-redis-1  Stopped
+ Container aegissoc-qa15-redis-1  Removing
+ Container aegissoc-qa15-redis-1  Removed
+ Container aegissoc-qa15-postgres-1  Stopped
+ Container aegissoc-qa15-postgres-1  Removing
+ Container aegissoc-qa15-postgres-1  Removed
+ Volume aegissoc-qa15_redis_data  Removing
+ Volume aegissoc-qa15_pg_data  Removing
+ Network aegissoc-qa15_app_net  Removing
+ Volume aegissoc-qa15_redis_data  Removed
+ Volume aegissoc-qa15_pg_data  Removed
+ Network aegissoc-qa15_app_net  Removed
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/xdg/aegissoc-qa15-secrets
+exit=0

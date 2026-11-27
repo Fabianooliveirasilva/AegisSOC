@@ -1,0 +1,19 @@
+# EV-S01-T05-041 Gitleaks (pinned image from Makefile, --network none)
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+# Gitleaks, image ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f, --network none, working tree (tracked+untracked, read-only mount) of e351396 + uncommitted S1-T05 diff
+$ docker run --rm --network none -v "$PWD:/repo:ro" <img> dir /repo --redact --no-banner
+1:29AM INF scanned ~6635771 bytes (6.64 MB) in 2.3s
+1:29AM INF no leaks found
+exit=0
+
+$ ... dir /repo/apps/api/src --redact --no-banner
+1:29AM INF scanned ~171978 bytes (171.98 KB) in 36.6ms
+1:29AM INF no leaks found
+exit=0
+
+$ ... git /repo (history) --redact --no-banner
+1:29AM INF 47 commits scanned.
+1:29AM INF scanned ~4634239 bytes (4.63 MB) in 2.09s
+1:29AM INF no leaks found
+exit=0

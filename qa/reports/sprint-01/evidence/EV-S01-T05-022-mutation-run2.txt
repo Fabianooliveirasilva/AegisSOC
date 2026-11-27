@@ -1,0 +1,15 @@
+H14 {'killed': True, 'first_failure': 'test_pause_hang_503_within_2s_and_200_within_5s_same_app_three_cycles[pg]', 'summary': '1 failed, 120 passed in 41.14s'}
+H15 {'killed': False, 'first_failure': '', 'summary': '126 passed, 1 skipped, 1 xfailed in 84.77s (0:01:24)'}
+H16 {'killed': False, 'first_failure': '', 'summary': '126 passed, 1 skipped, 1 xfailed in 84.77s (0:01:24)'}
+H17 {'killed': False, 'first_failure': '', 'summary': '126 passed, 1 skipped, 1 xfailed in 84.77s (0:01:24)'}
+H18 {'killed': True, 'first_failure': 'test_real_ready_200_body', 'summary': '1 failed, 119 passed in 32.66s'}
+H19 {'killed': True, 'first_failure': 'test_real_ready_200_body', 'summary': '1 failed, 119 passed in 32.71s'}
+H21 {'killed': False, 'first_failure': '', 'summary': '126 passed, 1 skipped, 1 xfailed in 84.91s (0:01:24)'}
+H22 {'killed': True, 'first_failure': 'test_resources_start_is_idempotent_and_aclose_closes_both_clients', 'summary': '1 failed, 103 passed in 6.65s'}
+H23 {'killed': True, 'first_failure': 'test_resources_start_is_idempotent_and_aclose_closes_both_clients', 'summary': '1 failed, 103 passed in 6.66s'}
+H24 {'killed': True, 'first_failure': 'test_resources_start_is_idempotent_and_aclose_closes_both_clients', 'summary': '1 failed, 103 passed in 6.66s'}
+H25 {'killed': False, 'first_failure': '', 'summary': '126 passed, 1 skipped, 1 xfailed in 84.75s (0:01:24)'}
+H28 {'killed': True, 'first_failure': 'test_503_detail_is_a_fixed_sentence_not_a_dump_of_the_results', 'summary': '1 failed, 95 passed in 6.58s'}
+E07 {'killed': True, 'first_failure': 'test_problem_response_type_and_title_match_the_handlers_for_the_same_status[400]', 'summary': '1 failed, 83 passed in 6.54s'}
+E08 {'killed': True, 'first_failure': 'test_problem_response_caller_headers_pass_through_but_cannot_override_request_id', 'summary': '1 failed, 94 passed in 6.57s'}
+A05 {'killed': True, 'first_failure': 'test_resources_start_is_idempotent_and_aclose_closes_both_clients', 'summary': '1 failed, 103 passed in 6.65s'}

@@ -1,0 +1,98 @@
+# EV-S01-T05-069 Stall-proxy scenarios: a Postgres peer that stops answering at different protocol points (hold, stall-Z1, stall-Z3, stall-Z4, nofin)
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# api 18502 reaches Postgres through stallproxy.py (EV-066). Per probe connection the server sends 4 ReadyForQuery: #1 after auth, #2 after the dialect's per-connection setup, #3 after SELECT 1 (implicit BEGIN), #4 after ROLLBACK. Observer = sequential client in its own process, 30 s per-request timeout; flood = 50 concurrent loops in its own process. 'released' = proxy back to pass + SIGUSR1 (closes the held client sockets, i.e. the peer finally goes away).
+
+--- baseline (pass)
+=== mode=pass hold=3s
+  [before] api rss_kB=87864 fds=15 est_client_conns=0 proxy_held_or_open=0
+  observer t0 wall=1795660574.662
+  observer n=1446 max_latency=24ms
+    t=0.05s status=200 n=1446 max=24ms
+  [end of hold (flood still finishing)] api rss_kB=88440 fds=65 est_client_conns=50 proxy_held_or_open=0
+  flood conc=50 3.0s: {200: 415}
+  [after flood] api rss_kB=88440 fds=15 est_client_conns=0 proxy_held_or_open=0
+  released (mode=pass, SIGUSR1) at 23:36:18.096
+  observer t0 wall=1795660578.249
+  observer n=2439 max_latency=22ms
+    t=0.04s status=200 n=2439 max=22ms
+  [after-release] api rss_kB=88440 fds=15 est_client_conns=0 proxy_held_or_open=0
+
+--- attack modes, 12 s each
+=== mode=hold hold=12s
+  [before] api rss_kB=88440 fds=15 est_client_conns=0 proxy_held_or_open=0
+  observer t0 wall=1795660589.263
+  observer n=1694 max_latency=1010ms
+    t=0.04s status=503 n=1694 max=1010ms
+  [end of hold (flood still finishing)] api rss_kB=89312 fds=66 est_client_conns=50 proxy_held_or_open=1
+  flood conc=50 12.0s: {503: 782}
+  [after flood] api rss_kB=89308 fds=15 est_client_conns=0 proxy_held_or_open=0
+  released (mode=pass, SIGUSR1) at 23:36:42.487
+  observer t0 wall=1795660602.662
+  observer n=2667 max_latency=24ms
+    t=0.05s status=503 n=86 max=5ms
+    t=0.16s status=200 n=2581 max=24ms
+  [after-release] api rss_kB=89308 fds=15 est_client_conns=0 proxy_held_or_open=0
+=== mode=stall-Z1 hold=12s
+  [before] api rss_kB=89308 fds=15 est_client_conns=0 proxy_held_or_open=0
+  observer t0 wall=1795660607.762
+  observer n=741 max_latency=3010ms
+    t=0.05s status=503 n=741 max=3010ms
+  [end of hold (flood still finishing)] api rss_kB=89452 fds=15 est_client_conns=0 proxy_held_or_open=0
+  flood conc=50 12.0s: {503: 336}
+  [after flood] api rss_kB=89452 fds=15 est_client_conns=0 proxy_held_or_open=0
+  released (mode=pass, SIGUSR1) at 23:37:01.529
+  observer t0 wall=1795660621.723
+  observer n=1963 max_latency=26ms
+    t=0.04s status=503 n=30 max=6ms
+    t=0.11s status=200 n=1933 max=26ms
+  [after-release] api rss_kB=90392 fds=15 est_client_conns=0 proxy_held_or_open=0
+=== mode=stall-Z3 hold=12s
+  [before] api rss_kB=90392 fds=15 est_client_conns=0 proxy_held_or_open=0
+  observer t0 wall=1795660626.832
+  observer n=1 max_latency=30033ms
+    t=0.05s status=client-timeout-30s n=1 max=30033ms
+  [end of hold (flood still finishing)] api rss_kB=90396 fds=66 est_client_conns=50 proxy_held_or_open=1
+  flood conc=50 12.0s: {'ReadTimeout': 50}
+  [after flood] api rss_kB=90396 fds=16 est_client_conns=0 proxy_held_or_open=1
+  released (mode=pass, SIGUSR1) at 23:37:37.193
+  observer t0 wall=1795660657.363
+  observer n=2438 max_latency=23ms
+    t=0.04s status=503 n=190 max=5ms
+    t=0.33s status=200 n=2248 max=23ms
+  [after-release] api rss_kB=90396 fds=15 est_client_conns=0 proxy_held_or_open=0
+=== mode=stall-Z4 hold=12s
+  [before] api rss_kB=90396 fds=15 est_client_conns=0 proxy_held_or_open=0
+  observer t0 wall=1795660691.238
+  observer n=1 max_latency=30032ms
+    t=0.04s status=client-timeout-30s n=1 max=30032ms
+  [end of hold (flood still finishing)] api rss_kB=90412 fds=66 est_client_conns=50 proxy_held_or_open=1
+  flood conc=50 12.0s: {'ReadTimeout': 50}
+  [after flood] api rss_kB=90412 fds=16 est_client_conns=0 proxy_held_or_open=1
+  released (mode=pass, SIGUSR1) at 23:38:41.666
+  observer t0 wall=1795660721.853
+  observer n=2958 max_latency=23ms
+    t=0.04s status=503 n=163 max=5ms
+    t=0.31s status=200 n=2795 max=23ms
+  [after-release] api rss_kB=90412 fds=15 est_client_conns=0 proxy_held_or_open=0
+=== mode=nofin hold=12s
+  [before] api rss_kB=90412 fds=15 est_client_conns=0 proxy_held_or_open=0
+  observer t0 wall=1795660726.873
+  observer n=1 max_latency=30033ms
+    t=0.03s status=client-timeout-30s n=1 max=30033ms
+  [end of hold (flood still finishing)] api rss_kB=90416 fds=16 est_client_conns=0 proxy_held_or_open=1
+  flood conc=50 12.0s: {'ReadTimeout': 50}
+  [after flood] api rss_kB=90416 fds=16 est_client_conns=0 proxy_held_or_open=1
+  released (mode=pass, SIGUSR1) at 23:39:17.175
+  observer t0 wall=1795660757.340
+  observer n=2514 max_latency=22ms
+    t=0.04s status=503 n=164 max=4ms
+    t=0.34s status=200 n=2350 max=22ms
+  [after-release] api rss_kB=90412 fds=15 est_client_conns=0 proxy_held_or_open=0
+
+--- reading
+hold (blackhole, like a paused postmaster): 503 within 1010 ms, nothing lingers.
+stall-Z1 (authenticated, then frozen before any query): 503, but up to 3010 ms (1 s timeout + SQLAlchemy's shielded
+  terminate() -> close(timeout=2)); exceeds the AC-PLAT-09 2 s budget.
+stall-Z3 / stall-Z4 / nofin (frozen after SELECT 1 answered, after ROLLBACK, or never sending FIN): /ready gives NO
+  answer to anyone (observer and all 50 flood clients time out at 30 s) until the peer socket closes; then 503 for one
+  0.5 s window and 200. The round's duration is bounded by the peer, not by CHECK_TIMEOUT_SECONDS.

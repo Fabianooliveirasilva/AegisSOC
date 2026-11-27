@@ -1,0 +1,142 @@
+# EV-S01-T05-036 P6: startup with invalid configuration (lifespan on) and runtime failure modes incl. --lifespan off
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+## startup failures
+### pw-in-url
+exit=3
+log lines: 30
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_DATABASE_URL must not contain a password; use AEGIS_DATABASE_PASSWORD_FILE [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+marker hits: 0
+### redis-pw-in-url
+exit=3
+log lines: 30
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_REDIS_URL must not contain a password; use AEGIS_REDIS_PASSWORD_FILE [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+marker hits: 0
+### no-pw-file-local
+exit=3
+log lines: 29
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_DATABASE_PASSWORD_FILE: secret file . is not a regular file [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+marker hits: 0
+### missing-file
+exit=3
+log lines: 29
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_DATABASE_PASSWORD_FILE: secret file /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/work/does-not-exist cannot be read: No such file or directory [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+marker hits: 0
+### empty-file
+exit=3
+log lines: 29
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_REDIS_PASSWORD_FILE: secret file /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/work/empty is empty or only whitespace [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+marker hits: 0
+### bad-scheme-query
+exit=3
+log lines: 30
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_DATABASE_URL query string is restricted to an allow-list (allowed keys: ssl) [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+marker hits: 0
+
+## runtime failure modes
+### wrong-pg-pw
+wrong-pg-pw: n=3 median=6ms min=5 max=13
+  503 [('checks', {'postgres': 'fail', 'redis': 'ok'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      3 2026-11-25 22:28:23 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError 
+      3 INFO:     127.0.0.1:46000 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+      1 INFO:     127.0.0.1:46006 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+  marker hits in log: 0
+### wrong-redis-pw
+wrong-redis-pw: n=3 median=11ms min=11 max=21
+  503 [('checks', {'postgres': 'ok', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      3 2026-11-25 22:28:26 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=AuthenticationError 
+      3 INFO:     127.0.0.1:43488 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+      1 INFO:     127.0.0.1:43502 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+  marker hits in log: 0
+### unresolvable
+unresolvable: n=3 median=4ms min=3 max=16
+  503 [('checks', {'postgres': 'fail', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      3 2026-11-25 22:28:29 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=gaierror 
+      3 2026-11-25 22:28:29 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError 
+      3 INFO:     127.0.0.1:43512 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+      1 INFO:     127.0.0.1:43518 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+  marker hits in log: 0
+### wrong-db
+wrong-db: n=3 median=10ms min=7 max=22
+  503 [('checks', {'postgres': 'fail', 'redis': 'ok'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      3 2026-11-25 22:28:32 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=DBAPIError 
+      3 INFO:     127.0.0.1:43526 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+      1 INFO:     127.0.0.1:43534 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+  marker hits in log: 0
+### refused
+refused: n=3 median=6ms min=5 max=19
+  503 [('checks', {'postgres': 'fail', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      3 2026-11-25 22:28:35 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ConnectionRefusedError 
+      3 2026-11-25 22:28:35 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ConnectionError 
+      3 INFO:     127.0.0.1:50028 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+      1 INFO:     127.0.0.1:50030 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+  marker hits in log: 0
+### blackhole
+blackhole: n=3 median=1004ms min=1003 max=1012
+  503 [('checks', {'postgres': 'fail', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      1 2026-11-25 22:28:39 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError 
+      1 2026-11-25 22:28:39 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError 
+      1 2026-11-25 22:28:40 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError 
+      1 2026-11-25 22:28:40 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=TimeoutError 
+      1 2026-11-25 22:28:41 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=TimeoutError 
+  marker hits in log: 0
+### lifespan-off-bad-config
+lifespan-off-bad-config: n=3 median=4ms min=4 max=10
+  503 [('checks', {'postgres': 'fail', 'redis': 'fail'}), ('detail', 'One or more dependencies are unavailable.'), ('instance', '/api/v1/health/ready'), ('status', 503), ('title', 'Service unavailable'), ('type', 'https://aegissoc.local/problems/unavailable')]
+  live 200
+      3 2026-11-25 22:28:44 [warning  ] health.check.failed            [aegissoc.health] check=postgres error_class=ValidationError 
+      3 2026-11-25 22:28:44 [warning  ] health.check.failed            [aegissoc.health] check=redis error_class=ValidationError 
+      3 INFO:     127.0.0.1:50060 - "GET /api/v1/health/ready HTTP/1.1" 503 Service Unavailable
+      1 INFO:     127.0.0.1:50064 - "GET /api/v1/health/live HTTP/1.1" 200 OK
+  marker hits in log: 0
+
+## full log of the pw-in-url startup failure
+INFO:     Started server process [152855]
+INFO:     Waiting for application startup.
+ERROR:    Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 257, in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/main.py", line 36, in lifespan
+    resources.start()
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/observability/health.py", line 160, in start
+    self._clients = _Clients(self._settings or Settings())
+                                               ^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/pydantic_settings/main.py", line 292, in __init__
+    super().__init__(**__pydantic_self__.__class__._settings_build_values(sources, init_kwargs))
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/pydantic/main.py", line 280, in __init__
+    validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+database_url
+  Value error, AEGIS_DATABASE_URL must not contain a password; use AEGIS_DATABASE_PASSWORD_FILE [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+
+ERROR:    Application startup failed. Exiting.

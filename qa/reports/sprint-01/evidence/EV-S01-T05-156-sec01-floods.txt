@@ -1,0 +1,41 @@
+# EV-S01-T05-156 SEC-01 regression: /ready floods 20/150/300/600 x 3 waves on a healthy stack (port 18601), plus a separate-process victim during the 600 flood
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# redis connected_clients counts 2 because two api instances (18601, 18602) each hold one pooled connection. At 600 the 'probe sessions' line subtracts only the in-process victim; the 395 separate-process victim sessions account for all of it. Latencies are client-bound (same as EV-S01-T05-067: 101 req/s at 600). The 'Future exception was never retrieved' lines come from the in-process victim (client harness), not from the server.
+
+flood conc=20 rounds=3 total=60 in 0.2s (354 req/s); p50=29ms p99=45ms max=45ms
+  /ready status codes: {200: 60}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 60}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 0
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 4): 1  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 3}
+  redis connected_clients (not ours): before=2 peak=2 after=2; total_connections_received delta=0
+  api open fds: before=15 peak=36 after=15
+flood conc=150 rounds=3 total=450 in 5.4s (83 req/s); p50=1044ms p99=2891ms max=3206ms
+  /ready status codes: {200: 450}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 450}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 0
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 20): 11  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 19}
+  redis connected_clients (not ours): before=2 peak=2 after=2; total_connections_received delta=2
+  api open fds: before=15 peak=166 after=15
+flood conc=300 rounds=3 total=900 in 8.7s (104 req/s); p50=1077ms p99=3227ms max=3437ms
+  /ready status codes: {200: 900}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 900}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 0
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 28): 9  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 27}
+  redis connected_clients (not ours): before=2 peak=2 after=2; total_connections_received delta=2
+  api open fds: before=15 peak=316 after=15
+Future exception was never retrieved
+future: <Future finished exception=ConnectionError('unexpected connection_lost() call')>
+ConnectionError: unexpected connection_lost() call
+flood conc=600 rounds=3 total=1800 in 17.3s (104 req/s); p50=4088ms p99=5602ms max=5631ms
+  /ready status codes: {200: 1800}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 1800}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 1
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 6): 395  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 3, 'TimeoutError': 2}
+  redis connected_clients (not ours): before=2 peak=2 after=2; total_connections_received delta=3
+  api open fds: before=15 peak=616 after=15
+
+separate-process victim over 12.0s: {'ok': 395} worst=15ms

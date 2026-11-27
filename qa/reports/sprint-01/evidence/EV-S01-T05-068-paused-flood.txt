@@ -1,0 +1,52 @@
+# EV-S01-T05-068 P5b: sustained /ready flood while Postgres or Redis is paused (docker pause), recovery, lingering resources, per-caller X-Request-ID
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# p5.py, observer.py, flood.py, pause_hold.sh in EV-066. api 18501 talks to the real containers directly.
+
+--- P5b: 200 concurrent loops for 6 s during the pause; each request carries its own X-Request-ID, checked in header and body
+[postgres] before (api pg backends, redis clients not ours): (0, 1)
+[postgres] paused 6s, conc=200: n=457 codes={503: 457} checks={"{'postgres': 'fail', 'redis': 'ok'}": 457} p50=2365ms max=6064ms id-mismatch=0
+[postgres] after unpause: first 200 after 0.02 s; last 5 codes [200, 200, 200, 200, 200]
+[postgres] t+1s+8s after unpause (api pg backends, redis clients): (0, 1)
+[postgres] t+5s+8s after unpause (api pg backends, redis clients): (0, 1)
+[postgres] t+10s+8s after unpause (api pg backends, redis clients): (0, 1)
+[redis] before (api pg backends, redis clients not ours): (0, 1)
+[redis] paused 6s, conc=200: n=451 codes={503: 451} checks={"{'postgres': 'ok', 'redis': 'fail'}": 451} p50=2246ms max=6338ms id-mismatch=0
+[redis] after unpause: first 200 after 0.44 s; last 5 codes [200, 200, 200, 200, 200]
+[redis] t+1s+8s after unpause (api pg backends, redis clients): (0, 1)
+[redis] t+5s+8s after unpause (api pg backends, redis clients): (0, 1)
+[redis] t+10s+8s after unpause (api pg backends, redis clients): (0, 1)
+# p50/max here are client-side queueing: one httpx client process drives ~100 req/s; the separate sequential observer
+# below shows the server answers every request during the pause in <= ~1 s.
+
+--- Observer (own process, sequential) during a 4 s Postgres pause; A = no flood, B = 200-way flood in another process,
+--- C = same with Redis paused. Segments: request start offset, status, count, max latency.
+--- A: pause postgres at t~1s for 4s, no flood
+observer n=3895 max_latency=1003ms
+  t=0.03s status=200 n=1051 max=20ms
+  t=1.06s status=503 n=973 max=1003ms
+  t=4.06s status=200 n=1871 max=869ms
+--- B: same, during a 200-conc flood (flood in its own process)
+observer n=3494 max_latency=1003ms
+  t=0.03s status=200 n=766 max=19ms
+  t=1.07s status=503 n=888 max=1003ms
+  t=4.07s status=200 n=1840 max=885ms
+flood conc=200 9.0s: {200: 647, 503: 54}
+--- C: pause redis at t~1s for 4s during a 200-conc flood
+observer n=3449 max_latency=1004ms
+  t=0.03s status=200 n=794 max=15ms
+  t=1.06s status=503 n=797 max=1004ms
+  t=4.06s status=200 n=1858 max=870ms
+flood conc=200 9.0s: {200: 644, 503: 51}
+
+--- A2: timestamped (wall clock) to line the segments up with the pause
+observer t0 wall=1795660226.496
+observer n=5228 max_latency=1003ms
+  t=0.03s status=200 n=2171 max=14ms
+  t=2.07s status=503 n=964 max=1003ms
+  t=5.08s status=200 n=2093 max=887ms
+pause-issued  1795660228.389433450
+pause-done    1795660228.422227798
+unpause-issued 1795660232.425217156
+unpause-done  1795660232.457678857
+# pause done at observer t=1.93 s; first 503 delivered ~1.1 s later (budget 2 s). The request started at t=5.08 s was
+# waiting on an in-flight connect and got 200 right after unpause (t=5.96 s): recovery is immediate.

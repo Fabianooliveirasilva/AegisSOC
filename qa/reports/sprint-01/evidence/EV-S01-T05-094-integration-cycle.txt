@@ -1,0 +1,45 @@
+# 094
+# AEGIS_TEST_LOCK_WAIT=900 AEGIS_TEST_PROJECT=aegissoc-qa16 make test-db-migrate-cycle on the tree copy (project name changed to aegissoc-qa16 by sed), fresh disposable stack, whole integration suite incl. test_health.py; reproduces implementer EV-084. (A first attempt without AEGIS_TEST_PROJECT failed 9 test_health errors: operator error, the tests looked for aegissoc-test; overwritten by this run.)
+2026-11-27T02:22:40Z
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\n] PASSED [ 58%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\taudit.retention.purge] PASSED [ 60%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\r] PASSED [ 61%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\r\n Audit.Retention.PURGE \t] PASSED [ 62%]
+tests/integration/test_db_session_and_models.py::test_engine_connects_as_the_app_role_with_a_15s_statement_timeout PASSED [ 63%]
+tests/integration/test_db_session_and_models.py::test_dependency_commits_on_success_and_rolls_back_on_error PASSED [ 64%]
+tests/integration/test_db_session_and_models.py::test_models_round_trip_and_database_checks_apply PASSED [ 65%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[ab-analyst-ck_users_username_format] PASSED [ 67%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-analyst-ck_users_username_format] PASSED [ 68%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[Upper.Case-analyst-ck_users_username_format] PASSED [ 69%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[bad name-analyst-ck_users_username_format] PASSED [ 70%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[good.name-superuser-ck_users_role] PASSED [ 71%]
+tests/integration/test_db_session_and_models.py::test_username_and_email_are_unique_case_insensitively PASSED [ 72%]
+tests/integration/test_db_session_and_models.py::test_commit_happens_before_the_response_and_a_failing_commit_is_not_a_200 PASSED [ 74%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[] PASSED [ 75%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ ] PASSED [ 76%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\t] PASSED [ 77%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\n] PASSED [ 78%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ \r\n\t ] PASSED [ 80%]
+tests/integration/test_db_session_and_models.py::test_email_check_accepts_null_and_a_real_address PASSED [ 81%]
+tests/integration/test_health.py::test_ready_and_live_are_200_when_the_stack_is_up PASSED [ 82%]
+tests/integration/test_health.py::test_postgres_unavailable_gives_503_within_2s_and_recovers_within_5s PASSED [ 83%]
+tests/integration/test_health.py::test_redis_stopped_gives_503_within_2s_and_restart_gives_200_within_5s PASSED [ 84%]
+tests/integration/test_health.py::test_responses_during_an_outage_contain_no_hostnames_or_versions PASSED [ 85%]
+tests/integration/test_health.py::test_refused_connections_fail_fast PASSED [ 87%]
+tests/integration/test_health.py::test_a_burst_of_ready_requests_keeps_backend_and_redis_connections_bounded PASSED [ 88%]
+tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[after_auth] PASSED [ 89%]
+tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[query_unanswered] PASSED [ 90%]
+tests/integration/test_health.py::test_a_peer_that_freezes_after_answering_does_not_delay_ready PASSED [ 91%]
+tests/integration/test_migration_cycle.py::test_upgrade_assert_downgrade_assert_upgrade_assert PASSED [ 92%]
+tests/integration/test_migration_cycle.py::test_models_match_the_migrated_schema PASSED [ 94%]
+tests/integration/test_migration_cycle.py::test_migration_refuses_to_run_without_the_owner_password PASSED [ 95%]
+tests/integration/test_migration_cycle.py::test_downgrade_refuses_when_tables_hold_rows_and_echoes_no_data PASSED [ 96%]
+tests/integration/test_migration_cycle.py::test_downgrade_proceeds_with_the_explicit_opt_in PASSED [ 97%]
+tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log] PASSED [ 98%]
+tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[users] PASSED [100%]
+
+======================== 85 passed in 63.80s (0:01:03) =========================
+test-db-migrate-cycle: OK (======================== 85 passed in 63.80s (0:01:03) =========================)
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/33cce034-736c-4238-b720-9c91497046b7/scratchpad/qa16/xdg/aegissoc-qa16-secrets
+exit=0
+2026-11-27T02:23:51Z

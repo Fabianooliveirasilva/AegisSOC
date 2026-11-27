@@ -1,0 +1,24 @@
+# EV-S01-T05-075 Unit tests on the review copy
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+
+$ pytest tests/unit -q   (copy Makefile renamed to aegissoc-sec15)
+10 failed, 447 passed, 1 warning in 13.90s
+failed (all Makefile tooling tests that assert the aegissoc-test project/lock name, i.e. caused by the review rename):
+FAILED tests/unit/tooling/test_makefile_cycle_lock_marker.py::test_an_orphaned_teardown_keeps_the_lock_until_it_finishes
+FAILED tests/unit/tooling/test_makefile_cycle_signals.py::test_cycle_refuses_at_once_when_another_run_holds_the_lock_and_touches_nothing
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[None]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[0]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[1]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[60]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[9999]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_default_wait_fails_at_once_when_the_lock_is_held
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_a_wait_value_makes_the_guard_wait_for_the_lock
+
+$ pytest tests/unit -q   (copy Makefile temporarily replaced by the unmodified working-tree Makefile)
+457 passed, 1 warning in 18.32s
+
+$ pytest tests/unit/observability tests/unit/core/test_core_errors.py -q
+84 passed, 1 warning in 2.55s
+
+# No unit test uses a check that resists cancellation; test_worst_case_timing_fits_the_acceptance_budget checks RESULT_CACHE_SECONDS + CHECK_TIMEOUT_SECONDS <= 2 arithmetically, which assumes a round ends at the timeout (contradicted by EV-069/-070/-072).
