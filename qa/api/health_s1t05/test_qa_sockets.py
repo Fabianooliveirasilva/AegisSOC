@@ -34,10 +34,13 @@ async def _garbage(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
 
 
 async def _trickle(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
-    for _ in range(100):
-        w.write(b"-")
-        await w.drain()
-        await asyncio.sleep(0.4)
+    # The client hanging up is the expected end. Left unhandled, asyncio logs this fake server's
+    # own traceback, which since S1-T09 reaches the captured log (stdlib records are routed).
+    with contextlib.suppress(ConnectionError):
+        for _ in range(100):
+            w.write(b"-")
+            await w.drain()
+            await asyncio.sleep(0.4)
 
 
 @contextlib.asynccontextmanager

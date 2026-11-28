@@ -194,13 +194,7 @@ def test_over_real_http_health_errors_outage_and_logs(stack: Stack) -> None:
 
 @pytest.mark.req("AC-PLAT-10")
 @pytest.mark.req("SR-18")
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA-S1T05-003 (S3): Starlette re-raises after the 500 problem is sent, so uvicorn logs "
-    "the full traceback including the exception MESSAGE, contradicting errors.py ('class and request "
-    "id, not the message'). Remove the marker when fixed.",
-)
-def test_FINDING_QA_S1T05_003_unhandled_exception_message_is_not_in_the_server_log(
+def test_QA_S1T05_003_fixed_by_S1_T09_unhandled_exception_message_is_not_in_the_server_log(
     stack: Stack,
 ) -> None:
     env_or_skip("AEGIS_TEST_PG_HOST")
@@ -212,3 +206,5 @@ def test_FINDING_QA_S1T05_003_unhandled_exception_message_is_not_in_the_server_l
         log = srv.stop()
     assert "hunter2" not in log
     assert "10.9.8.7" not in log
+    # S1-T09 closed this: no traceback at all (the guard absorbs the exception after the 500).
+    assert "Traceback" not in log and "Exception in ASGI application" not in log
