@@ -1,0 +1,27 @@
+# EV-S01-T09-156 In-process probes of the real stack: cancellation, double response start, guard-rendered 500 headers, lifespan message passthrough
+1 handler raises CancelledError: escaped = CancelledError | starts = []
+2 real cancellation: CancelledError reached the caller through the stack: CancelledError | starts = 0
+3 mid-stream failure: escaped = None | starts = [200] | last body more_body = [True]
+3b mid-stream CancelledError: escaped = None | starts = 1
+4 send raises after start on a 500: escaped = None | starts = 1
+4b send raises at the first start: escaped = None | starts = 0
+5 BaseExceptionGroup(CancelledError): escaped = BaseExceptionGroup
+5b ExceptionGroup(ValueError): escaped = None | starts = [500]
+6 guard-rendered 500: escaped = None | starts = [500] | headers = {'x-request-id': 'abcdefgh-1234', 'content-length': '189', 'content-type': 'application/problem+json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'} | body = [b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/boom","request_id":"abcdefgh-1234"}']
+7 guard, start then raise: escaped = None | starts = 1
+8 lifespan app raised: RuntimeError
+8 lifespan message to server: [('lifespan.startup.failed', True, 794)]
+
+log lines: 10 | marker in log buffer: False
+  log| unhandled_exception RuntimeError /stream None
+  log| unhandled_exception_escaped RuntimeError /stream True
+  log| unhandled_exception RuntimeError /boom None
+  log| unhandled_exception_escaped OSError /boom True
+  log| unhandled_exception RuntimeError /boom None
+  log| unhandled_exception_escaped OSError /boom True
+  log| unhandled_exception ExceptionGroup /eg2 None
+  log| unhandled_exception_escaped ExceptionGroup /eg2 True
+  log| unhandled_exception_escaped KeyError /boom False
+  log| unhandled_exception_escaped RuntimeError /x True
+--- guard2 (real cancellation mid-stream)
+2b cancel mid-stream: CancelledError propagated; messages: ['http.response.start', 'http.response.body']

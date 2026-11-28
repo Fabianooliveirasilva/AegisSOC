@@ -1,0 +1,14 @@
+# EV-S01-T09-158 Tests on the copy
+--- tests/integration/test_served_app.py
+......                                                                   [100%]
+6 passed in 6.63s
+--- tests/unit (renamed Makefile in the copy: the 7 tooling failures assert the aegissoc-test lock and are expected from the rename)
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[None]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[0]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[1]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[60]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[9999]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_a_wait_value_makes_the_guard_wait_for_the_lock
+7 failed, 540 passed, 1 warning in 19.44s
+499 passed, 1 warning in 8.32s

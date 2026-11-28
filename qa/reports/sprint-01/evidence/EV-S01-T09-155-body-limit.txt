@@ -1,0 +1,178 @@
+# EV-S01-T09-155 Body-limit probes under real uvicorn: httptools (default) and h11
+=== httptools
+server args ['--no-proxy-headers']
+CL= 1048576 /p/echo                -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+TE n= 1048576 /p/echo                -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60146, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/echo                (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/echo                -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60170, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /p/json                -> HTTP/1.1 400 Bad Request ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+TE n= 1048576 /p/json                -> HTTP/1.1 400 Bad Request ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60184, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/json                (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/json                -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60206, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /p/streambody          -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+TE n= 1048576 /p/streambody          -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60222, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/streambody          (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/streambody          -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60240, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /p/swallow             -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+TE n= 1048576 /p/swallow             -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 60256, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/swallow             (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/swallow             -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'swallowed': 'PayloadTooLarge'}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 36078, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /api/v1/health/live    -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+TE n= 1048576 /api/v1/health/live    -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 36092, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /api/v1/health/live    (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /api/v1/health/live    -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 36108, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+Expect 100-continue CL=10: first bytes -> b'HTTP/1.1 100 Continue'
+     after body -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 10}
+Expect 100-continue CL=1048577: first bytes -> b'HTTP/1.1 413 Request Entity Too Large'
+     -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body=b''
+Smuggle probe: first -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'; afterwards 1 more responses, smuggled path answered: False; tail=b'null,"real_ip_seen":null,"url":"http://x/p/client?second=1"}'
+CL variant ['Content-Length: -1'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL variant ['Content-Length: +1048577'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL variant ['Content-Length: 1_048_577'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL variant ['Content-Length: 5', 'Content-Length: 1048577'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL variant ['Content-Length: 1048577', 'Content-Length: 5'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL variant ['Content-Length: 01048577'] -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+CL variant ['Content-Length: 5', 'Transfer-Encoding: chunked'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL=10 with 2 MiB sent -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+Slow body (10/100 bytes, then idle): after 12.0s -> b'<<timeout>>'
+Chunked 1 KiB chunks to 1049600 bytes -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+GET /p/nocontent           -> HTTP/1.1 204 No Content ct=application/json rid=True cc=no-store nosniff=nosniff conn=close body=b'' raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+GET /p/headers             -> HTTP/1.1 200 OK ct=None rid=True cc=no-store nosniff=nosniff conn=close body=b'1\r\nx\r\n0\r\n\r\n' raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+GET /nope                  -> HTTP/1.1 404 Not Found ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=close body='not-found' raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+GET /api/v1/health/live    -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=close body={'status': 'ok'} raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+HEAD live -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=close body=b''
+OPTIONS live -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=close body='bad-request'
+exit -15 stderr lines 0
+  log x1: ('uvicorn.access', '"GET /api/v1/health/live HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /nope HTTP/1.1" 404')
+  log x10: ('uvicorn.access', '"GET /p/client HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /p/client?second=1 HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /p/headers HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /p/nocontent HTTP/1.1" 204')
+  log x1: ('uvicorn.access', '"HEAD /api/v1/health/live HTTP/1.1" 405')
+  log x1: ('uvicorn.access', '"OPTIONS /api/v1/health/live HTTP/1.1" 405')
+  log x3: ('uvicorn.access', '"POST /api/v1/health/live HTTP/1.1" 405')
+  log x1: ('uvicorn.access', '"POST /api/v1/health/live HTTP/1.1" 413')
+  log x4: ('uvicorn.access', '"POST /p/echo HTTP/1.1" 200')
+  log x6: ('uvicorn.access', '"POST /p/echo HTTP/1.1" 413')
+  log x2: ('uvicorn.access', '"POST /p/json HTTP/1.1" 400')
+  log x2: ('uvicorn.access', '"POST /p/json HTTP/1.1" 413')
+  log x2: ('uvicorn.access', '"POST /p/streambody HTTP/1.1" 200')
+  log x2: ('uvicorn.access', '"POST /p/streambody HTTP/1.1" 413')
+  log x3: ('uvicorn.access', '"POST /p/swallow HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"POST /p/swallow HTTP/1.1" 413')
+  log x1: ('uvicorn.error', 'Application shutdown complete.')
+  log x1: ('uvicorn.error', 'Application startup complete.')
+  log x1: ('uvicorn.error', 'Finished server process [57287]')
+  log x7: ('uvicorn.error', 'Invalid HTTP request received.')
+  log x1: ('uvicorn.error', 'Shutting down')
+  log x1: ('uvicorn.error', 'Started server process [57287]')
+  log x1: ('uvicorn.error', 'Uvicorn running on http://127.0.0.1:40101 (Press CTRL+C to q')
+  log x1: ('uvicorn.error', 'Waiting for application shutdown.')
+  log x1: ('uvicorn.error', 'Waiting for application startup.')
+  log x1: (None, 'unhandled_exception')
+  log x1: (None, 'unhandled_exception_escaped')
+
+=== h11
+server args ['--no-proxy-headers', '--http', 'h11']
+CL= 1048576 /p/echo                -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+TE n= 1048576 /p/echo                -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 39958, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/echo                (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/echo                -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 39974, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /p/json                -> HTTP/1.1 400 Bad Request ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+TE n= 1048576 /p/json                -> HTTP/1.1 400 Bad Request ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 39990, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/json                (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/json                -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 40006, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /p/streambody          -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+TE n= 1048576 /p/streambody          -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 40010, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/streambody          (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/streambody          -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 58950, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /p/swallow             -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+TE n= 1048576 /p/swallow             -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 1048576}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 58974, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /p/swallow             (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /p/swallow             -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'swallowed': 'PayloadTooLarge'}
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 58990, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048576 /api/v1/health/live    -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+TE n= 1048576 /api/v1/health/live    -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 59000, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+CL= 1048577 /api/v1/health/live    (no body sent)  0.00s -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+     keep-alive follow-up without sending the body -> b'<<timeout>>'
+TE n= 1048577 /api/v1/health/live    -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='bad-request'
+     keep-alive follow-up -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'host': '127.0.0.1', 'port': 59010, 'scheme': 'http', 'xff_seen': None, 'xfp_seen': None, 'forwarded_seen': None, 'real_ip_seen': None, 'url': 'http://x/p/client'}
+Expect 100-continue CL=10: first bytes -> b'HTTP/1.1 100 Continue'
+     after body -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 10}
+Expect 100-continue CL=1048577: first bytes -> b'HTTP/1.1 413 Request Entity Too Large'
+     -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body=b''
+Smuggle probe: first -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'; afterwards 1 more responses, smuggled path answered: False; tail=b'null,"real_ip_seen":null,"url":"http://x/p/client?second=1"}'
+CL variant ['Content-Length: -1'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b'Invalid HTTP request received.'
+CL variant ['Content-Length: +1048577'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b''
+CL variant ['Content-Length: 1_048_577'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b''
+CL variant ['Content-Length: 5', 'Content-Length: 1048577'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b''
+CL variant ['Content-Length: 1048577', 'Content-Length: 5'] -> HTTP/1.1 400 Bad Request ct=text/plain; charset=utf-8 rid=False cc=None nosniff=None conn=close body=b''
+CL variant ['Content-Length: 01048577'] -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+CL variant ['Content-Length: 5', 'Transfer-Encoding: chunked'] -> b'<<timeout>>'
+CL=10 with 2 MiB sent -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=None body={'length': 10}
+Slow body (10/100 bytes, then idle): after 12.0s -> b'<<timeout>>'
+Chunked 1 KiB chunks to 1049600 bytes -> HTTP/1.1 413 Request Entity Too Large ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=None body='payload-too-large'
+GET /p/nocontent           -> HTTP/1.1 204 No Content ct=application/json rid=True cc=no-store nosniff=nosniff conn=close body=b'' raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+GET /p/headers             -> HTTP/1.1 200 OK ct=None rid=True cc=no-store nosniff=nosniff conn=close body=b'1\r\nx\r\n0\r\n\r\n' raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+GET /nope                  -> HTTP/1.1 404 Not Found ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=close body='not-found' raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+GET /api/v1/health/live    -> HTTP/1.1 200 OK ct=application/json rid=True cc=no-store nosniff=nosniff conn=close body={'status': 'ok'} raw-headers=['cache-control: no-store', 'x-content-type-options: nosniff']
+HEAD live -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=close body=b''
+OPTIONS live -> HTTP/1.1 405 Method Not Allowed ct=application/problem+json rid=True cc=no-store nosniff=nosniff conn=close body='bad-request'
+exit -15 stderr lines 0
+  log x1: ('uvicorn.access', '"GET /api/v1/health/live HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /nope HTTP/1.1" 404')
+  log x10: ('uvicorn.access', '"GET /p/client HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /p/client?second=1 HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /p/headers HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"GET /p/nocontent HTTP/1.1" 204')
+  log x1: ('uvicorn.access', '"HEAD /api/v1/health/live HTTP/1.1" 405')
+  log x1: ('uvicorn.access', '"OPTIONS /api/v1/health/live HTTP/1.1" 405')
+  log x3: ('uvicorn.access', '"POST /api/v1/health/live HTTP/1.1" 405')
+  log x1: ('uvicorn.access', '"POST /api/v1/health/live HTTP/1.1" 413')
+  log x4: ('uvicorn.access', '"POST /p/echo HTTP/1.1" 200')
+  log x6: ('uvicorn.access', '"POST /p/echo HTTP/1.1" 413')
+  log x2: ('uvicorn.access', '"POST /p/json HTTP/1.1" 400')
+  log x2: ('uvicorn.access', '"POST /p/json HTTP/1.1" 413')
+  log x2: ('uvicorn.access', '"POST /p/streambody HTTP/1.1" 200')
+  log x2: ('uvicorn.access', '"POST /p/streambody HTTP/1.1" 413')
+  log x3: ('uvicorn.access', '"POST /p/swallow HTTP/1.1" 200')
+  log x1: ('uvicorn.access', '"POST /p/swallow HTTP/1.1" 413')
+  log x1: ('uvicorn.error', 'Application shutdown complete.')
+  log x1: ('uvicorn.error', 'Application startup complete.')
+  log x1: ('uvicorn.error', 'Finished server process [58345]')
+  log x6: ('uvicorn.error', 'Invalid HTTP request received.')
+  log x1: ('uvicorn.error', 'Shutting down')
+  log x1: ('uvicorn.error', 'Started server process [58345]')
+  log x1: ('uvicorn.error', 'Uvicorn running on http://127.0.0.1:34727 (Press CTRL+C to q')
+  log x1: ('uvicorn.error', 'Waiting for application shutdown.')
+  log x1: ('uvicorn.error', 'Waiting for application startup.')
+  log x2: (None, 'unhandled_exception')
+  log x2: (None, 'unhandled_exception_escaped')

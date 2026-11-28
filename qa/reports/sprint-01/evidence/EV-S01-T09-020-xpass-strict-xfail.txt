@@ -1,0 +1,18 @@
+# Evidence ID: EV-S01-T09-020
+# Requirement(s): AC-PLAT-10, SR-18
+# Test case(s): TC-SEC-20
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC (artefact written): 2026-11-27T23:22:40Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: HEAD version of test_qa_http_server.py::test_FINDING_QA_S1T05_003_* on the disposable stack
+# Exit status: 1
+# Result: XPASS(strict): QA-S1T05-003 fixed
+# Produced by: QA Engineer agent
+
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_FINDING_QA_S1T05_003_unhandled_exception_message_is_not_in_the_server_log _
+[XPASS(strict)] QA-S1T05-003 (S3): Starlette re-raises after the 500 problem is sent, so uvicorn logs the full traceback including the exception MESSAGE, contradicting errors.py ('class and request id, not the message'). Remove the marker when fixed.
+=========================== short test summary info ============================
+FAILED ../../qa/api/health_s1t05/test_orig_http_server.py::test_FINDING_QA_S1T05_003_unhandled_exception_message_is_not_in_the_server_log
+1 failed, 1 deselected in 1.06s

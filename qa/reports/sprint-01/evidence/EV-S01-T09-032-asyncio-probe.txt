@@ -1,0 +1,31 @@
+# Evidence ID: EV-S01-T09-032
+# Requirement(s): SR-18
+# Test case(s): TC-SEC-23
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC: 2026-11-28T00:00:16Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: uv run python asyncio_probe.py
+# Exit status: 0
+# Result: exception repr present in the JSON event (QA-S1T09-003)
+# Produced by: QA Engineer agent
+
+{"event": "Task exception was never retrieved\nfuture: <Task finished name='Task-2' coro=<fail() done, defined at /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/repo/apps/api/../../../asyncio_probe.py:7> exception=ValueError('SYNTHMARK-DETAIL')>", "level": "error", "logger": "asyncio", "timestamp": "2026-11-27T23:36:40.277885Z", "exception": "Traceback (most recent call last):\n  File \"/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/repo/apps/api/../../../asyncio_probe.py\", line 8, in fail\n    raise ValueError(M)\nValueError"}
+
+== asyncio_probe.py ==
+import asyncio, gc
+from aegissoc.core.logging import configure_logging
+
+configure_logging()
+M = "".join(["SYNTH", "MARK-DETAIL"])
+
+async def fail():
+    raise ValueError(M)
+
+async def main():
+    t = asyncio.ensure_future(fail())
+    await asyncio.sleep(0.05)
+    del t
+    gc.collect()
+    await asyncio.sleep(0.05)
+
+asyncio.run(main())

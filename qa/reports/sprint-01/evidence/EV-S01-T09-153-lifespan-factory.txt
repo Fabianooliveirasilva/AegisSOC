@@ -1,0 +1,82 @@
+# EV-S01-T09-153 Lifespan and factory-load failures under real uvicorn
+[startup-fail] exit=3 stdout=4 stderr=0 non-json-stdout=0 markers_out=['SYNTHMARK-lifespan', 'SYNTHMARK-lifespan-inner'] markers_err=[]
+   O| uvicorn.error | Traceback (most recent call last):\n  File "<scratchpad-truncated> ... [event len 1177, tail: '0-dae59c087076/scratchpad/sec19/tools/probe_factory.py", line 206, in failing\n    raise RuntimeError(M + "-lifespan") from exc\nRuntimeError: SYNTHMARK-lifespan\n']  
+   O| uvicorn.error | Application startup failed. Exiting.   
+[shutdown-fail] live -> b'HTTP/1.1 200 OK'
+[shutdown-fail] exit=-15 stdout=10 stderr=0 non-json-stdout=0 markers_out=['SYNTHMARK-shutdown'] markers_err=[]
+   O| uvicorn.error | Traceback (most recent call last):\n  File "<scratchpad-truncated> ... [event len 766, tail: '-4373-a040-dae59c087076/scratchpad/sec19/tools/probe_factory.py", line 223, in failing\n    raise RuntimeError(M + "-shutdown")\nRuntimeError: SYNTHMARK-shutdown\n']  
+   O| uvicorn.error | Application shutdown failed. Exiting.   
+[create_app-nosettings-badsecret] exit=3 stdout=0 stderr=30 non-json-stdout=0 markers_out=[] markers_err=['SYNTHMARK-path']
+   E| INFO:     Started server process [53617]
+   E| INFO:     Waiting for application startup.
+   E| ERROR:    Traceback (most recent call last):
+   E|   File "<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+   E|     async with self.lifespan_context(app) as maybe_state:
+   E|                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   E|   File "<uv-home>/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+   E|     return await anext(self.gen)
+   E|            ^^^^^^^^^^^^^^^^^^^^^
+   E|   File "<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 257, in merged_lifespan
+   E|     async with original_context(app) as maybe_original_state:
+   E|                ^^^^^^^^^^^^^^^^^^^^^
+[served-bad-cidr] exit=3 stdout=1 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+   O| None | settings_invalid  | errors=[{"loc": [], "type": "value_error"}] 
+[served-bad-secretpath] exit=3 stdout=1 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+   O| None | settings_invalid  | errors=[{"loc": [], "type": "value_error"}] 
+[served-bad-url] exit=3 stdout=1 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+   O| None | settings_invalid  | errors=[{"loc": ["database_url"], "type": "value_error"}] 
+[served-extra-env] live -> b'HTTP/1.1 200 OK'
+[served-extra-env] exit=-15 stdout=9 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+[served-mapped-cidr] exit=3 stdout=1 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+   O| None | settings_invalid  | errors=[{"loc": [], "type": "value_error"}] 
+[served-zero-prefix] exit=3 stdout=1 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+   O| None | settings_invalid  | errors=[{"loc": [], "type": "value_error"}] 
+[served-ok-cidrs] live -> b'HTTP/1.1 200 OK'
+[served-ok-cidrs] exit=-15 stdout=9 stderr=0 non-json-stdout=0 markers_out=[] markers_err=[]
+--- raw stdout of startup-fail
+{"event": "Started server process [53555]", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:15.340337Z"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:15.340556Z"}
+{"event": "Traceback (most recent call last):\n  File \"<scratchpad>/tools/probe_factory.py\", line 204, in failing\n    raise KeyError(M + \"-lifespan-inner\")\nKeyError: 'SYNTHMARK-lifespan-inner'\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py\", line 661, in lifespan\n    async with self.lifespan_context(app) as maybe_state:\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<uv-home>/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py\", line 210, in __aenter__\n    return await anext(self.gen)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/tools/probe_factory.py\", line 206, in failing\n    raise RuntimeError(M + \"-lifespan\") from exc\nRuntimeError: SYNTHMARK-lifespan\n", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:15.342825Z"}
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:15.343005Z"}
+--- raw stdout of shutdown-fail
+{"event": "Started server process [53563]", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:16.461667Z"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:16.462114Z"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:16.463683Z"}
+{"event": "Uvicorn running on http://127.0.0.1:58495 (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:16.465267Z"}
+{"event": "127.0.0.1:40304 - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:14:17.013629Z"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:17.068102Z"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:17.168840Z"}
+{"event": "Traceback (most recent call last):\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py\", line 661, in lifespan\n    async with self.lifespan_context(app) as maybe_state:\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<uv-home>/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py\", line 217, in __aexit__\n    await anext(self.gen)\n  File \"<scratchpad>/tools/probe_factory.py\", line 223, in failing\n    raise RuntimeError(M + \"-shutdown\")\nRuntimeError: SYNTHMARK-shutdown\n", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:17.170165Z"}
+{"event": "Application shutdown failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:17.170335Z"}
+{"event": "Finished server process [53563]", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:14:17.170397Z"}
+--- raw stderr of create_app-nosettings-badsecret (non-production factory)
+INFO:     Started server process [53617]
+INFO:     Waiting for application startup.
+ERROR:    Traceback (most recent call last):
+  File "<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<uv-home>/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 257, in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "<uv-home>/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<scratchpad>/copy/apps/api/src/aegissoc/main.py", line 59, in lifespan
+    resources.start()
+  File "<scratchpad>/copy/apps/api/src/aegissoc/observability/health.py", line 272, in start
+    self._clients = _Clients(self._settings or Settings())
+                                               ^^^^^^^^^^
+  File "<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/pydantic_settings/main.py", line 292, in __init__
+    super().__init__(**__pydantic_self__.__class__._settings_build_values(sources, init_kwargs))
+  File "<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/pydantic/main.py", line 280, in __init__
+    validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+  Value error, AEGIS_DATABASE_PASSWORD_FILE: secret file /nonexistent/SYNTHMARK-path cannot be read: No such file or directory [type=value_error]
+    For further information visit https://errors.pydantic.dev/2.14/v/value_error
+
+ERROR:    Application startup failed. Exiting.

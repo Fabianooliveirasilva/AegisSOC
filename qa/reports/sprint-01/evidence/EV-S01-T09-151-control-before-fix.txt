@@ -1,0 +1,36 @@
+# EV-S01-T09-151 Control: the app at a2e75b7 (before S1-T09) under real uvicorn (--no-proxy-headers --lifespan on, uvicorn default log config), same synthetic probes
+/p/boom 500
+/p/pyd 500
+/p/log 200
+/p/dbsa 500
+/p/boom?token=SYNTHMARK-query 500
+control imports aegissoc from: <scratchpad>/control/apps/api/src (PYTHONPATH precedes the editable install)
+stdout lines 10 stderr lines 319
+  SYNTHMARK-boom: stdout=0 stderr=2
+  SYNTHMARK-pydinput: stdout=0 stderr=1
+  SYNTHMARK-pw: stdout=1 stderr=0
+  SYNTHMARK-sahash: stdout=0 stderr=1
+  SYNTHMARK-bad user: stdout=0 stderr=1
+  SYNTHMARK-query: stdout=1 stderr=0
+  'Failing row contains' in stderr: 1
+   | 2026-11-27 20:19:51 [warning  ] attempt                        [x] password=SYNTHMARK-pw request_id=<uuidv7>
+   | RuntimeError: SYNTHMARK-boom
+   |   Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='SYNTHMARK-pydinput', input_type=str]
+   | DETAIL:  Failing row contains (fcd8093a-cab5-45c4-8877-59e9cfe1e71a, SYNTHMARK-bad user!, x, null, SYNTHMARK-sahash, viewer, t, null, null, 2026-11-27 23:19:51.487735+00, 2026-11-27 23:19:51.487735+00, 2026-11-27 23:19:51.487735+00).
+   | RuntimeError: SYNTHMARK-boom
+--- control stderr excerpt (lines with a marker or DETAIL)
+57:RuntimeError: SYNTHMARK-boom
+115:  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='SYNTHMARK-pydinput', input_type=str]
+133:DETAIL:  Failing row contains (fcd8093a-cab5-45c4-8877-59e9cfe1e71a, SYNTHMARK-bad user!, x, null, SYNTHMARK-sahash, viewer, t, null, null, 2026-11-27 23:19:51.487735+00, 2026-11-27 23:19:51.487735+00, 2026-11-27 23:19:51.487735+00).
+315:RuntimeError: SYNTHMARK-boom
+--- control stdout (all)
+2026-11-27 20:19:51 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/p/boom request_id=<uuidv7>
+INFO:     127.0.0.1:48740 - "GET /p/boom HTTP/1.1" 500 Internal Server Error
+2026-11-27 20:19:51 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValidationError path=/p/pyd request_id=<uuidv7>
+INFO:     127.0.0.1:48750 - "GET /p/pyd HTTP/1.1" 500 Internal Server Error
+2026-11-27 20:19:51 [warning  ] attempt                        [x] password=SYNTHMARK-pw request_id=<uuidv7>
+INFO:     127.0.0.1:48760 - "GET /p/log HTTP/1.1" 200 OK
+2026-11-27 20:19:51 [error    ] unhandled_exception            [aegissoc.errors] error_type=IntegrityError path=/p/dbsa request_id=<uuidv7>
+INFO:     127.0.0.1:48776 - "GET /p/dbsa HTTP/1.1" 500 Internal Server Error
+2026-11-27 20:19:51 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/p/boom request_id=<uuidv7>
+INFO:     127.0.0.1:48784 - "GET /p/boom?token=SYNTHMARK-query HTTP/1.1" 500 Internal Server Error

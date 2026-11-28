@@ -2153,3 +2153,153 @@ Tests (EV-160): health + errors unit **99 passed**. Full unit suite: **472 passe
 | **S1-T05** | **No blocking findings** | **0** | **0 open** (SEC-01 and SEC-07 fixed) | Info notes 1 to 3 (no ID). Accepted: SEC-05. Deferred by the maintainer: SEC-02 and S1-T03-SEC-01 → S1-T09 (before S1-T06 merges); SEC-03 and the SEC-01 edge residual → S1-T12; S1-T03-SEC-02 → S1-T12 |
 
 **Blockers: no.** From a security standpoint, nothing in S1-T05 stands in the way of the PR. This review approves nothing. QA validation, HC gates and the merge stay with the maintainer.
+
+## S1-T09 review (2026-11-27)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T09-security-middleware`, range `a2e75b7..9d620b7` (HEAD `9d620b7`), stacked on PR5. The working tree differs from HEAD only in `docs/sprints/SPRINT_01.md` (uncommitted, read for this review). `apps/api` is identical to HEAD |
+| Date (UTC) | 2026-11-27T23:05Z to 2026-11-27T23:30Z |
+| Environment | Python 3.12.16, uvicorn 0.54.0 (httptools default, h11 also tested), Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4, asyncpg 0.32.0. Disposable PostgreSQL 16 and Redis 7.4 from the test overlay, migrated to `0001 (head)`. Bandit 1.9.4, pip-audit 2.10.1 (copy venv), Gitleaks v8.30.1 (Makefile digest, `--network none`, read-only) |
+| Method | Attack-driven, on a copy of the tree (`git ls-files -co --exclude-standard`) in the new scratchpad subdirectory `sec19`. The only change in the copy is the compose project rename to `aegissoc-sec19` in the `Makefile` (diff in EV-150). Private mode-700 `XDG_RUNTIME_DIR`, and free ports chosen by binding 127.0.0.1:0. The **real** `create_served_app()` ran under **real uvicorn** (`--factory --no-proxy-headers --lifespan on`, uvicorn's default log config) with probe routes added by a scratchpad factory (not product code). Peers were emulated by loopback source address (127.0.0.2 = edge, 127.0.0.3 = attacker). A **control** at `a2e75b7` (before S1-T09) ran the same probes. Markers are built at runtime (`"SYNTH" + "MARK"`), so a traceback's source line never contains one. `aegissoc-qa19` (QA, running) was not touched. Torn down afterwards (EV-162) |
+| Requirements / threats | SR-18, SR-20 (app part), SR-22, SR-41; AC-PLAT-10, AC-PLAT-11 (app part); TC-SEC-20..23; T-14, T-22; D-12, D-13; carried S1-T03-SEC-01, S1-T03-SEC-02, S1-T04-SEC-12, S1-T05-SEC-02 |
+| Producer | security-reviewer agent |
+
+**Blocking findings: no.** There are 0 Critical, 0 High and 0 Medium findings. Three new findings are Low (S1-T09-SEC-01, -02 and -03), and the Info notes have no ID.
+
+- **Closed:** S1-T03-SEC-01, S1-T05-SEC-02 and S1-T04-SEC-12 (HTTP path). The control reproduces all three at `a2e75b7`. The fixed tree leaves none of their markers on stdout or stderr.
+- **Kept open:** S1-T03-SEC-02 (S1-T12). It changed in one way that matters: with this change, **`--no-access-log` no longer silences uvicorn's access log** (S1-T09-SEC-01). The new text in `SPRINT_01.md` §S1-T12 states the opposite.
+
+### Carried findings: re-verification
+
+| Probe (real uvicorn) | Control `a2e75b7` (EV-151) | `9d620b7` (EV-152) |
+|---|---|---|
+| `RuntimeError(marker)` from a route | Full traceback on stderr, `RuntimeError: SYNTHMARK-boom` ×2 | 500 problem+json. `unhandled_exception` + `unhandled_exception_escaped` JSON lines carrying `error_type` and path only. 0 markers, 0 stderr lines |
+| Chained `ValueError from KeyError`, both with markers | — | 0 markers. The frames are kept and the exception text is type-only |
+| Pydantic `ValidationError` with a marker `input_value` | `input_value='SYNTHMARK-pydinput'` on stderr | 0 markers |
+| Real asyncpg `CheckViolationError` on `users` (raw asyncpg) and SQLAlchemy `IntegrityError` (`build_engine`, `hide_parameters`), with markers in `username` and `password_hash` | `DETAIL:  Failing row contains (…, SYNTHMARK-bad user!, …, SYNTHMARK-sahash, …)` on stderr | 0 markers, no `DETAIL`, no `Failing row` |
+| structlog `password=` key | Plain `ConsoleRenderer` line, `password=SYNTHMARK-pw` | All stdout lines are JSON and the key is dropped (project factory `/__test/log`, EV-152) |
+| Failure mid-stream (after `http.response.start`) | — | One start, truncated chunked body, `ASGI callable returned without completing response.`, type-only log |
+| Websocket handler raises (deviation 4) | — | `Exception in ASGI application` through the bridge: frames plus type only, 0 markers |
+
+**S1-T03-SEC-01: Closed** for the HTTP path. The `core/errors.py` docstring is now true. The lifespan path is a residual with the same root cause and is tracked as S1-T09-SEC-02. **S1-T05-SEC-02: Closed.** **S1-T04-SEC-12: Closed** for unhandled and uvicorn-logged errors. The residuals are code that renders the message itself (S1-T09-SEC-03 class) and the lifespan (S1-T09-SEC-02). The Info note for `migrations/env.py` (`hide_parameters`) is unchanged. **S1-T03-SEC-02: Open → S1-T12.** The access line is now JSON, so the path cannot forge a line (`%0A` stays encoded), and it shows the resolved client. It still carries the query (`?token=SYNTHMARK-query` is visible).
+
+### Deviations, attacked
+
+1. **XFF walk (EV-154), production flags, edge trusted as /32.** Results:
+
+   | XFF from the edge | Result |
+   |---|---|
+   | `SYNTHMARK, 1.2.3.4:80, [::1], ,10.0.0.1, 198.51.100.7` (junk left of the edge's hop) | `198.51.100.7` |
+   | `127.0.0.2, 198.51.100.66, 198.51.100.7` (attacker spoofs the edge to the left) | `198.51.100.7` |
+   | Invalid or empty rightmost element, `ip:port`, `[v6]`, zone id, leading zeros, `unknown`, a latin-1 byte | The peer is kept, and `proxy_header_ignored` logs `reason=invalid_entry` with `hops=N` only |
+   | 33 trusted hops | Peer kept, `too_many_hops` |
+   | 32 trusted hops | The leftmost |
+   | 5,000 hops (≈65 KB header) | Answered at once (first untrusted hop) |
+   | Two `X-Forwarded-For` lines | Joined in order |
+   | `::ffff:` forms | Normalised |
+   | IPv6 edge `::1` | v4 and v6 clients resolved |
+
+   `X-Forwarded-Proto`: a single ` HTTPS ` line is accepted. A list, two lines, `javascript`, or any XFP from the attacker is ignored. `Forwarded`, `X-Real-IP`, `X-Forwarded-*` never reach a handler, whatever the peer. Header names with underscores are not treated as XFF. No marker appeared in any log. I found no bypass. An attacker cannot make the walk fall back to the peer, because the element the edge appends is valid and on the right.
+
+2. **Explicit settings only (EV-153).** `create_served_app()` with a bad CIDR, an IPv4-mapped network, `0.0.0.0/0`, a missing secret file, or a URL with a password gives one `settings_invalid` JSON line (`loc`/`type` only, no marker), **exit code 3**, and empty stderr. Valid CIDRs with spaces are accepted. `create_app()` with no settings trusts no proxy: it fails closed. It does not configure logging, though: served directly as a factory, its lifespan `ValidationError` is printed as plain text with the secret path on stderr. This is not the production target (Info note 7).
+
+3. **In-place scope rewrite (EV-154).** The access line shows the resolved client (`198.51.100.7:0`) only for a trusted peer whose walk is valid. On an invalid walk or an untrusted peer, it shows the real peer and port. Headers on the server's scope are not changed.
+
+4. **HTTP-only guard (EV-152, EV-156).** Websocket errors are type-only through the bridge. The lifespan is not guarded, which leads to S1-T09-SEC-02.
+
+**Why `--no-proxy-headers` matters (EV-154).**
+
+- With uvicorn's default `--proxy-headers` and `FORWARDED_ALLOW_IPS=*`, the **attacker** peer gets `client=198.51.100.7, scheme=https`. This happens even when the app trusts nobody, and even when the app trusts only the edge: uvicorn rewrites the client before `TrustedProxyMiddleware` runs, so the app's check is bypassed.
+- With the default `FORWARDED_ALLOW_IPS` (127.0.0.1), the same holds for any loopback peer.
+- With `--no-proxy-headers`, the same requests are not spoofed.
+
+`check-compose` must assert the flag, and the absence of `FORWARDED_ALLOW_IPS` as defence in depth. Both are already carried to S1-T12.
+
+### Body limit (EV-155, httptools and h11)
+
+- **Exactly at the limit (1,048,576 bytes):** served, with Content-Length or chunked, on `/p/echo`, on `request.stream()`, and on the FastAPI JSON model (400 here only because the body is not JSON).
+- **One byte over:** 413 `payload-too-large` problem+json with `X-Request-ID`, `no-store` and `nosniff`. This holds for both framings and also on the FastAPI model route, so FastAPI re-raises the error and it is not turned into a 400. With a Content-Length over the limit, the 413 arrives **before any body byte** is sent. Chunked 1 KiB pieces are refused at the first byte past the limit.
+- **`Expect: 100-continue`:** over the limit, the 413 is sent with no `100 Continue`; under it, `100 Continue` and then 200.
+- **Smuggling:**
+  - 413 on Content-Length, then a declared body that starts with `GET /p/client?smuggled=1`: the smuggled request is **not** answered, and the next real request is.
+  - `CL`+`TE`, duplicate or conflicting CL, `-1`, `+N` and `1_048_577` are refused by the server parser before the app runs (httptools: 400; h11 prefers TE). `01048577` gives 413.
+  - A lying CL (10 declared, 2 MiB sent): the app sees 10 bytes.
+- **Keep-alive:** the connection survives after a chunked 413.
+- **No limit escape found.** The handler-hazard, slow-body and memory notes are Info notes 1 and 2.
+
+### Headers and error handling (EV-155, EV-156)
+
+- **Headers:** `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` appear once on the 200, 204, 404, 405, 413 and 500 responses and on the guard-rendered 500, and replace a handler's own values (`public, max-age=999` / `off`). `X-Request-ID` is on all of these, including the 500 rendered by the guard itself. To produce that 500, the app's 500 handler was made to raise; the request id comes from `scope["state"]`. Exceptions: uvicorn's own 400 (`Invalid HTTP request received.`) and a 500 caused by a `CancelledError` that a handler raises itself carry neither, because the app never answers them (Info note 3).
+- **Cancellation:** real task cancellation, before the response and mid-stream, propagates `CancelledError`. A `BaseExceptionGroup(CancelledError)` propagates. An `ExceptionGroup` of ordinary exceptions is absorbed and logged as a type.
+- **No second response start:** start-then-raise, `send` raising after the start, and `send` raising at the first start (the flag is set before the `await`) each give at most one start.
+
+### New findings
+
+| ID | Severity | Location | Finding | SR/T | Fix suggestion |
+|---|---|---|---|---|---|
+| **S1-T09-SEC-01** | Low | `core/logging.py` `_install_stdlib_handler` (`_TAKEN_OVER`); `docs/sprints/SPRINT_01.md` §S1-T12 (uncommitted text) | `configure_logging()` clears the handlers of `uvicorn.access` and sets `propagate = True`. That undoes uvicorn's `--no-access-log`, which is implemented as `handlers = []; propagate = False` before the factory runs (`uvicorn/config.py` 427-429). uvicorn then decides per connection with `hasHandlers()`, which is now true. Verified: with `--no-access-log`, `GET /api/v1/health/live?token=<marker>` is still logged with the query (EV-157). Separately, websocket lines (`"WebSocket /p/ws?token=…" [accepted]` / `403`) go to `uvicorn.error` at INFO with the query, whatever the access-log flag. So the planned mitigation for S1-T03-SEC-02 does nothing, and the new S1-T12 carry text ("the api has no access log at all") is wrong. A user-supplied `--log-config` is also overridden | SR-18, T-22 | (a) Do not take over `uvicorn.access` when uvicorn disabled it (no handlers and `propagate is False`), or take an explicit `access_log` flag. Add a served-app test: with `--no-access-log`, no `uvicorn.access` line appears. (b) Correct the §S1-T12 text before the maintainer chooses between the two options. (c) S1-T12: add `--ws none` (S1 has no websocket route; the upgrade then gets a plain 404 through the app, EV-157). The app-side access line without the query stays the long-term fix |
+| **S1-T09-SEC-02** | Low | Lifespan path: Starlette `Router.lifespan` sends `lifespan.startup.failed`/`shutdown.failed` with `message = traceback.format_exc()`, and uvicorn `LifespanOn.send` logs `message["message"]` as the event | A failure during startup or shutdown writes the **full traceback text, with the exception message and chained messages**, into the JSON `event` field. That bypasses `render_exception`. Verified under real uvicorn: `RuntimeError(marker) from KeyError(marker)` in startup → both markers in stdout (1,177-character event), exit 3. Shutdown → marker. In-process: the `lifespan.startup.failed` message holds the marker (EV-153, EV-156). Today the product lifespan only builds clients from already-validated settings and I found no input that makes it fail. It becomes reachable as soon as a lifespan step does I/O (a DB check, migration check, or session store), and an asyncpg `DETAIL` would then leak as in S1-T04-SEC-12 | SR-18, T-22 | In `AegisApp`, wrap `lifespan` scopes: replace the `message` of `lifespan.*.failed` with a fixed text, and log the type only (`lifespan_failed`, `error_type`). Or catch inside the `lifespan` context manager and re-raise a fixed exception `from None`. Test: a served-app startup failure with a marker leaves 0 markers on stdout and stderr, and the exit code is non-zero. **Close before any lifespan step does I/O** (S1-T06 at the latest) |
+| **S1-T09-SEC-03** | Low | Foreign log records and the interpreter's stderr hooks (`core/logging.py` bridge) | The bridge renders `record.getMessage()`, so stdlib `%s` arguments land in `event` **unredacted**: `connect failed for SYNTHMARK-stdlibarg` (redaction works on keys only, a documented limit; it is now third-party code that writes those messages). asyncio's `Task exception was never retrieved` puts the task `repr`, **with `exception=RuntimeError('<marker>')`**, into `event`. `sys.unraisablehook` (`Exception ignored in …`, full traceback **with the message**) and `warnings` still write plain text to **stderr** (EV-152). No product code path that does this with sensitive data is known today | SR-18, T-22 | Install a loop exception handler at startup that logs `context["exception"]` type only. Add `logging.captureWarnings(True)`. Route `sys.unraisablehook` and `threading.excepthook` to the logger, type only. Document that foreign `%s` arguments are not redacted, or drop `record.args` for loggers outside an allow-list (`uvicorn.*`, `aegissoc.*`). Extend TC-SEC-23 with these three sources |
+
+### Info notes (no ID; not blocking)
+
+1. **Slow bodies and memory (T-14).** uvicorn has no request-body read timeout: a 10-of-100-byte body was still open after 12 s. Up to 1 MiB per request is buffered, and concurrency is unbounded. S1-T12 edge: Caddy `read_body`/`read_header` timeouts and a connection cap.
+2. **The limit relies on handlers not swallowing `Exception`.** A handler with `except Exception` around `await request.body()` turns the chunked 413 into its own 200 (`{"swallowed":"PayloadTooLarge"}`). Reading still stops at the limit, so no extra bytes are accepted. Rule for S1-T06 onward: never catch bare `Exception` around body reads, or re-raise `HTTPException`.
+3. **Responses the app never produced.** uvicorn's own 400 and the 500 after a handler-raised `CancelledError` carry no `X-Request-ID` or security headers. This is by design: the guard must not swallow cancellation. The edge adds SR-20 headers in S1-T12.
+4. **Breadth of the CIDR trust (SR-41).** The S1-T12 plan trusts the **whole** shared edge network CIDR, so any other container on that network can set XFF. Two `/1` networks get around the prefix-0 refusal (an operator error). Proposal for S1-T12: a dedicated network with only edge and api, or the edge's fixed address as `/32`; `check-compose` asserts the membership. Also, the edge must **not** trust incoming XFF (no Caddy `trusted_proxies`). Otherwise an attacker can force the invalid-walk fallback, putting every client in the edge's bucket for D-09 throttling, or spoof outright.
+5. **`settings_invalid` has `loc: []` for model-level errors** (CIDRs, secret files). The operator cannot tell which variable is wrong. This is usability only. A fixed per-validator name (no value) would help.
+6. **Error-log volume.** Each 500 gives two error lines (`unhandled_exception` + `unhandled_exception_escaped`). A client that disconnects mid-body gives two error lines with `ClientDisconnect`. These are bounded per request; consider level `warning` for `ClientDisconnect`.
+7. **Non-production factory.** `uvicorn aegissoc.main:create_app --factory` serves without `configure_logging()`. Logs are then plain text, and a lifespan settings error prints the secret path on stderr (EV-153). `check-compose` must assert the exact command (already carried).
+8. **Trusted client address.** When every hop is trusted, the client is a proxy address (by design). Later code must not treat "client inside the trusted CIDRs" as internal or privileged.
+
+### File-bounds and dependency check
+
+The changed source matches D-13 points 1 to 5 (`errors.py`: docstring only). `apps/api/pyproject.toml` and `apps/api/uv.lock` are **unchanged** over `a2e75b7..9d620b7` and in the working tree (SHA-256 in EV-161). There is no new dependency. `python-multipart` is not installed, so multipart forms are not reachable.
+
+### Tests (EV-158)
+
+`tests/integration/test_served_app.py`: **6 passed** on the copy. Unit tests: **540 passed, 7 failed**. The 7 failures are `tests/unit/tooling/test_makefile_lock_wait.py` cases that assert the `aegissoc-test` lock names; they fail only because the copy's Makefile was renamed, as in earlier rounds. Without `tests/unit/tooling`: **499 passed**.
+
+### Scanners (raw output in the evidence files)
+
+- **Bandit 1.9.4**, `bandit -r src`: 1,915 LOC, **0 issues**, 0 `#nosec` (EV-159 text, EV-160 JSON).
+- **pip-audit 2.10.1** on `uv export --frozen --no-hashes --no-emit-project` (80 pinned packages, `--strict --no-deps`): **No known vulnerabilities found**. It sends package names and versions only (EV-161).
+- **Gitleaks v8.30.1** (Makefile digest, `--network none`, read-only, `--redact`): **no leaks** in the working tree (8.92 MB), in `apps/api/src`, in the history (67 commits), or in the 12 new evidence files scanned on their own (EV-162). In the evidence, scratchpad and home paths are replaced by placeholders and UUIDv7 request ids by `<uuidv7>`. The only synthetic marker is `SYNTHMARK`.
+- Not run: Semgrep and Trivy (not requested; no image or dependency change; they become CI stages in S1-T13).
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+These files are written outside `docs/security/reviews/` at the caller's request, as in earlier rounds.
+
+| File | Content | SHA-256 |
+|---|---|---|
+| `EV-S01-T09-150-tree-and-harness.txt` | Tree, versions, source hashes, copy diff, every probe script with SHA-256 | `0bc8e561d90c3d2dcee72cd741efd68a0f819004c829257d86e8ec46a2cda8ac` |
+| `EV-S01-T09-151-control-before-fix.txt` | Control at `a2e75b7`: traceback, Pydantic input, asyncpg `DETAIL`, plain-text password | `72a1bd6906e9b9510626286ce01a4a61c01d946a7821fb488d8e54d8a0a57c35` |
+| `EV-S01-T09-152-leaks-fixed-tree.txt` | Leak probes on `9d620b7` (500, chain, Pydantic, stream, DB, ws, stdlib, asyncio, unraisable, warnings, query), raw stdout/stderr, redaction | `4b3715483246ffffe6e8384377ca48c404c63157587e0967e57c39258aee18c0` |
+| `EV-S01-T09-153-lifespan-factory.txt` | Startup/shutdown failure, factory-load failures (exit 3), non-production factory | `2b33a4536ddd24b24ff52ebe19bd254639dfc1a45c3d4d8fc53b3cb58810fba5` |
+| `EV-S01-T09-154-proxy-spoofing.txt` | XFF/XFP with and without `--no-proxy-headers`, walk cases, IPv6 | `ebc9252beca3117496df4d729a8db2fc1290d33e815219a85e3db45479b55e35` |
+| `EV-S01-T09-155-body-limit.txt` | Body limit on httptools and h11: CL/chunked, 100-continue, smuggling, CL variants, slow body, headers | `05f946d89e940681b5e789f1f8327290cc8e3209f4d69b284b533ed176c94ae7` |
+| `EV-S01-T09-156-guard-cancellation.txt` | Cancellation, double start, guard 500 headers, lifespan message | `466d0365e8237d24873527d42e3114a216bd03541df87844084b7556ebdf2916` |
+| `EV-S01-T09-157-access-log-takeover.txt` | `--no-access-log` defeated, websocket query lines, `--ws none` | `aff9539fc3338d51ce71f462dad280c062adf5b6b233535024d2bb757cd997c4` |
+| `EV-S01-T09-158-tests.txt` | Served-app integration and unit runs on the copy | `82b501d25cafd0c93a1a381520161f0a750703e81dd2903da8db4e9892ad9ec2` |
+| `EV-S01-T09-159-bandit.txt` | Bandit text | `a5e9e26409290a3457b7344837b1cc9561c56ebebca15ce0639f29de0d8651fe` |
+| `EV-S01-T09-160-bandit.json` | Bandit JSON | `1a7512139451e8ef6d7d198a2130f9da2e85b62ac3ea9f8ed372ca4dc7a4dccc` |
+| `EV-S01-T09-161-pip-audit.txt` | pip-audit, `uv.lock`/`pyproject.toml` hashes | `43361227fd3645c27f4fa5463a22b8b6b390b0de65a413d037fb0be793665c9c` |
+| `EV-S01-T09-162-gitleaks-and-teardown.txt` | Gitleaks (tree, src, history, new evidence); teardown (0 containers, volumes, networks; secrets dir gone; 0 probe processes) | `6a39b307fff9480666b554405240640546ed3e94007e812160beeea53a9b76d3` |
+
+### Threat-model change proposals (not applied)
+
+- **T-22:** record the S1-T09 mitigations. These are: the outermost guard (no re-raise to uvicorn), the stdlib/uvicorn bridge with type-only exceptions, `create_served_app` with type-only settings errors, and TC-SEC-20 under real uvicorn. Open residuals: S1-T09-SEC-01, -02, -03 and S1-T03-SEC-02.
+- **T-14:** add the app body limit (SR-22, TC-SEC-22) as mitigated at the app. Note that slow-body and connection-count limits are the edge's job (Info note 1, S1-T12).
+- **New spoofing row, or an extension of the existing one, for SR-41:** "Client address spoofing via forwarding headers". Mitigations: `TrustedProxyMiddleware`, `--no-proxy-headers`, a narrow trusted CIDR, and an edge that does not trust incoming XFF (Info note 4). Impact: audit attribution and D-09 throttling keys. Test: TC-SEC-21.
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Low | Info |
+|---|---|---|---|---|---|
+| **S1-T09** | **No blocking findings** | **0** | **0** | S1-T09-SEC-01, -02, -03 (new). S1-T03-SEC-02 kept open → S1-T12 | Notes 1 to 8 |
+
+Carried: **S1-T03-SEC-01 closed, S1-T05-SEC-02 closed, S1-T04-SEC-12 closed** (HTTP path; residuals tracked in S1-T09-SEC-02/-03), **S1-T03-SEC-02 open** (S1-T12; see S1-T09-SEC-01).
+
+**Blocking findings: no.** This review approves nothing. QA validation, the HC gates and the merge stay with the maintainer. S1-T09-SEC-01 should be fixed, or at least the §S1-T12 text corrected, before the maintainer decides on S1-T03-SEC-02. S1-T09-SEC-02 must close before any lifespan step does I/O.

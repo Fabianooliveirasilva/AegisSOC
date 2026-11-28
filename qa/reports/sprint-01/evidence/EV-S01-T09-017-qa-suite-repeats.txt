@@ -1,0 +1,26 @@
+# Evidence ID: EV-S01-T09-017
+# Requirement(s): SR-18, SR-41
+# Test case(s): TC-SEC-20..23
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC: 2026-11-28T00:00:16Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: EV-015 command twice more (suite before the last req marker was added)
+# Exit status: 0, 0
+# Result: 172 passed, 1 xfailed each
+# Produced by: QA Engineer agent
+
+== repeat 1 ==
+........................................................................ [ 41%]
+..................................x..................................... [ 83%]
+.............................                                            [100%]
+=========================== short test summary info ============================
+XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.
+172 passed, 1 xfailed in 41.05s
+
+== repeat 2 ==
+........................................................................ [ 41%]
+..................................x..................................... [ 83%]
+.............................                                            [100%]
+=========================== short test summary info ============================
+XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.
+172 passed, 1 xfailed in 40.71s

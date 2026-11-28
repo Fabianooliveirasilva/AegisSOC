@@ -1,0 +1,33 @@
+# EV-S01-T09-157 Query strings in uvicorn log lines: --no-access-log has no effect after configure_logging(); websocket lines on uvicorn.error
+
+=== uvicorn ['--no-proxy-headers']
+  ws existing route -> HTTP/1.1 101 Switching Protocols; ws missing route -> HTTP/1.1 403 Forbidden; http -> HTTP/1.1 200 OK
+  markers in stdout: ['SYNTHMARK-http', 'SYNTHMARK-wsmissing', 'SYNTHMARK-wsroute'] stderr: []
+   | uvicorn.error info | 127.0.0.1:47476 - "WebSocket /p/ws?token=SYNTHMARK-wsroute" [accepted]
+   | uvicorn.error info | 127.0.0.1:47478 - "WebSocket /nows?token=SYNTHMARK-wsmissing" 403
+   | uvicorn.access info | 127.0.0.1:47494 - "GET /api/v1/health/live?token=SYNTHMARK-http HTTP/1.1" 200
+
+=== uvicorn ['--no-proxy-headers', '--no-access-log']
+  ws existing route -> HTTP/1.1 101 Switching Protocols; ws missing route -> HTTP/1.1 403 Forbidden; http -> HTTP/1.1 200 OK
+  markers in stdout: ['SYNTHMARK-http', 'SYNTHMARK-wsmissing', 'SYNTHMARK-wsroute'] stderr: []
+   | uvicorn.error info | 127.0.0.1:59512 - "WebSocket /p/ws?token=SYNTHMARK-wsroute" [accepted]
+   | uvicorn.error info | 127.0.0.1:59522 - "WebSocket /nows?token=SYNTHMARK-wsmissing" 403
+   | uvicorn.access info | 127.0.0.1:59526 - "GET /api/v1/health/live?token=SYNTHMARK-http HTTP/1.1" 200
+
+=== uvicorn ['--no-proxy-headers', '--no-access-log', '--ws', 'none']
+  ws existing route -> HTTP/1.1 404 Not Found; ws missing route -> HTTP/1.1 404 Not Found; http -> HTTP/1.1 200 OK
+  markers in stdout: ['SYNTHMARK-http', 'SYNTHMARK-wsmissing', 'SYNTHMARK-wsroute'] stderr: []
+   | uvicorn.access info | 127.0.0.1:59854 - "GET /p/ws?token=SYNTHMARK-wsroute HTTP/1.1" 404
+   | uvicorn.access info | 127.0.0.1:59862 - "GET /nows?token=SYNTHMARK-wsmissing HTTP/1.1" 404
+   | uvicorn.access info | 127.0.0.1:59878 - "GET /api/v1/health/live?token=SYNTHMARK-http HTTP/1.1" 200
+--- uvicorn source (copy venv)
+        if self.access_log is False:
+            logging.getLogger("uvicorn.access").handlers = []
+            logging.getLogger("uvicorn.access").propagate = False
+        self.access_logger = logging.getLogger("uvicorn.access")
+        self.access_log = self.access_logger.hasHandlers()
+--- core/logging.py takeover
+40:_TAKEN_OVER = ("uvicorn", "uvicorn.error", "uvicorn.access")
+160:    for name in _TAKEN_OVER:
+162:        taken.handlers.clear()
+163:        taken.propagate = True
