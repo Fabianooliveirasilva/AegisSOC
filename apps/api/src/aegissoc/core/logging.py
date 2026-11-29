@@ -37,7 +37,9 @@ _MAX_DEPTH = 8
 _MAX_NODES = 2000
 _TRUNCATED = "[truncated]"
 # uvicorn configures these with its own plain-text handlers; they are taken over (SR-18).
-_TAKEN_OVER = ("uvicorn", "uvicorn.error", "uvicorn.access")
+# Exception: an access logger that uvicorn disabled stays disabled (_install_stdlib_handler).
+_UVICORN_ACCESS = "uvicorn.access"
+_TAKEN_OVER = ("uvicorn", "uvicorn.error", _UVICORN_ACCESS)
 
 
 class _AegisStdlibHandler(logging.StreamHandler):  # type: ignore[type-arg]
@@ -135,6 +137,11 @@ def _install_stdlib_handler(numeric: int, stream: TextIO) -> None:
 
     ``ProcessorFormatter`` copies ``record.exc_info`` into the event dict, so
     ``render_exception`` drops chained messages (a PostgreSQL ``DETAIL`` for instance).
+
+    The uvicorn loggers lose their handlers and propagate to the root handler. One case is
+    left exactly as found: ``uvicorn.access`` with no handlers and ``propagate`` false is how
+    uvicorn implements ``--no-access-log`` (it does so before the app factory runs), so the
+    access log stays off. ``uvicorn`` and ``uvicorn.error`` are always taken over.
     """
     formatter = structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=[
@@ -159,6 +166,8 @@ def _install_stdlib_handler(numeric: int, stream: TextIO) -> None:
     root.setLevel(numeric)
     for name in _TAKEN_OVER:
         taken = logging.getLogger(name)
+        if name == _UVICORN_ACCESS and not taken.handlers and not taken.propagate:
+            continue
         taken.handlers.clear()
         taken.propagate = True
 

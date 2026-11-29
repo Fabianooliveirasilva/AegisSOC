@@ -14,10 +14,11 @@ import socket
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 
@@ -58,13 +59,14 @@ def _pump(stream: object, sink: list[str]) -> None:
         sink.append(line)
 
 
-ServerFactory = Callable[[str], AbstractContextManager[Served]]
+class ServerFactory(Protocol):
+    def __call__(self, trusted_cidrs: str, *extra_args: str) -> AbstractContextManager[Served]: ...
 
 
 @pytest.fixture
 def serve() -> ServerFactory:
     @contextlib.contextmanager
-    def _serve(trusted_cidrs: str) -> Iterator[Served]:
+    def _serve(trusted_cidrs: str, *extra_args: str) -> Iterator[Served]:
         port = _free_port()
         env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
         env["AEGIS_ENV"] = "ci"
@@ -87,6 +89,7 @@ def serve() -> ServerFactory:
                 "--no-proxy-headers",
                 "--lifespan",
                 "on",
+                *extra_args,
             ],
             cwd=API_DIR,
             env=env,
@@ -200,6 +203,21 @@ def test_app_log_lines_are_json_and_redacted(serve: ServerFactory) -> None:
     assert len(app_lines) == 1, events
     assert "password" not in app_lines[0]
     assert "SYNTHMARK" not in text
+
+
+@pytest.mark.req("TC-SEC-23")
+@pytest.mark.req("SR-18")
+def test_no_access_log_flag_silences_the_access_log(serve: ServerFactory) -> None:
+    """S1-T09-SEC-01. The line without the flag is asserted by
+    ``test_app_log_lines_are_json_and_redacted``."""
+    with serve("", "--no-access-log") as s:
+        assert s.request("GET", "/__test/client?token=SYNTHMARK-query")[0] == 200
+        time.sleep(0.5)
+    events = _json_lines(s)
+    # Positive control: the server's output was captured.
+    assert any(e.get("event") == "Application startup complete." for e in events), events
+    assert [e for e in events if e.get("logger") == "uvicorn.access"] == []
+    assert "SYNTHMARK" not in _all_output(s)
 
 
 def _client(s: Served, xff: str, xfp: str | None = None) -> dict[str, str]:

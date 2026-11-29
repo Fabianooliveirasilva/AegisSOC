@@ -460,3 +460,31 @@ def test_uvicorn_loggers_are_taken_over() -> None:
         lg = logging.getLogger(name)
         assert lg.handlers == []
         assert lg.propagate is True
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_access_logger_disabled_by_uvicorn_stays_disabled() -> None:
+    """``--no-access-log``: uvicorn sets no handlers and ``propagate=False`` before us."""
+    access = logging.getLogger("uvicorn.access")
+    access.handlers.clear()
+    access.propagate = False
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    configure_logging(stream=buf)
+    access.info('"GET /?token=%s HTTP/1.1" 200', "SYNTHMARK-access")
+    assert buf.getvalue() == ""
+    assert access.handlers == []
+    assert access.propagate is False
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+@pytest.mark.parametrize("name", ["uvicorn", "uvicorn.error"])
+def test_other_uvicorn_loggers_are_taken_over_even_when_silenced(name: str) -> None:
+    logger = logging.getLogger(name)
+    logger.handlers.clear()
+    logger.propagate = False
+    configure_logging(stream=io.StringIO())
+    assert logger.handlers == []
+    assert logger.propagate is True
