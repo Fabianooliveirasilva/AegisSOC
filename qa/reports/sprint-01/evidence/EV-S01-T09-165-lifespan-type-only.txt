@@ -1,0 +1,543 @@
+# EV-S01-T09-165
+
+| Field | Value |
+|---|---|
+| ID | EV-S01-T09-165 |
+| Task | S1-T09 security re-verification after the fix round |
+| Code under review | 93c7fe6084386de5a322f4289a95a4851502ce41 (HEAD 5f5364a adds evidence only; apps/ identical) |
+| Date (UTC) | 2026-11-29 |
+| Producer | security-reviewer agent |
+| Environment | Python 3.12.16, uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4; private tree copy (git ls-files -co --exclude-standard) under the scratchpad subdirectory sec22, private venv (uv sync --frozen --offline). No Docker stack (no DB needed); the copy's Makefile is unmodified and was not used |
+| Content | S1-T09-SEC-02: lifespan failures with configure_logging (create_served_app) and without (create_app), startup/shutdown/groups/SystemExit/KeyboardInterrupt/background task, --lifespan on/auto, exit status by signal, non-production factory with a marker secret path |
+| Placeholders | In query strings the marker is written token=<SYNTHMARK-tag> and the RFC 6455 sample Sec-WebSocket-Key (in drive.py) as <rfc6455-sample-key>, so that Gitleaks generic-api-key does not flag synthetic values; the SHA-256 of drive.py is of the unmodified file. <scratch> = scratchpad/sec22, <home> = user home, <api> = copy apps/api, <venv> = copy venv, <probes> = probe dir, <port> = random free port, <uuidv7> = request id, <ts> = timestamp. Markers are built at run time ("SYN"+"THMARK") |
+
+```
+=== L-startup
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=startup
+up=False exit=3
+stdout_lines=5 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [52547]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "startup", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\",
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-shutdown
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=shutdown
+up=True exit=-15
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=11 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [52585]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "127.0.0.1:<port> - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan shutdown failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "shutdown", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\"
+{"event": "Application shutdown failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [52585]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-group
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=group
+up=False exit=3
+stdout_lines=5 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [52650]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "startup", "error_type": "ExceptionGroup", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-cancel_group
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=cancel_group
+up=False exit=3
+stdout_lines=5 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [52859]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "startup", "error_type": "BaseExceptionGroup", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-sysexit
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=sysexit
+up=False exit=3
+stdout_lines=4 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [52871]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-keyint
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=keyint
+up=False exit=3
+stdout_lines=4 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [52885]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-startup_task
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=startup_task
+up=False exit=3
+stdout_lines=6 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53011]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"error_type": "RuntimeError", "event": "asyncio_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 199, in bg\n    raise RuntimeError(_marker(\"bgtask\"))\nRuntimeError"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "startup", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\",
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== N-nolog-startup
+cmd: uvicorn sec22_factory:build_lifespan_nolog --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=startup
+up=False exit=3
+stdout_lines=49 stdout_nonjson=49 stderr_lines=4
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+2026-11-28 23:21:56 [error    ] lifespan_failed                [aegissoc.lifespan] error_type=RuntimeError phase=startup
+Traceback (most recent call last):
+  File "<api>/src/aegissoc/main.py", line 68, in __call__
+    await super().__call__(scope, receive, type_only_send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/applications.py", line 1211, in __call__
+    await lifespan(
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py", line 238, in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+  File "<venv>/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<api>/src/aegissoc/core/security_headers.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/error_guard.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/request_id.py", line 46, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/trusted_proxy.py", line 73, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/body_limit.py", line 54, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 49, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/routing.py", line 2916, in app
+    await self.lifespan(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<probes>/sec22_factory.py", line 215, in chained
+    async with life(a):
+               ^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<probes>/sec22_factory.py", line 185, in life
+    raise RuntimeError(_marker("life")) from exc
+RuntimeError
+--- stderr
+INFO:     Started server process [53039]
+INFO:     Waiting for application startup.
+ERROR:    lifespan startup failed
+ERROR:    Application startup failed. Exiting.
+
+=== N-nolog-shutdown
+cmd: uvicorn sec22_factory:build_lifespan_nolog --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=shutdown
+up=True exit=-15
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=48 stdout_nonjson=48 stderr_lines=9
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+INFO:     127.0.0.1:<port> - "GET /api/v1/health/live HTTP/1.1" 200 OK
+2026-11-28 23:21:57 [error    ] lifespan_failed                [aegissoc.lifespan] error_type=RuntimeError phase=shutdown
+Traceback (most recent call last):
+  File "<api>/src/aegissoc/main.py", line 68, in __call__
+    await super().__call__(scope, receive, type_only_send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/applications.py", line 1211, in __call__
+    await lifespan(
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py", line 238, in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+  File "<venv>/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<api>/src/aegissoc/core/security_headers.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/error_guard.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/request_id.py", line 46, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/trusted_proxy.py", line 73, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/body_limit.py", line 54, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 49, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/routing.py", line 2916, in app
+    await self.lifespan(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 217, in __aexit__
+    await anext(self.gen)
+  File "<probes>/sec22_factory.py", line 215, in chained
+    async with life(a):
+               ^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 217, in __aexit__
+    await anext(self.gen)
+  File "<probes>/sec22_factory.py", line 207, in life
+    raise RuntimeError(_marker("shutdown")) from KeyError(_marker("shutchain"))
+RuntimeError
+--- stderr
+INFO:     Started server process [53055]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:<port> (Press CTRL+C to quit)
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+ERROR:    lifespan shutdown failed
+ERROR:    Application shutdown failed. Exiting.
+INFO:     Finished server process [53055]
+
+=== N-nolog-group
+cmd: uvicorn sec22_factory:build_lifespan_nolog --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=group
+up=False exit=3
+stdout_lines=49 stdout_nonjson=49 stderr_lines=4
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+2026-11-28 23:21:58 [error    ] lifespan_failed                [aegissoc.lifespan] error_type=ExceptionGroup phase=startup
+Traceback (most recent call last):
+  File "<api>/src/aegissoc/main.py", line 68, in __call__
+    await super().__call__(scope, receive, type_only_send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/applications.py", line 1211, in __call__
+    await lifespan(
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py", line 238, in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+  File "<venv>/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<api>/src/aegissoc/core/security_headers.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/error_guard.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/request_id.py", line 46, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/trusted_proxy.py", line 73, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/body_limit.py", line 54, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 49, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/routing.py", line 2916, in app
+    await self.lifespan(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<probes>/sec22_factory.py", line 215, in chained
+    async with life(a):
+               ^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<probes>/sec22_factory.py", line 187, in life
+    raise ExceptionGroup("g " + _marker("grp"), [RuntimeError(_marker("grpinner"))])
+ExceptionGroup
+--- stderr
+INFO:     Started server process [53065]
+INFO:     Waiting for application startup.
+ERROR:    lifespan startup failed
+ERROR:    Application startup failed. Exiting.
+
+=== L-startup-auto
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan auto
+env: AEGIS_ENV=ci
+env: PROBE_MODE=startup
+up=False exit=3
+stdout_lines=5 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53084]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan startup failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "startup", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\",
+{"event": "Application startup failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== L-shutdown-auto
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan auto
+env: AEGIS_ENV=ci
+env: PROBE_MODE=shutdown
+up=True exit=-15
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=11 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53200]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "127.0.0.1:<port> - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan shutdown failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "shutdown", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\"
+{"event": "Application shutdown failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [53200]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== LS-shutdown-SIGTERM
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=shutdown
+up=True exit=-15
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=11 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53870]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "127.0.0.1:<port> - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan shutdown failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "shutdown", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\"
+{"event": "Application shutdown failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [53870]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== LS-ok-SIGTERM
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=none
+up=True exit=-15
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=9 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53889]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "127.0.0.1:<port> - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application shutdown complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [53889]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== LS-shutdown-SIGINT
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=shutdown
+up=True exit=0
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=11 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53930]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "127.0.0.1:<port> - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "lifespan shutdown failed", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.lifespan", "phase": "shutdown", "error_type": "RuntimeError", "exception": "Traceback (most recent call last):\n  File \"<api>/src/aegissoc/main.py\", line 68, in __call__\n    await super().__call__(scope, receive, type_only_send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/applications.py\", line 1211, in __call__\n    await lifespan(\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py\", line 238, in lifespan\n    await app(scope, wrapped_receive, wrapped_send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<api>/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<api>/src/aegissoc/core/trusted_proxy.py\"
+{"event": "Application shutdown failed. Exiting.", "level": "error", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [53930]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== LS-ok-SIGINT
+cmd: uvicorn sec22_factory:build_lifespan --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_ENV=ci
+env: PROBE_MODE=none
+up=True exit=0
+req: ('GET:/api/v1/health/live', 200, b'{"status":"ok"}')
+stdout_lines=9 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [53973]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "127.0.0.1:<port> - \"GET /api/v1/health/live HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application shutdown complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [53973]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== N7-create_app-bad-secret
+cmd: uvicorn aegissoc.main:create_app --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_DATABASE_PASSWORD_FILE=<scratch>/sec/SYNTHMARK-path
+env: AEGIS_ENV=local
+env: AEGIS_REDIS_PASSWORD_FILE=<scratch>/sec/pw
+up=False exit=3
+stdout_lines=57 stdout_nonjson=57 stderr_lines=4
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+2026-11-28 23:24:40 [error    ] lifespan_failed                [aegissoc.lifespan] error_type=ValidationError phase=startup
+Traceback (most recent call last):
+  File "<api>/src/aegissoc/main.py", line 68, in __call__
+    await super().__call__(scope, receive, type_only_send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/applications.py", line 1211, in __call__
+    await lifespan(
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_runtime.py", line 238, in lifespan
+    await app(scope, wrapped_receive, wrapped_send)
+  File "<venv>/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<api>/src/aegissoc/core/security_headers.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/error_guard.py", line 26, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/errors.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/request_id.py", line 46, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/trusted_proxy.py", line 73, in __call__
+    await self.app(scope, receive, send)
+  File "<api>/src/aegissoc/core/body_limit.py", line 54, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 49, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/fastapi/routing.py", line 2916, in app
+    await self.lifespan(scope, receive, send)
+  File "<venv>/lib/python3.12/site-packages/starlette/routing.py", line 661, in lifespan
+    async with self.lifespan_context(app) as maybe_state:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/fastapi/routing.py", line 257, in merged_lifespan
+    async with original_context(app) as maybe_original_state:
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 210, in __aenter__
+    return await anext(self.gen)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "<api>/src/aegissoc/main.py", line 113, in lifespan
+    resources.start()
+  File "<api>/src/aegissoc/observability/health.py", line 272, in start
+    self._clients = _Clients(self._settings or Settings())
+                                               ^^^^^^^^^^
+  File "<venv>/lib/python3.12/site-packages/pydantic_settings/main.py", line 292, in __init__
+    super().__init__(**__pydantic_self__.__class__._settings_build_values(sources, init_kwargs))
+  File "<venv>/lib/python3.12/site-packages/pydantic/main.py", line 280, in __init__
+    validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pydantic_core._pydantic_core.ValidationError
+--- stderr
+INFO:     Started server process [55858]
+INFO:     Waiting for application startup.
+ERROR:    lifespan startup failed
+ERROR:    Application startup failed. Exiting.
+
+=== N7b-create_served_app-bad-secret
+cmd: uvicorn aegissoc.main:create_served_app --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on
+env: AEGIS_DATABASE_PASSWORD_FILE=<scratch>/sec/SYNTHMARK-path
+env: AEGIS_ENV=local
+env: AEGIS_REDIS_PASSWORD_FILE=<scratch>/sec/pw
+up=False exit=3
+stdout_lines=1 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_database_password_file_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "<ts>"}
+--- stderr
+
+```

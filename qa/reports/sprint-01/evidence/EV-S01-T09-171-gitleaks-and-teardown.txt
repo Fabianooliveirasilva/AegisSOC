@@ -1,0 +1,42 @@
+# EV-S01-T09-171
+
+| Field | Value |
+|---|---|
+| ID | EV-S01-T09-171 |
+| Task | S1-T09 security re-verification after the fix round |
+| Code under review | 93c7fe6084386de5a322f4289a95a4851502ce41 (HEAD 5f5364a adds evidence only; apps/ identical) |
+| Date (UTC) | 2026-11-29 |
+| Producer | security-reviewer agent |
+| Environment | Python 3.12.16, uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4; private tree copy (git ls-files -co --exclude-standard) under the scratchpad subdirectory sec22, private venv (uv sync --frozen --offline). No Docker stack (no DB needed); the copy's Makefile is unmodified and was not used |
+| Content | Gitleaks v8.30.1 (Makefile digest, --network none, read-only mount, --redact): copy tree, apps/api/src, repository history, fix-round range, and the new evidence 163..170 on their own; teardown |
+| Placeholders | In query strings the marker is written token=<SYNTHMARK-tag> and the RFC 6455 sample Sec-WebSocket-Key (in drive.py) as <rfc6455-sample-key>, so that Gitleaks generic-api-key does not flag synthetic values; the SHA-256 of drive.py is of the unmodified file. <scratch> = scratchpad/sec22, <home> = user home, <api> = copy apps/api, <venv> = copy venv, <probes> = probe dir, <port> = random free port, <uuidv7> = request id, <ts> = timestamp. Markers are built at run time ("SYN"+"THMARK") |
+
+```
+### dir: copy tree (working tree of 5f5364a)
+2:27AM INF scanned ~7763713 bytes (7.76 MB) in 5.04s
+2:27AM INF no leaks found
+exit=0
+### dir: apps/api/src
+2:27AM INF scanned ~253240 bytes (253.24 KB) in 101ms
+2:27AM INF no leaks found
+exit=0
+### git: repository history (read-only mount)
+2:27AM INF 80 commits scanned.
+2:27AM INF scanned ~6899546 bytes (6.90 MB) in 5.05s
+2:27AM INF no leaks found
+exit=0
+### git: fix-round range 79f34bc..5f5364a
+2:27AM INF 10 commits scanned.
+2:27AM INF scanned ~95974 bytes (95.97 KB) in 115ms
+2:27AM INF no leaks found
+exit=0
+### dir: new evidence EV-S01-T09-163..170 on their own (first scan: 6 generic-api-key hits, all synthetic: token=SYNTHMARK-* query markers x5 in 164 and the RFC 6455 sample Sec-WebSocket-Key in 163; rewritten as placeholders, then rescanned)
+2:29AM INF scanned ~155040 bytes (155.04 KB) in 50.3ms
+2:29AM INF no leaks found
+exit=0
+
+### teardown
+uvicorn/probe processes from the copy: 0 (ps, excluding grep and the calling shell; a first pgrep -f count of 2 matched the calling shell's own command line)
+docker containers/volumes/networks named aegissoc-sec22: 0/0/0 (no stack was started; aegissoc-test and aegissoc-qa* not touched)
+synthetic secret files left in <scratch>/sec (mode 700): 3 entries (8-byte synthetic password, 2-byte invalid UTF-8 file, empty dir). Not removed: a recursive remove was denied by the permission rules and was not worked around
+```

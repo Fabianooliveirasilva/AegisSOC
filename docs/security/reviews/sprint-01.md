@@ -2303,3 +2303,175 @@ These files are written outside `docs/security/reviews/` at the caller's request
 Carried: **S1-T03-SEC-01 closed, S1-T05-SEC-02 closed, S1-T04-SEC-12 closed** (HTTP path; residuals tracked in S1-T09-SEC-02/-03), **S1-T03-SEC-02 open** (S1-T12; see S1-T09-SEC-01).
 
 **Blocking findings: no.** This review approves nothing. QA validation, the HC gates and the merge stay with the maintainer. S1-T09-SEC-01 should be fixed, or at least the §S1-T12 text corrected, before the maintainer decides on S1-T03-SEC-02. S1-T09-SEC-02 must close before any lifespan step does I/O.
+
+## S1-T09 re-verification after the fix round (2026-11-29)
+
+| Field | Value |
+|---|---|
+| Branch | `feat/S1-T09-security-middleware`. Code under review: `93c7fe6` (diff `79f34bc..93c7fe6`). HEAD `5f5364a` adds evidence files only, and `apps/` is identical at `93c7fe6`, at HEAD and in the working tree. `9d620b7..79f34bc` (the base of the fix round) does not touch `apps/api/src` |
+| Date (UTC) | 2026-11-29T02:10Z to 2026-11-29T02:35Z |
+| Environment | Python 3.12.16, uvicorn 0.54.0 (httptools default; h11, `websockets`, `websockets-sansio` and `--ws none` also tested; `wsproto` is not installed), Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4. Bandit 1.9.4. Gitleaks v8.30.1 (Makefile digest, `--network none`, read-only, `--redact`) |
+| Method | Attack-driven, on a private copy of the tree (`git ls-files -co --exclude-standard`) in the scratchpad subdirectory `sec22`, with a private venv (`uv sync --frozen --offline`). The **real** `create_served_app()` ran under **real uvicorn** (`--factory --no-proxy-headers --lifespan on`, uvicorn's default log config), with probe routes and failing lifespans added by a scratchpad factory (not product code). In-process attacks covered the hooks. Markers are built at run time. **No Docker stack was needed** (no DB): the copy's Makefile was not renamed and was not used, so no `aegissoc-sec22` resources exist, and `aegissoc-test` and `aegissoc-qa*` were not touched. The S1-T04-SEC-12 regression used synthetic exceptions (a SQLAlchemy `IntegrityError` with a `DETAIL` text and a parameter marker), not a real PostgreSQL error. That is enough here, because the HTTP error path (`errors.py`, `error_guard.py`) is unchanged in the fix round, and the real-DB case was proven at `9d620b7` (EV-152) |
+| Requirements / threats | SR-18, SR-41; T-22; TC-SEC-20, TC-SEC-23; S1-T09-SEC-01/-02/-03, QA-S1T09-001; carried S1-T03-SEC-01, S1-T03-SEC-02, S1-T04-SEC-12, S1-T05-SEC-02 |
+| Producer | security-reviewer agent |
+
+**Blocking findings: no.** There are 0 Critical, 0 High, 0 Medium and 0 Low findings. No new finding has an ID. The Info notes (9 to 14) carry no ID.
+
+- **Closed:** S1-T09-SEC-01, S1-T09-SEC-02 and S1-T09-SEC-03. The IPv6 zone-id refusal (QA-S1T09-001, SR-41) is also verified. Earlier Info notes 5 (`settings_invalid` with `loc: []`) and 7 (lifespan part) are resolved.
+- **Still closed:** S1-T03-SEC-01, S1-T05-SEC-02 and S1-T04-SEC-12 (HTTP path).
+- **Still open:** S1-T03-SEC-02, for S1-T12 and the maintainer's choice (see the recommendation below).
+
+### S1-T09-SEC-01: `--no-access-log` (EV-164)
+
+| Run (real uvicorn, `--no-proxy-headers --lifespan on`) | HTTP query markers (`/health/live`, a 200 route, a 404) | Websocket query markers | Notes |
+|---|---|---|---|
+| Default (access log on): control for the probe | 3 of 3 on `uvicorn.access` | 4 of 4 on `uvicorn.error` | Access log taken over as before: JSON, resolved client, `request_id` |
+| `--no-access-log` (httptools) | **0** | 4 of 4 | No `uvicorn.access` line at all |
+| `--no-access-log --http h11` | **0** | 4 of 4 | |
+| `--no-access-log --ws websockets-sansio` | **0** | 4 of 4 | |
+| `--no-access-log --workers 2` | **0** | — | The parent process logs plain text with no request data (uvicorn's supervisor never loads the factory) |
+| `--no-access-log --log-level debug` | **0** | — | |
+| `--no-access-log --ws none` | **0** | **0** | The upgrade gets a problem+json 404 from the app, and the ws client fails |
+| `--no-access-log --ws none --log-level trace` | **3 of 3** | **4 of 4** | `uvicorn.asgi` logs every ASGI scope, `query_string` included (Info note 9) |
+| `--log-config <user file>` (access on) | 2 of 2 as JSON | — | The user file's handler never receives a line: `configure_logging()` overrides it, as noted before |
+| `--log-config <user file> --no-access-log` | **0** | — | |
+
+The fix (`_install_stdlib_handler` leaves `uvicorn.access` alone when it has no handlers and `propagate is False`) does what it claims. I found no way to re-enable the line: a second `configure_logging()` call keeps it off, and the condition matches only uvicorn's own way of disabling the logger. Mutant M1 (`continue` removed) is killed by the new served-app test (EV-168). **Closed.** The websocket and trace-level lines belong to the S1-T03-SEC-02 residual, not to this finding: they log the query whatever the access-log flag says, and `--ws none` removes the websocket lines.
+
+### S1-T09-SEC-02: lifespan failures (EV-165)
+
+| Case | Logging | Exit | Markers (stdout+stderr) | Output |
+|---|---|---|---|---|
+| Startup `RuntimeError(m) from KeyError(m)` | `create_served_app` | 3 | **0** | `lifespan startup failed` (fixed text), `lifespan_failed phase=startup error_type=RuntimeError`, frames + type only, all lines JSON |
+| Shutdown `RuntimeError(m) from KeyError(m)` | `create_served_app` | as without the failure (below) | **0** | `lifespan shutdown failed`, `lifespan_failed phase=shutdown` |
+| `ExceptionGroup(m, [RuntimeError(m)])` | `create_served_app` | 3 | **0** | type `ExceptionGroup` |
+| `BaseExceptionGroup(CancelledError(m), RuntimeError(m))` | `create_served_app` | 3 | **0** | Logged (not all control flow), type only |
+| `SystemExit(m)`, `KeyboardInterrupt(m)` | `create_served_app` | 3 | **0** | Not logged by the wrapper (control flow); uvicorn prints the fixed text |
+| Unretrieved background task fails, then startup fails | `create_served_app` | 3 | **0** | `asyncio_exception` type only, then the startup lines |
+| `--lifespan auto`, startup and shutdown | `create_served_app` | 3 / as above | **0** | Same as `on` |
+| Startup, shutdown, group | **without** `configure_logging()` (`create_app(settings=…)` as the factory) | 3 / as above | **0** | structlog's console renderer prints `lifespan_failed` with type-only frames; uvicorn's plain handler prints the fixed text |
+| `uvicorn aegissoc.main:create_app --factory` with a marker in the secret path (old Info note 7) | without | 3 | **0** (was: secret path on stderr) | `lifespan_failed error_type=ValidationError` |
+
+Phase tracking is correct for both phases. The exception is rendered before logging and never passed as `exc_info`, so the default renderer cannot print the message. The non-control-flow branch re-raises, so uvicorn still exits 3 on startup. Mutants M2 (message not replaced), M3 (`exc_info=exc`) and M10 (control flow logged) are killed (EV-168). **Closed**, before S1-T06 as required.
+
+**Known behaviour: a failed shutdown does not change the exit status (assessed, Info note 10).** Measured: SIGTERM gives -15 (143 in a shell) **with or without** a shutdown failure, and SIGINT gives 0 with or without one. uvicorn decides the exit from the signal and not from the lifespan result, and that is upstream behaviour. Impact: only on detection. Nothing is exposed, and the process stops either way. A failed resource close (later: an audit or session flush) would be visible only as the `lifespan_failed phase=shutdown` error line and `Application shutdown failed. Exiting.`. It is not blocking. Proposal: S1-T08 and later must not rely on shutdown to persist audit events (write them synchronously), and the S1-T12 runbook or alerting should treat `lifespan_failed` as an alert. No code change is proposed: forcing a non-zero exit would need a custom server wrapper.
+
+### S1-T09-SEC-03: runtime hooks (EV-166)
+
+Under real uvicorn (production flags):
+
+| Source | Result |
+|---|---|
+| `__del__` raising (refcount), and in a reference cycle collected by `gc` | `unraisable_exception`, type + frames, `request_id` bound; `err_msg`/`object` (a marker `repr`) not logged; 0 markers |
+| **Re-entrant**: the hook fires inside the root handler while it formats a stdlib record (lock held) | No deadlock. The nested line is complete and written before the outer one; 0 markers |
+| Thread raising `RuntimeError(m)` | `thread_exception`, type, thread name; 0 markers |
+| Thread raising `SystemExit(m)` | Logged as an error (the default hook ignores it silently): Info note 12 |
+| `warnings.warn(m)` | One JSON line on `py.warnings` on stdout, **text kept** (documented limit, as stated in the module docstring) |
+| asyncio unretrieved task, and an exception in a `call_soon` callback (uvloop) | `asyncio_exception`, type + frames; the task/handle `repr` and the message are not logged; 0 markers |
+| Foreign `logger.error("… %s", m)` | Marker in `event` (documented limit, unchanged) |
+| 500 from `RuntimeError`, chained `ValueError from KeyError` with `DETAIL`, SQLAlchemy `IntegrityError` with a `password_hash` parameter and a `DETAIL` text, Pydantic `input_value`, structlog `password=` | 0 markers. Every stdout line is JSON. The `password` key is dropped |
+| `--lifespan off` | The loop handler is not installed. asyncio's default handler logs `Task exception was never retrieved … exception=RuntimeError('<m>')`: Info note 11 |
+
+In-process attacks:
+
+| Attack | Result |
+|---|---|
+| Hook failure forced (`_log_runtime_error` raises) in `sys.unraisablehook` | CPython prints only the **hook's own** exception (`Exception ignored in sys.unraisablehook`); the original message is not printed |
+| Same in `threading.excepthook` | `Exception in threading.excepthook`, hook's exception only (`__suppress_context__`); original not printed |
+| Same in the asyncio handler | **asyncio's fallback logs `Unhandled error in exception handler` with `context: {…}` repr: the original message appears twice** (through the bridge, JSON): Info note 13 |
+| Natural failure: the log stream raises on write | `logging.handleError` prints `--- Logging error ---` on stderr with the record dict, which is already type-only; 0 markers; no exception escapes the hook |
+| `PrintLogger` lock held (the hook fires inside `write` of a `get_logger` line) | No deadlock (the hook uses the stdlib handler, as the docstring says); both lines are complete; `password` dropped |
+| Hook re-entered from inside the hook's own processing, and a 200-deep chain of raising finalisers | No crash, no recursion error, 0 markers |
+| Loop context without an exception (message and handle markers) | `asyncio_exception error_type=null`; 0 markers |
+| Without `configure_logging()` | The loop handler still logs type only (through `lastResort`). The unraisable hook and warnings print plain text with the message, as expected for the non-production factory (earlier Info note 7) |
+| `configure_logging()` called three times | The same hook objects, one root handler, `captureWarnings` not duplicated |
+
+Mutants M4 to M7 and M9 (each hook removed, or the asyncio message added) are each killed (EV-168). **Closed.** The documented limits (warning text, foreign `%s` arguments) are now stated in the `core/logging.py` docstring. I accept them as documented limits with no ID, because no product code path puts sensitive data there today. They stay in the T-22 residual list (proposal below).
+
+### SR-41 IPv6 zone id and the `settings_invalid` types (EV-167)
+
+`create_served_app()` in a clean environment refuses every form of zone id, with exit 3, one JSON line and 0 markers: `fe80::1%eth0/128`, `fe80::%25eth0/64`, `::1%<m>`, `fe80::1%`, a bare `%`, a zone id in the second element, and a bare address with a zone id. A full-width digit is refused too, by `ip_network`. Valid lists with spaces are accepted. Mutant M8 is killed. **Verified.**
+
+The new error types are fixed names derived from the variable name: `aegis_trusted_proxy_cidrs_invalid`, `aegis_database_password_file_invalid`, `aegis_redis_password_file_invalid` and `aegis_database_owner_password_file_invalid`. Each `errors` entry holds only `loc` and `type`. I tested a missing file, an unset file outside CI, a directory, invalid UTF-8, a missing owner file (each with a marker in the path), a URL with a password and an invalid `AEGIS_ENV`. None of them prints a value, a path or a secret, and stderr is empty. The reason text (it contains the path) sits only in `ctx` and the message, and neither is logged. The template is the fixed `"{reason}"`, and the path is a context value, so a path with `{…}` cannot inject a format. Earlier Info note 5 is resolved. Residual (usability only): model validators stop at the first failure, so when the CIDRs and two secret files are all wrong, only the CIDR type is reported.
+
+### Earlier closures (regression check)
+
+- **S1-T03-SEC-01** and **S1-T04-SEC-12** (HTTP path): 0 markers for every unhandled-error probe (table above). The served-app test `test_unhandled_error_leaves_no_trace_on_stdout_or_stderr` passes.
+- **S1-T05-SEC-02:** every stdout line is JSON in every `create_served_app` run, and `password` is dropped.
+- The `AegisApp.__call__` override passes `http` and `websocket` scopes to `super()` unchanged. The middleware order is unchanged.
+
+All three stay **closed**.
+
+### Info notes (no ID; not blocking)
+
+9. **`--log-level trace` logs the whole ASGI scope**, `query_string` included, on `uvicorn.asgi`, whatever `--no-access-log` and `--ws` say. Headers are elided by uvicorn. It is an operator setting. Proposal for S1-T12: `check-compose` asserts that the api command has no `--log-level trace` or `debug` and no `--log-config` (part of the S1-T03-SEC-02 closure).
+10. **A failed shutdown does not change the exit status** (assessed above). Upstream uvicorn behaviour. Alert on `lifespan_failed`. Audit writes must not depend on shutdown.
+11. **`--lifespan off` leaves the asyncio default handler in place**, which puts the exception message in `event`. It is already covered by S1-T05-SEC-03 (S1-T12: `--lifespan on` asserted by `check-compose`). Add this as one more reason in that check.
+12. **`threading.excepthook` logs `SystemExit` from a thread as an error**, where the default hook ignores it. Behaviour only, with no leak. Optional: return early for `SystemExit`, as the default does.
+13. **A failure inside `handle_asyncio_exception` falls back to asyncio's default handler**, which logs the full context `repr` (exception message included). I found no natural trigger: stream errors are absorbed by `handleError`, and the processors handle any exception type. I reproduced it only by forcing the hook to raise. Fix suggestion for the next `core/logging.py` touch: wrap the body of the three hooks in `try/except Exception` and fall back to a fixed, data-free line (or stay silent), so that no hook ever lets an exception escape.
+14. **`AEGIS_*` variables with an unknown name are ignored** (`extra="forbid"` does not apply to environment variables in pydantic-settings). For example, a typo such as `AEGIS_TRUSTED_PROXY_CIDR` makes the app trust no proxy, so it fails closed. It is pre-existing and noted only for the S1-T12 `check-compose` variable list.
+
+### Recommendation on S1-T03-SEC-02 (the maintainer decides)
+
+**I recommend option A: `--no-access-log --ws none`, plus an app-side access line without the query**, built before the first endpoint that takes a query parameter (or in S1-T12). The line would hold the method, the path, the status, the duration, the resolved client and `request_id`. Since this fix, the flag really works (above).
+
+| | Option A: `--no-access-log --ws none` + app-side line without query | Option B: keep uvicorn's access line (with the query) |
+|---|---|---|
+| Left exposed at the api | Until the app-side line exists, the api writes **no per-request record** for successful requests. Errors still log type, path and `request_id`, and the edge log covers the gap. The **path** is still logged by the app-side line and by error lines, so no secret may ever go in a path segment. `--log-level trace` would bring the query back (Info note 9) | Every query string, in every log store and backup, for the whole retention period. Today only `/health/*` exists, so nothing sensitive is logged yet. It becomes an SR-18 breach as soon as any endpoint accepts a token, reset code, search term or identifier in the query (S1-T06 onward, S2 search/filter APIs). Websocket lines also carry the query unless `--ws none` is set |
+| Needed in S1-T12 | `check-compose` asserts `--no-access-log`, `--ws none`, no `--log-level trace/debug` and no `--log-config`. Served-app regression: a query marker appears in no log line | A rule and a review gate: "no sensitive data in query strings, ever". It cannot be enforced against clients that send it anyway, because the log records what the client sent, not what the API accepts |
+| Edge (both options) | The edge (Caddy) access log also records the full URI by default. Either drop or filter the query in the edge log format, or treat the edge log as sensitive. This applies to both options, and option A is incomplete without it | Same |
+
+Option B relies on discipline for its whole lifetime, and it fails at the first mistake by any client. Option A's gap (no success record at the api until the app line exists) is about observability, not confidentiality, and the edge log covers it if the edge filters the query.
+
+### Corrected wording for `docs/sprints/SPRINT_01.md` §S1-T12 (S1-T09 carry paragraph; not edited by me)
+
+The sentences from "The access log:" to the end of the paragraph should now read:
+
+> The access log: uvicorn's access lines go through the JSON chain and show the resolved client (S1-T09 sets `client` on the server's scope), but they include the query string (S1-T03-SEC-02). `--no-access-log` now removes them: since `b89fbae`, `configure_logging()` leaves `uvicorn.access` disabled when uvicorn disabled it (S1-T09-SEC-01, closed in the security re-verification of 2026-11-29; verified with httptools, h11 and `--workers 2`). Two other paths still log the query whatever that flag says: websocket handshake lines on `uvicorn.error` (removed by `--ws none`; Sprint 1 has no websocket route), and `--log-level trace`, which logs the whole ASGI scope on `uvicorn.asgi`. A user `--log-config` is overridden by `configure_logging()`. Before S1-T12 starts, the maintainer decides between `--no-access-log --ws none` (plus an app-side access line without the query: method, path, status, client, `request_id`, not built yet) and keeping uvicorn's access log with the query. Whichever option is chosen, `check-compose` asserts `--ws none`, a log level of `info` or higher and no `--log-config`, and the edge's access log does not record the query (or is handled as sensitive).
+
+### File-bounds and dependency check
+
+The fix round changes `core/config.py`, `core/logging.py`, `main.py` and tests only (EV-163). `apps/api/pyproject.toml` (`3b8b5351…d180`) and `apps/api/uv.lock` (`60e5f608…6679`) are **byte-identical** at `79f34bc`, `93c7fe6`, `5f5364a` and in the working tree. There is no new dependency: `pydantic_core` is already a pinned transitive dependency of pydantic, and the other new imports (`asyncio`, `threading`) are stdlib.
+
+### Tests (EV-168)
+
+On the copy: `tests/integration/test_served_app.py` **8 passed**, `tests/unit --ignore=tests/unit/tooling` **534 passed** and `tests/unit/tooling` **48 passed**. The Makefile is not renamed in this copy, so the lock-name tests pass. **10 of 10 mutants of the fixes are killed** (M1 to M10).
+
+### Scanners (raw output in the evidence files)
+
+- **Bandit 1.9.4**, `bandit -r src`: 2,044 LOC, **0 issues**, 0 `#nosec` (EV-169 text, EV-170 JSON).
+- **Gitleaks v8.30.1**: **no leaks** in the copy tree (7.76 MB), in `apps/api/src`, in the full history (80 commits), in the fix-round range `79f34bc..5f5364a` (10 commits), in the new evidence 163 to 170, or in EV-171 (EV-171). The first scan of my own evidence flagged 6 `generic-api-key` hits. All were synthetic: five `token=SYNTHMARK-…` query markers and the RFC 6455 sample `Sec-WebSocket-Key`. In the evidence they are now written as placeholders (`token=<SYNTHMARK-…>`, `<rfc6455-sample-key>`), as the header of each file states, because they would otherwise trip the `make scan` gitleaks gate. No scanner configuration was changed.
+- Not run: pip-audit, Semgrep and Trivy. No dependency or image changed, and pip-audit was clean at `9d620b7` (EV-161) on the same `uv.lock`.
+
+### Evidence (repo, `qa/reports/sprint-01/evidence/`; not added to `MANIFEST.md`, which QA owns)
+
+These files are written outside `docs/security/reviews/` at the caller's request. Rows for `MANIFEST.md`:
+
+| File | Command (summary) | Exit status | SHA-256 |
+|---|---|---|---|
+| `EV-S01-T09-163-tree-and-harness.txt` | `git diff --stat/--name-status 79f34bc..`, `git show <c>:<f> \| sha256sum` for the dependency and source files, probe scripts listed with SHA-256 | 0 | `d00010b0b64fa8105c1454ed2e9163707db69317f6ddf244d1806c629edc9e34` |
+| `EV-S01-T09-164-access-log-no-access-log.txt` | `python -I drive.py <run> sec22_factory:build <requests> --no-proxy-headers --lifespan on [--no-access-log] [--http h11] [--ws …] [--log-level …] [--workers 2] [--log-config …]` (11 runs) | driver 0 each; uvicorn -15 (stopped by SIGTERM) or 0 (workers); `--ws wsproto` 1 (module not installed) | `2a5b1302e0620fea6e0f97f59a48b64e48d0d022c83ef91a2a389e38f5e4ae56` |
+| `EV-S01-T09-165-lifespan-type-only.txt` | `PROBE_MODE=<m> python -I drive.py … sec22_factory:build_lifespan[_nolog]` and `aegissoc.main:create_app` / `create_served_app` with a marker secret path; `DRIVE_SIG=SIGTERM/SIGINT` | driver 0 each; uvicorn 3 (startup), -15 / 0 (shutdown, by signal) | `c3c5b2747e7c5fe0e7faaa30be84f9786e0e613b3529c04f50cd7c4ddf86f78c` |
+| `EV-S01-T09-166-runtime-hooks.txt` | `python -I drive.py H1..H4 sec22_factory:build …`; `python hooks_inproc.py <case>` (10 cases) | driver 0; uvicorn -15; each in-process case 0 | `b1d13774d60406edb6d844ffae4acebf021ab997177ef3c3e5fbab0d3686ba66` |
+| `EV-S01-T09-167-settings-invalid-and-zone-id.txt` | `env -i AEGIS_…=<case> python -c 'create_served_app()'` (20 cases) | 3 for each of the 17 invalid cases; 0 for the 3 accepted ones (two valid CIDR lists and the unknown `AEGIS_<m>` variable, Info note 14) | `48aaf0a96f8e9f892ad7e71364f34f9aeb06158069c58cdcca7610bb320c5eeb` |
+| `EV-S01-T09-168-tests-and-mutants.txt` | `uv run --frozen --no-sync pytest -q` (served-app, unit, tooling); 10 mutants with `-x` | 0 / 0 / 0; each mutant 1 (killed) | `a8ce1e147a634fbe801520b4538135b3c4052a5ace813fe2f66069aaeb67bad6` |
+| `EV-S01-T09-169-bandit.txt` | `bandit -r src` | 0 | `d5d2cda5b7035eb40aaa221b6d763e25bc9a38fad402f139b4a5deb488a69df5` |
+| `EV-S01-T09-170-bandit.json` | `bandit -r src -f json` | 0 | `dda8cc5c1c688c7d052ac0dc6e1f1e6ba25402f94c9508f729b5225c03c7a45f` |
+| `EV-S01-T09-171-gitleaks-and-teardown.txt` | `docker run --rm --network none -v …:ro <gitleaks digest> dir\|git /repo --redact` (tree, src, history, range, new evidence); teardown checks | 0 for each final scan (the first evidence scan was 1, see above) | `7e8d0d7c13aaf4525d90920fab46c7945ac77b63ddf8ac6f26bd368da4096454` |
+
+Teardown: no probe or uvicorn process is left, and no Docker resource was created. The synthetic secret files used for the settings probes stay in the scratchpad directory `sec22/sec` (mode 700, synthetic values only). The recursive remove was **denied by the permission rules** and I did not work around it.
+
+### Threat-model change proposals (not applied)
+
+- **T-22:** move S1-T09-SEC-01, -02 and -03 to the mitigated list, as follows. `--no-access-log` honoured. Lifespan failures type-only. Unraisable, thread, warnings and asyncio channels routed type-only. Accepted residuals, documented: warning text, and foreign `%s` arguments are not redacted. Open residual: S1-T03-SEC-02 (websocket lines, trace level, edge log).
+- **T-22 / operations:** add "shutdown failure does not change the exit status: detect it by log alert" (Info note 10).
+
+### Verdict
+
+| Task | Status | Critical/High | Medium | Low | Info |
+|---|---|---|---|---|---|
+| **S1-T09** (fix round, `93c7fe6`) | **No blocking findings** | **0** | **0** | **0**. S1-T09-SEC-01, -02 and -03 closed | Notes 9 to 14 |
+
+Carried: S1-T03-SEC-01, S1-T05-SEC-02 and S1-T04-SEC-12 stay **closed**. S1-T03-SEC-02 stays **open** (S1-T12, maintainer choice; I recommend option A).
+
+**Blocking findings: no.** This review approves nothing. QA validation, the HC gates and the merge stay with the maintainer.

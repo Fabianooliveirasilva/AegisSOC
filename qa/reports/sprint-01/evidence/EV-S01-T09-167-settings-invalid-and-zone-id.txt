@@ -1,0 +1,55 @@
+# EV-S01-T09-167
+
+| Field | Value |
+|---|---|
+| ID | EV-S01-T09-167 |
+| Task | S1-T09 security re-verification after the fix round |
+| Code under review | 93c7fe6084386de5a322f4289a95a4851502ce41 (HEAD 5f5364a adds evidence only; apps/ identical) |
+| Date (UTC) | 2026-11-29 |
+| Producer | security-reviewer agent |
+| Environment | Python 3.12.16, uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4; private tree copy (git ls-files -co --exclude-standard) under the scratchpad subdirectory sec22, private venv (uv sync --frozen --offline). No Docker stack (no DB needed); the copy's Makefile is unmodified and was not used |
+| Content | settings_invalid types and SR-41 IPv6 zone-id refusal: create_served_app() in a clean environment (env -i), one run per case; exit status in the header line |
+| Placeholders | In query strings the marker is written token=<SYNTHMARK-tag> and the RFC 6455 sample Sec-WebSocket-Key (in drive.py) as <rfc6455-sample-key>, so that Gitleaks generic-api-key does not flag synthetic values; the SHA-256 of drive.py is of the unmodified file. <scratch> = scratchpad/sec22, <home> = user home, <api> = copy apps/api, <venv> = copy venv, <probes> = probe dir, <port> = random free port, <uuidv7> = request id, <ts> = timestamp. Markers are built at run time ("SYN"+"THMARK") |
+
+```
+=== cidr[fe80::1%eth0/128] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:12.682806Z"}
+=== cidr[fe80::%25eth0/64] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:13.442895Z"}
+=== cidr[::1%SYNTHMARK] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:14.202143Z"}
+=== cidr[fe80::1%] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:14.965371Z"}
+=== cidr[%] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:15.733491Z"}
+=== cidr[10.0.0.0/8,fe80::1%SYNTHMARK/128] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:16.504393Z"}
+=== cidr[fe80::1%eth0] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:17.278104Z"}
+=== cidr[10.0.0.0/8, ::1 ,%SYNTHMARK] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:18.045967Z"}
+=== cidr[fe80::１/128] exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:18.810830Z"}
+=== cidr[10.0.0.0/8] exit=0 markers=0 stderr_lines=0
+BUILT
+=== cidr[::1/128,fe80::1/128] exit=0 markers=0 stderr_lines=0
+BUILT
+=== dbpw-missing exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_database_password_file_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:21.161586Z"}
+=== dbpw-unset-local exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_database_password_file_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:21.931619Z"}
+=== redis-dir exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_redis_password_file_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:22.702805Z"}
+=== redis-badutf8 exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_redis_password_file_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:23.473015Z"}
+=== owner-missing exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_database_owner_password_file_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:24.250594Z"}
+=== both-missing-plus-cidr exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:24.925071Z"}
+=== url-password exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": ["database_url"], "type": "value_error"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:25.643514Z"}
+=== extra-var exit=0 markers=0 stderr_lines=0
+BUILT
+=== env-literal exit=3 markers=0 stderr_lines=0
+{"logger_name": "aegissoc.main", "error_type": "ValidationError", "errors": [{"loc": ["env"], "type": "literal_error"}], "event": "settings_invalid", "level": "error", "timestamp": "2026-11-29T02:24:27.067105Z"}
+```

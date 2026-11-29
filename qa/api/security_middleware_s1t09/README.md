@@ -12,6 +12,7 @@ Every test carries `@pytest.mark.req(...)`. Synthetic markers only.
 | `test_qa_headers_guard_wiring.py` | nothing | headers on every response class, guard, log forging, middleware order |
 | `test_qa_served.py` | local uvicorn, no database | production command over the wire: proxy, body limit, smuggling, log hygiene, startup failures |
 | `test_qa_sec12_realdb.py` | disposable stack | real `users` constraint violations: no PostgreSQL `DETAIL` in server output |
+| `test_qa_fix_round.py` | local uvicorn, no database | fix round: zone ids, `settings_invalid`, `--no-access-log`, asyncio, warnings, unraisable and thread hooks, lifespan failures (QA-S1T09-001/003, S1-T09-SEC-01..03). Factory: `qa_s1t09_fix_app.py` |
 
 ```
 make test-db-up                      # or your own compose project
@@ -25,3 +26,5 @@ Without the `AEGIS_TEST_PG_*` variables the real-database tests skip. They run `
 (never a downgrade) on the disposable database. Strict xfail `test_KNOWN_GAP_S1_T03_SEC_02_*` fails
 (XPASS) when the access line stops logging the query string. `test_why_no_proxy_headers_is_mandatory_*`
 is a control showing why S1-T12 must pass `--no-proxy-headers` (D-13).
+
+Fix round re-verified at `93c7fe6084386de5a322f4289a95a4851502ce41` (EV-S01-T09-050 onward).

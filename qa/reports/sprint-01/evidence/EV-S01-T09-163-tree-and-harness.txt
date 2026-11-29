@@ -1,0 +1,644 @@
+# EV-S01-T09-163
+
+| Field | Value |
+|---|---|
+| ID | EV-S01-T09-163 |
+| Task | S1-T09 security re-verification after the fix round |
+| Code under review | 93c7fe6084386de5a322f4289a95a4851502ce41 (HEAD 5f5364a adds evidence only; apps/ identical) |
+| Date (UTC) | 2026-11-29 |
+| Producer | security-reviewer agent |
+| Environment | Python 3.12.16, uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4; private tree copy (git ls-files -co --exclude-standard) under the scratchpad subdirectory sec22, private venv (uv sync --frozen --offline). No Docker stack (no DB needed); the copy's Makefile is unmodified and was not used |
+| Content | Tree, source and dependency hashes, probe scripts with SHA-256 and full text |
+| Placeholders | In query strings the marker is written token=<SYNTHMARK-tag> and the RFC 6455 sample Sec-WebSocket-Key (in drive.py) as <rfc6455-sample-key>, so that Gitleaks generic-api-key does not flag synthetic values; the SHA-256 of drive.py is of the unmodified file. <scratch> = scratchpad/sec22, <home> = user home, <api> = copy apps/api, <venv> = copy venv, <probes> = probe dir, <port> = random free port, <uuidv7> = request id, <ts> = timestamp. Markers are built at run time ("SYN"+"THMARK") |
+
+```
+### git diff --stat 79f34bc 5f5364a -- pyproject/uv.lock (empty = unchanged)
+exit=0
+worktree vs HEAD exit=0
+79f34bc apps/api/pyproject.toml 3b8b5351e81dc4412153a5c61d4d8e30667ab9f51af7b46112373d8fb9fdd180
+79f34bc apps/api/uv.lock 60e5f608415259858cb084c60163f95f804a204d0215f962bb3859dc16dc6679
+93c7fe6 apps/api/pyproject.toml 3b8b5351e81dc4412153a5c61d4d8e30667ab9f51af7b46112373d8fb9fdd180
+93c7fe6 apps/api/uv.lock 60e5f608415259858cb084c60163f95f804a204d0215f962bb3859dc16dc6679
+5f5364a apps/api/pyproject.toml 3b8b5351e81dc4412153a5c61d4d8e30667ab9f51af7b46112373d8fb9fdd180
+5f5364a apps/api/uv.lock 60e5f608415259858cb084c60163f95f804a204d0215f962bb3859dc16dc6679
+### source files at 93c7fe6
+apps/api/src/aegissoc/core/config.py e4ef536ba511c0249683950c6dff790a252a8211038416fceed7a385c0a81169 copy=e4ef536ba511c0249683950c6dff790a252a8211038416fceed7a385c0a81169
+apps/api/src/aegissoc/core/logging.py 1a66671b7ed7f0f1829e9b60904dd46e893f557c805ecc2fc29e6a06ac75ee15 copy=1a66671b7ed7f0f1829e9b60904dd46e893f557c805ecc2fc29e6a06ac75ee15
+apps/api/src/aegissoc/main.py 6ac4bbedbbaf7ffa7b43411fc967b7b2b7d00891674126c97da900de3d02636a copy=6ac4bbedbbaf7ffa7b43411fc967b7b2b7d00891674126c97da900de3d02636a
+### changed files 79f34bc..93c7fe6
+M	apps/api/src/aegissoc/core/config.py
+M	apps/api/src/aegissoc/core/logging.py
+M	apps/api/src/aegissoc/main.py
+M	apps/api/tests/integration/served_app_factory.py
+M	apps/api/tests/integration/test_served_app.py
+M	apps/api/tests/unit/conftest.py
+M	apps/api/tests/unit/core/test_core_config.py
+M	apps/api/tests/unit/core/test_core_logging.py
+M	apps/api/tests/unit/test_main_wiring.py
+A	qa/reports/sprint-01/evidence/EV-S01-T09-040-served-app-fix-round.txt
+A	qa/reports/sprint-01/evidence/EV-S01-T09-041-gates.txt
+A	qa/reports/sprint-01/evidence/EV-S01-T09-042-scan-bandit.txt
+A	qa/reports/sprint-01/evidence/EV-S01-T09-043-dev20-migration-cycle.txt
+
+### probe scripts
+c3978abd0f5ba84d687902cab5ba45767fc507f48950e25d2bbda88f031a1156  probes/sec22_factory.py
+b37f6c180829af64ba02e365556c50e66430e19eeb1e96cd55b3553730bcd8f3  probes/drive.py
+de8defc14e9603aca1940540af728c4954ff250fc79e70ed4a435e8116b4f59b  probes/hooks_inproc.py
+87b04c1b7947148979a65d8daf005de926f63de3e8e88ac50670d2cd10ec283d  probes/logcfg.json
+```
+
+## probes/sec22_factory.py
+```
+"""Scratchpad-only uvicorn --factory targets for the S1-T09 fix-round re-verification.
+
+Not product code. Markers are built at run time so no source line ever contains one.
+"""
+
+import asyncio
+import gc
+import logging
+import os
+import threading
+import warnings
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, WebSocket
+from pydantic import BaseModel, ValidationError
+
+M = "".join(["SYN", "THMARK"])
+
+
+def _marker(tag: str) -> str:
+    return f"{M}-{tag}"
+
+
+class _RaisesOnDel:
+    def __init__(self, tag: str) -> None:
+        self.tag = tag
+
+    def __repr__(self) -> str:  # would appear in err_msg/object of unraisablehook
+        return f"<obj {_marker(self.tag + '-repr')}>"
+
+    def __del__(self) -> None:
+        raise RuntimeError(_marker(self.tag))
+
+
+class _DropOnStr:
+    """str() drops the last reference to a _RaisesOnDel: the hook runs inside a handler."""
+
+    def __init__(self, tag: str) -> None:
+        self.victim: object | None = _RaisesOnDel(tag)
+
+    def __str__(self) -> str:
+        self.victim = None
+        return "dropped"
+
+
+class _Model(BaseModel):
+    n: int
+
+
+def _routes(app: FastAPI) -> FastAPI:
+    @app.get("/p/q")
+    async def q() -> dict[str, bool]:
+        return {"ok": True}
+
+    @app.websocket("/p/ws")
+    async def ws(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.send_text("hi")
+        await websocket.close()
+
+    @app.websocket("/p/wsdeny")
+    async def wsdeny(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    @app.get("/p/boom")
+    async def boom() -> None:
+        raise RuntimeError(_marker("boom"))
+
+    @app.get("/p/chain")
+    async def chain() -> None:
+        try:
+            raise KeyError(_marker("cause") + " DETAIL:  Failing row contains (x)")
+        except KeyError as exc:
+            raise ValueError(_marker("chained")) from exc
+
+    @app.get("/p/sqla")
+    async def sqla() -> None:
+        from sqlalchemy.exc import IntegrityError
+
+        orig = Exception(
+            "new row for relation \"users\" violates check constraint\n"
+            f"DETAIL:  Failing row contains ({_marker('sqla-detail')})."
+        )
+        raise IntegrityError("INSERT INTO users ...", {"password_hash": _marker("sqla-param")}, orig)
+
+    @app.get("/p/pyd")
+    async def pyd() -> None:
+        try:
+            _Model(n=_marker("pydinput"))  # type: ignore[arg-type]
+        except ValidationError:
+            raise
+
+    @app.get("/p/unraisable")
+    async def unraisable() -> dict[str, bool]:
+        obj = _RaisesOnDel("unraisable")
+        del obj
+        return {"ok": True}
+
+    @app.get("/p/unraisable_cycle")
+    async def unraisable_cycle() -> dict[str, bool]:
+        a = _RaisesOnDel("cycle")
+        a.self_ref = a  # type: ignore[attr-defined]
+        del a
+        gc.collect()
+        return {"ok": True}
+
+    @app.get("/p/reentrant")
+    async def reentrant() -> dict[str, bool]:
+        # The hook fires inside the root handler (lock held) while it formats this record.
+        logging.getLogger("probe.lib").warning("outer %s", _DropOnStr("reentrant"))
+        return {"ok": True}
+
+    @app.get("/p/thread")
+    async def thread() -> dict[str, bool]:
+        def run() -> None:
+            raise RuntimeError(_marker("thread"))
+
+        t = threading.Thread(target=run, name="probe-thread")
+        t.start()
+        t.join()
+        return {"ok": True}
+
+    @app.get("/p/thread_exit")
+    async def thread_exit() -> dict[str, bool]:
+        def run() -> None:
+            raise SystemExit(_marker("threadexit"))
+
+        t = threading.Thread(target=run, name="probe-exit")
+        t.start()
+        t.join()
+        return {"ok": True}
+
+    @app.get("/p/warn")
+    async def warn() -> dict[str, bool]:
+        warnings.warn(_marker("warntext"), UserWarning, stacklevel=1)
+        return {"ok": True}
+
+    @app.get("/p/task")
+    async def task() -> dict[str, bool]:
+        async def fail() -> None:
+            raise RuntimeError(_marker("task"))
+
+        t = asyncio.get_running_loop().create_task(fail())
+        await asyncio.sleep(0.05)
+        del t
+        gc.collect()
+        return {"ok": True}
+
+    @app.get("/p/future")
+    async def future() -> dict[str, bool]:
+        loop = asyncio.get_running_loop()
+        loop.call_soon(lambda: (_ for _ in ()).throw(RuntimeError(_marker("callback"))))
+        await asyncio.sleep(0.05)
+        return {"ok": True}
+
+    @app.get("/p/stdlib_args")
+    async def stdlib_args() -> dict[str, bool]:
+        logging.getLogger("probe.lib").error("connect failed for %s", _marker("stdlibarg"))
+        return {"ok": True}
+
+    @app.get("/p/log")
+    async def log() -> dict[str, bool]:
+        from aegissoc.core.logging import get_logger
+
+        get_logger("probe").warning("login", password=_marker("pw"))
+        return {"ok": True}
+
+    return app
+
+
+def build() -> FastAPI:
+    from aegissoc.main import create_served_app
+
+    return _routes(create_served_app())
+
+
+def _replace_lifespan(app: FastAPI, mode: str) -> FastAPI:
+    @asynccontextmanager
+    async def life(_app: FastAPI) -> AsyncIterator[None]:
+        if mode == "startup":
+            try:
+                raise KeyError(_marker("chain"))
+            except KeyError as exc:
+                raise RuntimeError(_marker("life")) from exc
+        if mode == "group":
+            raise ExceptionGroup("g " + _marker("grp"), [RuntimeError(_marker("grpinner"))])
+        if mode == "cancel_group":
+            raise BaseExceptionGroup(
+                "g", [asyncio.CancelledError(_marker("c")), RuntimeError(_marker("mixed"))]
+            )
+        if mode == "sysexit":
+            raise SystemExit(_marker("sysexit"))
+        if mode == "keyint":
+            raise KeyboardInterrupt(_marker("keyint"))
+        if mode == "startup_task":
+            # A failure in a background task during startup that nobody retrieves.
+            async def bg() -> None:
+                raise RuntimeError(_marker("bgtask"))
+
+            asyncio.get_running_loop().create_task(bg())
+            await asyncio.sleep(0.05)
+            gc.collect()
+            raise RuntimeError(_marker("after-bg"))
+        yield
+        if mode == "shutdown":
+            raise RuntimeError(_marker("shutdown")) from KeyError(_marker("shutchain"))
+
+    # Keep the product lifespan's loop handler: wrap it like a product lifespan step would.
+    original = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def chained(a: FastAPI) -> AsyncIterator[None]:
+        async with original(a):
+            async with life(a):
+                yield
+
+    app.router.lifespan_context = chained
+    return app
+
+
+def build_lifespan() -> FastAPI:
+    """Served app (configure_logging) with a failing lifespan; mode from PROBE_MODE."""
+    return _replace_lifespan(build(), os.environ["PROBE_MODE"])
+
+
+def build_lifespan_nolog() -> FastAPI:
+    """create_app without configure_logging (non-production), failing lifespan."""
+    from aegissoc.core.config import Settings
+    from aegissoc.main import create_app
+
+    return _replace_lifespan(_routes(create_app(settings=Settings())), os.environ["PROBE_MODE"])
+```
+
+## probes/drive.py
+```
+"""Scratchpad driver: run real uvicorn on a factory, send probes, report stdout/stderr.
+
+usage: drive.py <name> <factory> <requests,comma-separated|-> [uvicorn args...]
+A request is METHOD:PATH or WS:PATH. Env PROBE_* is passed through.
+"""
+
+import http.client
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+API = os.environ["API_DIR"]
+PROBES = os.path.dirname(os.path.abspath(__file__))
+M = "".join(["SYN", "THMARK"])
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def pump(stream, sink):
+    for line in stream:
+        sink.append(line)
+
+
+def main() -> int:
+    name, factory, reqs, *extra = sys.argv[1:]
+    port = free_port()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
+    env.setdefault("AEGIS_ENV", "ci")
+    for k, v in os.environ.items():
+        if k.startswith("PROBE_AEGIS_"):
+            env[k[len("PROBE_"):]] = v
+    env["PYTHONPATH"] = PROBES
+    cmd = [
+        os.environ["VENV"] + "/bin/uvicorn", factory, "--factory",
+        "--host", "127.0.0.1", "--port", str(port), *extra,
+    ]
+    proc = subprocess.Popen(cmd, cwd=API, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    out: list[str] = []
+    err: list[str] = []
+    threading.Thread(target=pump, args=(proc.stdout, out), daemon=True).start()
+    threading.Thread(target=pump, args=(proc.stderr, err), daemon=True).start()
+    up = False
+    for _ in range(100):
+        if proc.poll() is not None:
+            break
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            up = True
+            break
+        except OSError:
+            time.sleep(0.1)
+    results = []
+    if up and reqs != "-":
+        for r in reqs.split(","):
+            method, path = r.split(":", 1)
+            path = path.replace("{M}", M)
+            if method == "WS":
+                try:
+                    from websockets.sync.client import connect
+
+                    with connect(f"ws://127.0.0.1:{port}{path}", open_timeout=5) as c:
+                        results.append((r, "ws-open", c.recv(timeout=5)))
+                except Exception as exc:  # noqa: BLE001
+                    results.append((r, "ws-fail", type(exc).__name__))
+                continue
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                hdrs = {}
+                if method == "UPG":
+                    method = "GET"
+                    hdrs = {"Connection": "Upgrade", "Upgrade": "websocket",
+                            "Sec-WebSocket-Version": "13",
+                            "Sec-WebSocket-Key": "<rfc6455-sample-key>"}
+                conn.request(method, path, headers=hdrs)
+                resp = conn.getresponse()
+                results.append((r, resp.status, resp.read()[:120]))
+            except Exception as exc:  # noqa: BLE001
+                results.append((r, "fail", type(exc).__name__))
+            finally:
+                conn.close()
+        time.sleep(0.3)
+    if proc.poll() is None:
+        proc.send_signal(getattr(signal, os.environ.get("DRIVE_SIG", "SIGTERM")))
+    try:
+        code = proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        code = "killed"
+    time.sleep(0.2)
+    print(f"=== {name}")
+    print("cmd: uvicorn " + " ".join(cmd[1:]).replace(str(port), "<port>"))
+    for k in sorted(env):
+        if k.startswith("AEGIS_") or k == "PROBE_MODE":
+            print(f"env: {k}={env[k]}")
+    print(f"up={up} exit={code}")
+    for r in results:
+        print("req:", r)
+    nonjson = 0
+    for line in out:
+        try:
+            json.loads(line)
+        except ValueError:
+            nonjson += 1
+    allt = "".join(out) + "".join(err)
+    tags = sorted(set(re.findall(M + r"-[a-z0-9-]+", allt)))
+    print(f"stdout_lines={len(out)} stdout_nonjson={nonjson} stderr_lines={len(err)}")
+    print(f"marker_occurrences={allt.count(M)} marker_tags={tags}")
+    print(f"traceback_word_on_stderr={'Traceback' in ''.join(err)}")
+    print("--- stdout")
+    for line in out:
+        line = re.sub(r'"timestamp": "[^"]+"', '"timestamp": "<ts>"', line)
+        line = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuidv7>", line)
+        line = re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:<port>", line)
+        line = line.replace(PROBES, "<probes>").replace(API, "<api>").replace(os.environ["VENV"], "<venv>")
+        print(line.rstrip("\n")[:1500])
+    print("--- stderr")
+    for line in err:
+        line = line.replace(PROBES, "<probes>").replace(API, "<api>").replace(os.environ["VENV"], "<venv>")
+        print(line.rstrip("\n")[:1500])
+    print()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+## probes/hooks_inproc.py
+```
+"""In-process attacks on the S1-T09-SEC-03 hooks. usage: hooks_inproc.py <case>
+
+Each case runs in its own interpreter; the caller captures stdout/stderr.
+"""
+
+import asyncio
+import gc
+import io
+import logging
+import sys
+import threading
+import warnings
+
+from aegissoc.core import logging as alog
+
+M = "".join(["SYN", "THMARK"])
+
+
+class RaisesOnDel:
+    def __init__(self, tag: str) -> None:
+        self.tag = tag
+
+    def __del__(self) -> None:
+        raise RuntimeError(f"{M}-{self.tag}")
+
+
+def boom_hook(*_a, **_k):
+    raise RuntimeError(f"{M}-hookfail")
+
+
+def case_hookfail_unraisable() -> None:
+    alog.configure_logging()
+    alog._log_runtime_error = boom_hook  # type: ignore[assignment]
+    o = RaisesOnDel("orig-unraisable")
+    del o
+
+
+def case_hookfail_thread() -> None:
+    alog.configure_logging()
+    alog._log_runtime_error = boom_hook  # type: ignore[assignment]
+
+    def run() -> None:
+        raise RuntimeError(f"{M}-orig-thread")
+
+    t = threading.Thread(target=run)
+    t.start()
+    t.join()
+
+
+def case_hookfail_asyncio() -> None:
+    alog.configure_logging()
+    alog._log_runtime_error = boom_hook  # type: ignore[assignment]
+
+    async def main() -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(alog.handle_asyncio_exception)
+
+        async def fail() -> None:
+            raise RuntimeError(f"{M}-orig-task")
+
+        t = loop.create_task(fail())
+        await asyncio.sleep(0.01)
+        del t
+        gc.collect()
+        await asyncio.sleep(0.01)
+
+    asyncio.run(main())
+
+
+def case_hookfail_stream_closed() -> None:
+    """A natural failure: the log stream raises on write."""
+
+    class Broken(io.StringIO):
+        def write(self, s: str) -> int:
+            raise OSError("stream gone")
+
+    alog.configure_logging(stream=Broken())
+
+    async def main() -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(alog.handle_asyncio_exception)
+
+        async def fail() -> None:
+            raise RuntimeError(f"{M}-orig-task-broken")
+
+        t = loop.create_task(fail())
+        await asyncio.sleep(0.01)
+        del t
+        gc.collect()
+        await asyncio.sleep(0.01)
+
+    asyncio.run(main())
+    o = RaisesOnDel("orig-unraisable-broken")
+    del o
+
+
+def case_printlogger_reentry() -> None:
+    """The unraisable hook fires while PrintLogger holds its lock (inside write)."""
+
+    class W:
+        def __init__(self) -> None:
+            self.victim: object | None = RaisesOnDel("reentry")
+            self.out = sys.stdout
+
+        def write(self, s: str) -> int:
+            self.victim = None  # first write drops it -> __del__ -> hook -> nested write
+            return self.out.write(s)
+
+        def flush(self) -> None:
+            self.out.flush()
+
+    w = W()
+    alog.configure_logging(stream=w)  # type: ignore[arg-type]
+    done = threading.Event()
+
+    def go() -> None:
+        alog.get_logger("probe").info("outer_line", password=f"{M}-pw")
+        done.set()
+
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    print("DEADLOCK" if not done.wait(5) else "no deadlock", file=sys.stderr)
+
+
+def case_recursion_chain() -> None:
+    """An unraisable whose exception value owns another raising finaliser, 200 deep."""
+    alog.configure_logging()
+
+    class Chain:
+        def __init__(self, n: int) -> None:
+            self.n = n
+
+        def __del__(self) -> None:
+            exc = RuntimeError(f"{M}-chain{self.n}")
+            if self.n:
+                exc.next = Chain(self.n - 1)  # type: ignore[attr-defined]
+            raise exc
+
+    c = Chain(200)
+    del c
+    gc.collect()
+    print("survived", file=sys.stderr)
+
+
+def case_hook_in_hook() -> None:
+    """The hook's own processing drops a raising finaliser (nested hook call)."""
+    alog.configure_logging()
+    real = alog._log_runtime_error
+    state = {"victim": RaisesOnDel("nested")}
+
+    def wrapped(event, **fields):
+        state["victim"] = None  # nested unraisable while the outer hook runs
+        return real(event, **fields)
+
+    alog._log_runtime_error = wrapped  # type: ignore[assignment]
+    o = RaisesOnDel("outer")
+    del o
+    print("survived", file=sys.stderr)
+
+
+def case_asyncio_no_exception() -> None:
+    alog.configure_logging()
+
+    async def main() -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(alog.handle_asyncio_exception)
+        loop.call_exception_handler({"message": f"{M}-ctxmsg", "handle": f"{M}-handle"})
+
+    asyncio.run(main())
+
+
+def case_nolog_asyncio_and_hooks() -> None:
+    """Without configure_logging(): the lifespan still installs the loop handler."""
+
+    async def main() -> None:
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(alog.handle_asyncio_exception)
+
+        async def fail() -> None:
+            raise RuntimeError(f"{M}-nolog-task")
+
+        t = loop.create_task(fail())
+        await asyncio.sleep(0.01)
+        del t
+        gc.collect()
+
+    asyncio.run(main())
+    o = RaisesOnDel("nolog-unraisable")  # default hook: expected plain text with message
+    del o
+    warnings.warn(f"{M}-nolog-warn", stacklevel=1)
+
+
+def case_idempotent() -> None:
+    alog.configure_logging()
+    a = (sys.unraisablehook, threading.excepthook, warnings.showwarning,
+         len(logging.getLogger().handlers))
+    alog.configure_logging()
+    alog.configure_logging(level="DEBUG")
+    b = (sys.unraisablehook, threading.excepthook, warnings.showwarning,
+         len(logging.getLogger().handlers))
+    print("same_hooks", a[0] is b[0], a[1] is b[1], a[2] is b[2], "root_handlers", a[3], b[3],
+          file=sys.stderr)
+    warnings.warn(f"{M}-once", stacklevel=1)
+    print("py.warnings handlers", logging.getLogger("py.warnings").handlers, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    globals()["case_" + sys.argv[1]]()
+```
+
+## probes/logcfg.json
+```
+{"version":1,"disable_existing_loggers":false,
+ "formatters":{"plain":{"format":"USERCFG %(name)s %(message)s"}},
+ "handlers":{"err":{"class":"logging.StreamHandler","formatter":"plain","stream":"ext://sys.stderr"}},
+ "loggers":{"uvicorn.access":{"handlers":["err"],"level":"INFO","propagate":false}}}
+```

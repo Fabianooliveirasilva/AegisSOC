@@ -1,0 +1,254 @@
+# EV-S01-T09-166
+
+| Field | Value |
+|---|---|
+| ID | EV-S01-T09-166 |
+| Task | S1-T09 security re-verification after the fix round |
+| Code under review | 93c7fe6084386de5a322f4289a95a4851502ce41 (HEAD 5f5364a adds evidence only; apps/ identical) |
+| Date (UTC) | 2026-11-29 |
+| Producer | security-reviewer agent |
+| Environment | Python 3.12.16, uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4; private tree copy (git ls-files -co --exclude-standard) under the scratchpad subdirectory sec22, private venv (uv sync --frozen --offline). No Docker stack (no DB needed); the copy's Makefile is unmodified and was not used |
+| Content | S1-T09-SEC-03: hooks under real uvicorn (unraisable, cycle, re-entrant, thread, thread SystemExit, warnings, asyncio task/callback, documented limits, regression of S1-T03-SEC-01/S1-T04-SEC-12/S1-T05-SEC-02 with synthetic exceptions, --lifespan off) and in-process attacks (forced failure inside each hook, broken stream, PrintLogger re-entry, recursion chain, hook in hook, context without exception, no configure_logging, idempotence). In-process command: python hooks_inproc.py <case> (timeout 30) |
+| Placeholders | In query strings the marker is written token=<SYNTHMARK-tag> and the RFC 6455 sample Sec-WebSocket-Key (in drive.py) as <rfc6455-sample-key>, so that Gitleaks generic-api-key does not flag synthetic values; the SHA-256 of drive.py is of the unmodified file. <scratch> = scratchpad/sec22, <home> = user home, <api> = copy apps/api, <venv> = copy venv, <probes> = probe dir, <port> = random free port, <uuidv7> = request id, <ts> = timestamp. Markers are built at run time ("SYN"+"THMARK") |
+
+```
+=== H1-hooks
+cmd: uvicorn sec22_factory:build --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on --no-access-log
+env: AEGIS_ENV=ci
+up=True exit=-15
+req: ('GET:/p/unraisable', 200, b'{"ok":true}')
+req: ('GET:/p/unraisable_cycle', 200, b'{"ok":true}')
+req: ('GET:/p/reentrant', 200, b'{"ok":true}')
+req: ('GET:/p/thread', 200, b'{"ok":true}')
+req: ('GET:/p/thread_exit', 200, b'{"ok":true}')
+req: ('GET:/p/warn', 200, b'{"ok":true}')
+req: ('GET:/p/warn', 200, b'{"ok":true}')
+req: ('GET:/p/task', 200, b'{"ok":true}')
+req: ('GET:/p/future', 200, b'{"ok":true}')
+stdout_lines=17 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=1 marker_tags=['SYNTHMARK-warntext']
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [54373]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "request_id": "<uuidv7>", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 33, in __del__\n    raise RuntimeError(_marker(self.tag))\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "request_id": "<uuidv7>", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 33, in __del__\n    raise RuntimeError(_marker(self.tag))\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "request_id": "<uuidv7>", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 33, in __del__\n    raise RuntimeError(_marker(self.tag))\nRuntimeError"}
+{"event": "outer dropped", "request_id": "<uuidv7>", "level": "warning", "logger": "probe.lib", "timestamp": "<ts>"}
+{"error_type": "RuntimeError", "thread_name": "probe-thread", "event": "thread_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py\", line 1075, in _bootstrap_inner\n    self.run()\n  File \"<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py\", line 1012, in run\n    self._target(*self._args, **self._kwargs)\n  File \"<probes>/sec22_factory.py\", line 117, in run\n    raise RuntimeError(_marker(\"thread\"))\nRuntimeError"}
+{"error_type": "SystemExit", "thread_name": "probe-exit", "event": "thread_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py\", line 1075, in _bootstrap_inner\n    self.run()\n  File \"<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py\", line 1012, in run\n    self._target(*self._args, **self._kwargs)\n  File \"<probes>/sec22_factory.py\", line 127, in run\n    raise SystemExit(_marker(\"threadexit\"))\nSystemExit"}
+{"event": "<probes>/sec22_factory.py:136: UserWarning: SYNTHMARK-warntext\n  warnings.warn(_marker(\"warntext\"), UserWarning, stacklevel=1)\n", "request_id": "<uuidv7>", "level": "warning", "logger": "py.warnings", "timestamp": "<ts>"}
+{"error_type": "RuntimeError", "event": "asyncio_exception", "request_id": "<uuidv7>", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 142, in fail\n    raise RuntimeError(_marker(\"task\"))\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "asyncio_exception", "request_id": "<uuidv7>", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"uvloop/cbhandles.pyx\", line 64, in uvloop.loop.Handle._run\n  File \"<probes>/sec22_factory.py\", line 153, in <lambda>\n    loop.call_soon(lambda: (_ for _ in ()).throw(RuntimeError(_marker(\"callback\"))))\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<probes>/sec22_factory.py\", line 153, in <genexpr>\n    loop.call_soon(lambda: (_ for _ in ()).throw(RuntimeError(_marker(\"callback\"))))\nRuntimeError"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application shutdown complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [54373]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== H2-limits
+cmd: uvicorn sec22_factory:build --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on --no-access-log
+env: AEGIS_ENV=ci
+up=True exit=-15
+req: ('GET:/p/stdlib_args', 200, b'{"ok":true}')
+stdout_lines=9 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=1 marker_tags=['SYNTHMARK-stdlibarg']
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [54394]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "connect failed for SYNTHMARK-stdlibarg", "request_id": "<uuidv7>", "level": "error", "logger": "probe.lib", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application shutdown complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [54394]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== H3-regression
+cmd: uvicorn sec22_factory:build --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan on --no-access-log
+env: AEGIS_ENV=ci
+up=True exit=-15
+req: ('GET:/p/boom', 500, b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An inter')
+req: ('GET:/p/chain', 500, b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An inter')
+req: ('GET:/p/sqla', 500, b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An inter')
+req: ('GET:/p/pyd', 500, b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An inter')
+req: ('GET:/p/log', 200, b'{"ok":true}')
+stdout_lines=17 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=0 marker_tags=[]
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [54402]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.errors", "error_type": "RuntimeError", "path": "/p/boom", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.error_guard", "error_type": "RuntimeError", "path": "/p/boom", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.errors", "error_type": "ValueError", "path": "/p/chain", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.error_guard", "error_type": "ValueError", "path": "/p/chain", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.errors", "error_type": "IntegrityError", "path": "/p/sqla", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.error_guard", "error_type": "IntegrityError", "path": "/p/sqla", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.errors", "error_type": "ValidationError", "path": "/p/pyd", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "aegissoc.error_guard", "error_type": "ValidationError", "path": "/p/pyd", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "<ts>"}
+{"logger_name": "probe", "event": "login", "request_id": "<uuidv7>", "level": "warning", "timestamp": "<ts>"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Application shutdown complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [54402]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+=== H4-hooks-lifespan-off
+cmd: uvicorn sec22_factory:build --factory --host 127.0.0.1 --port <port> --no-proxy-headers --lifespan off --no-access-log
+env: AEGIS_ENV=ci
+up=True exit=-15
+req: ('GET:/p/task', 200, b'{"ok":true}')
+req: ('GET:/p/future', 200, b'{"ok":true}')
+req: ('GET:/p/unraisable', 200, b'{"ok":true}')
+stdout_lines=7 stdout_nonjson=0 stderr_lines=0
+marker_occurrences=1 marker_tags=['SYNTHMARK-task']
+traceback_word_on_stderr=False
+--- stdout
+{"event": "Started server process [54422]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Uvicorn running on http://127.0.0.1:<port><port> (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Task exception was never retrieved\nfuture: <Task finished name='Task-3' coro=<_routes.<locals>.task.<locals>.fail() done, defined at <probes>/sec22_factory.py:141> exception=RuntimeError('SYNTHMARK-task')>", "request_id": "<uuidv7>", "level": "error", "logger": "asyncio", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 142, in fail\n    raise RuntimeError(_marker(\"task\"))\nRuntimeError"}
+{"event": "Exception in callback <function _routes.<locals>.future.<locals>.<lambda> at 0x7c2bdde3d1c0>\nhandle: <Handle _routes.<locals>.future.<locals>.<lambda>>", "request_id": "<uuidv7>", "level": "error", "logger": "asyncio", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"uvloop/cbhandles.pyx\", line 64, in uvloop.loop.Handle._run\n  File \"<probes>/sec22_factory.py\", line 153, in <lambda>\n    loop.call_soon(lambda: (_ for _ in ()).throw(RuntimeError(_marker(\"callback\"))))\n                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<probes>/sec22_factory.py\", line 153, in <genexpr>\n    loop.call_soon(lambda: (_ for _ in ()).throw(RuntimeError(_marker(\"callback\"))))\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "request_id": "<uuidv7>", "level": "error", "logger": "aegissoc.runtime", "timestamp": "<ts>", "exception": "Traceback (most recent call last):\n  File \"<probes>/sec22_factory.py\", line 33, in __del__\n    raise RuntimeError(_marker(self.tag))\nRuntimeError"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+{"event": "Finished server process [54422]", "level": "info", "logger": "uvicorn.error", "timestamp": "<ts>"}
+--- stderr
+
+
+=== hookfail_unraisable
+exit=0
+markers=      1 SYNTHMARK-hookfail 
+--- stdout
+--- stderr
+Exception ignored in sys.unraisablehook: <function _log_unraisable at 0x73867be25620>
+Traceback (most recent call last):
+  File "<scratch>/tree/apps/api/src/aegissoc/core/logging.py", line 215, in _log_unraisable
+    _log_runtime_error(
+  File "<scratch>/probes/hooks_inproc.py", line 28, in boom_hook
+    raise RuntimeError(f"{M}-hookfail")
+RuntimeError: SYNTHMARK-hookfail
+=== hookfail_thread
+exit=0
+markers=      1 SYNTHMARK-hookfail 
+--- stdout
+--- stderr
+Exception in threading.excepthook:
+Traceback (most recent call last):
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/threading.py", line 1381, in invoke_excepthook
+    hook(args)
+  File "<scratch>/tree/apps/api/src/aegissoc/core/logging.py", line 224, in _log_thread_exception
+    _log_runtime_error(
+  File "<scratch>/probes/hooks_inproc.py", line 28, in boom_hook
+    raise RuntimeError(f"{M}-hookfail")
+RuntimeError: SYNTHMARK-hookfail
+=== hookfail_asyncio
+exit=0
+markers=      2 SYNTHMARK-orig-task 
+--- stdout
+{"event": "Unhandled error in exception handler\ncontext: {'message': 'Task exception was never retrieved', 'exception': RuntimeError('SYNTHMARK-orig-task'), 'future': <Task finished name='Task-2' coro=<case_hookfail_asyncio.<locals>.main.<locals>.fail() done, defined at <scratch>/probes/hooks_inproc.py:58> exception=RuntimeError('SYNTHMARK-orig-task')>}", "level": "error", "logger": "
+--- stderr
+=== hookfail_stream_closed
+exit=0
+markers=
+--- stdout
+--- stderr
+--- Logging error ---
+Traceback (most recent call last):
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/logging/__init__.py", line 1163, in emit
+    stream.write(msg + self.terminator)
+  File "<scratch>/probes/hooks_inproc.py", line 75, in write
+    raise OSError("stream gone")
+OSError: stream gone
+Call stack:
+  File "<scratch>/probes/hooks_inproc.py", line 208, in <module>
+    globals()["case_" + sys.argv[1]]()
+  File "<scratch>/probes/hooks_inproc.py", line 92, in case_hookfail_stream_closed
+    asyncio.run(main())
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/base_events.py", line 678, in run_until_complete
+    self.run_forever()
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/base_events.py", line 645, in run_forever
+    self._run_once()
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/base_events.py", line 1999, in _run_once
+    handle._run()
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/events.py", line 88, in _run
+    self._context.run(self._callback, *self._args)
+  File "<scratch>/probes/hooks_inproc.py", line 88, in main
+    del t
+  File "<home>/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/base_events.py", line 1883, in call_exception_handler
+    ctx.run(self._exception_handler, self, context)
+  File "<scratch>/tree/apps/api/src/aegissoc/core/logging.py", line 239, in handle_asyncio_exception
+    _log_runtime_error(
+  File "<scratch>/tree/apps/api/src/aegissoc/core/logging.py", line 210, in _log_runtime_error
+    log.error(event, **fields)
+  File "<scratch>/venv/lib/python3.12/site-packages/structlog/stdlib.py", line 236, in error
+    return self._proxy_to_logger("error", event, *args, **kw)
+  File "<scratch>/venv/lib/python3.12/site-packages/structlog/stdlib.py", line 286, in _proxy_to_logger
+    return super()._proxy_to_logger(method_name, event=event, **event_kw)
+  File "<scratch>/venv/lib/python3.12/site-packages/structlog/_base.py", line 224, in _proxy_to_logger
+    return getattr(self._logger, method_name)(*args, **kw)
+Message: {'error_type': 'RuntimeError', 'event': 'asyncio_exception', 'level': 'error', 'logger': 'aegissoc.runtime', 'timestamp': '2026-11-29T02:23:41.617840Z', 'exception': 'Traceback (most recent call last):\n  File "<scratch>/probes/hooks_inproc.py", line 84, in fail\n    raise RuntimeError(f"{M}-orig-task-broken")\nRuntimeError'}
+Arguments: ()
+=== printlogger_reentry
+exit=0
+markers=
+--- stdout
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:41.787215Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 24, in __del__\n    raise RuntimeError(f\"{M}-{self.tag}\")\nRuntimeError"}
+{"logger_name": "probe", "event": "outer_line", "level": "info", "timestamp": "2026-11-29T02:23:41.786959Z"}
+--- stderr
+no deadlock
+=== recursion_chain
+exit=0
+markers=
+--- stdout
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:41.937101Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 137, in __del__\n    raise exc\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:41.946243Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 137, in __del__\n    raise exc\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:41.955191Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 137, in __del__\n    raise exc\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:41.965244Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 137, in __del__\n    raise exc\nRuntimeError"}
+--- stderr
+survived
+=== hook_in_hook
+exit=0
+markers=
+--- stdout
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:42.093676Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 24, in __del__\n    raise RuntimeError(f\"{M}-{self.tag}\")\nRuntimeError"}
+{"error_type": "RuntimeError", "event": "unraisable_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:42.094179Z", "exception": "Traceback (most recent call last):\n  File \"<scratch>/probes/hooks_inproc.py\", line 24, in __del__\n    raise RuntimeError(f\"{M}-{self.tag}\")\nRuntimeError"}
+--- stderr
+survived
+=== asyncio_no_exception
+exit=0
+markers=
+--- stdout
+{"error_type": null, "event": "asyncio_exception", "level": "error", "logger": "aegissoc.runtime", "timestamp": "2026-11-29T02:23:42.247269Z"}
+--- stderr
+=== nolog_asyncio_and_hooks
+exit=0
+markers=      1 SYNTHMARK-nolog-unraisable       1 SYNTHMARK-nolog-warn 
+--- stdout
+--- stderr
+{'error_type': 'RuntimeError', 'event': 'asyncio_exception', 'level': 'error', 'logger': 'aegissoc.runtime', 'timestamp': '2026-11-29T02:23:42.411205Z', 'exception': 'Traceback (most recent call last):\n  File "<scratch>/probes/hooks_inproc.py", line 180, in fail\n    raise RuntimeError(f"{M}-nolog-task")\nRuntimeError'}
+Exception ignored in: <function RaisesOnDel.__del__ at 0x7f9826885940>
+Traceback (most recent call last):
+  File "<scratch>/probes/hooks_inproc.py", line 24, in __del__
+    raise RuntimeError(f"{M}-{self.tag}")
+RuntimeError: SYNTHMARK-nolog-unraisable
+<scratch>/probes/hooks_inproc.py:190: UserWarning: SYNTHMARK-nolog-warn
+  warnings.warn(f"{M}-nolog-warn", stacklevel=1)
+=== idempotent
+exit=0
+markers=      1 SYNTHMARK-once 
+--- stdout
+{"event": "<scratch>/probes/hooks_inproc.py:203: UserWarning: SYNTHMARK-once\n  warnings.warn(f\"{M}-once\", stacklevel=1)\n", "level": "warning", "logger": "py.warnings", "timestamp": "2026-11-29T02:23:42.567822Z"}
+--- stderr
+same_hooks True True True root_handlers 1 1
+py.warnings handlers [<NullHandler (NOTSET)>]
+```

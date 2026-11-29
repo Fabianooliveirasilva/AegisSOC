@@ -98,18 +98,10 @@ def test_wide_but_not_zero_prefix_is_accepted_documented_limit() -> None:
 
 
 @pytest.mark.req("SR-41")
-def test_zone_id_in_a_cidr_is_accepted_and_ignored_by_matching_QA_S1T09_001() -> None:
-    """QA-S1T09-001 (S4): ``ip_network`` accepts a scope id; matching ignores it.
+def test_zone_id_in_a_cidr_is_refused_QA_S1T09_001() -> None:
+    """QA-S1T09-001 (S4), fixed in 54ab889: matching ignores a zone id, so the parser refuses it.
 
-    Harmless (it trusts exactly the addresses the same CIDR without a zone would) but the
-    parser's docstring promises strictness. Flips to a failure if the parser starts refusing it.
+    Before the fix this value was accepted. More shapes: ``test_qa_fix_round.py``.
     """
-    import ipaddress
-
-    from aegissoc.core.trusted_proxy import _parse_ip
-
-    nets = settings_with("fe80::%eth0/64").trusted_proxy_networks
-    assert len(nets) == 1
-    peer = _parse_ip("fe80::5")
-    assert peer is not None and peer in nets[0]
-    assert ipaddress.ip_address("fe80::5") in nets[0]
+    with pytest.raises(ValidationError, match="must not contain an IPv6 zone id"):
+        settings_with("fe80::%eth0/64")
