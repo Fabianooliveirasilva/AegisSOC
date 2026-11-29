@@ -16,12 +16,12 @@ from aegissoc import main as main_module
 from aegissoc.core.body_limit import DEFAULT_MAX_BODY_BYTES, BodySizeLimitMiddleware
 from aegissoc.core.config import Settings
 from aegissoc.core.error_guard import UnhandledErrorGuard
-from aegissoc.core.logging import configure_logging
+from aegissoc.core.logging import configure_logging, handle_asyncio_exception
 from aegissoc.core.request_id import RequestIdMiddleware
 from aegissoc.core.security_headers import SecurityHeadersMiddleware
 from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
 from aegissoc.main import AegisApp, create_app
-from aegissoc.observability.health import HealthChecks
+from aegissoc.observability.health import HealthChecks, ReadinessResources
 
 
 async def _ok() -> None:
@@ -341,3 +341,26 @@ async def test_successful_lifespan_messages_pass_unchanged() -> None:
     await _run_lifespan(create_app(health_checks=_stub()), sent)
     assert sent == [{"type": "lifespan.startup.complete"}, {"type": "lifespan.shutdown.complete"}]
     assert buf.getvalue() == ""
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.parametrize("injected", [True, False], ids=["injected-checks", "owned-resources"])
+async def test_lifespan_installs_the_asyncio_handler_before_resources_start(
+    injected: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[object] = []
+
+    def record_handler(_self: object = None) -> None:
+        seen.append(asyncio.get_running_loop().get_exception_handler())
+
+    async def close(_self: object) -> None:
+        record_handler()
+
+    monkeypatch.setattr(ReadinessResources, "start", record_handler)
+    monkeypatch.setattr(ReadinessResources, "aclose", close)
+    app = create_app(health_checks=_stub() if injected else None)
+    sent: list[Message] = []
+    await _run_lifespan(app, sent)
+    assert sent[0] == {"type": "lifespan.startup.complete"}
+    assert asyncio.get_running_loop().get_exception_handler() is handle_asyncio_exception
+    assert seen == ([] if injected else [handle_asyncio_exception] * 2)

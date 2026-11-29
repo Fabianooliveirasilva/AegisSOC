@@ -13,7 +13,7 @@ from aegissoc.core.body_limit import BodySizeLimitMiddleware
 from aegissoc.core.config import Settings
 from aegissoc.core.error_guard import UnhandledErrorGuard
 from aegissoc.core.errors import install_error_handlers
-from aegissoc.core.logging import configure_logging, get_logger
+from aegissoc.core.logging import configure_logging, get_logger, handle_asyncio_exception
 from aegissoc.core.request_id import RequestIdMiddleware
 from aegissoc.core.security_headers import SecurityHeadersMiddleware
 from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
@@ -96,6 +96,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Type only: asyncio would otherwise log reprs that carry exception messages (SR-18).
+        asyncio.get_running_loop().set_exception_handler(handle_asyncio_exception)
         if resources is not None:
             resources.start()
         try:

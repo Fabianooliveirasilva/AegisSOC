@@ -1,6 +1,9 @@
 """Unit-test fixtures shared by every test."""
 
 import logging
+import sys
+import threading
+import warnings
 from collections.abc import Iterator
 
 import pytest
@@ -19,6 +22,9 @@ def _restore_logging_state() -> Iterator[None]:
         for name in _UVICORN
     }
     saved_config = structlog.get_config().copy()
+    saved_unraisablehook = sys.unraisablehook
+    saved_excepthook = threading.excepthook
+    saved_showwarning = warnings.showwarning
     try:
         yield
     finally:
@@ -29,3 +35,7 @@ def _restore_logging_state() -> Iterator[None]:
             logger.handlers[:] = handlers
             logger.propagate = propagate
         structlog.configure(**saved_config)
+        sys.unraisablehook = saved_unraisablehook
+        threading.excepthook = saved_excepthook
+        logging.captureWarnings(False)
+        warnings.showwarning = saved_showwarning

@@ -8,8 +8,17 @@ characters removed) so full-width letters or zero-width characters do not hide a
 Exceptions are logged as the stack frames plus the exception *type*, never its message:
 messages routinely carry submitted values (a Pydantic ``input_value`` for instance).
 
+``configure_logging`` also takes over the channels that would print an exception message as
+plain text: ``sys.unraisablehook`` and ``threading.excepthook`` (type and frames only), and
+``warnings`` (JSON lines on ``py.warnings``). ``handle_asyncio_exception`` does the same for
+an event loop; the application lifespan installs it.
+
 Limits, accepted and documented:
 - redaction works on keys, not on text: never put a secret into the event message;
+- the stdlib bridge renders ``record.getMessage()``, so the ``%s`` arguments of foreign
+  loggers are not redacted (key-based redaction cannot reach text); there is no allow-list;
+- the text of a warning is kept: it is written by code and is not redacted, so a library
+  that puts a value into a warning would have it logged;
 - look-alike characters from other scripts (a Cyrillic letter drawn like a Latin one) are not
   unified;
 - the object walk is bounded (depth and number of nodes); the rest is replaced by
@@ -17,16 +26,21 @@ Limits, accepted and documented:
 - objects that are not dicts, sequences or sets are rendered with ``repr``.
 """
 
+import asyncio
 import logging
 import re
 import sys
+import threading
 import traceback
 import unicodedata
 from collections.abc import Mapping
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 import structlog
 from structlog.typing import EventDict, FilteringBoundLogger, WrappedLogger
+
+if TYPE_CHECKING:
+    from sys import UnraisableHookArgs
 
 _SENSITIVE_KEY = re.compile(
     r"password|passwd|pwd|secret|token|session|authorization|cookie|api[-_]?key"
@@ -172,8 +186,69 @@ def _install_stdlib_handler(numeric: int, stream: TextIO) -> None:
         taken.propagate = True
 
 
+def _log_runtime_error(event: str, **fields: Any) -> None:
+    """Log from an interpreter or event-loop hook, through the stdlib root handler.
+
+    Not through ``get_logger``: its print logger holds a plain lock, and a finaliser can call
+    a hook while the same thread is writing a line, which would deadlock. The stdlib
+    handler's lock is re-entrant. The exception is rendered here, before the record exists,
+    so no other handler ever receives the exception object.
+    """
+    log = structlog.wrap_logger(
+        logging.getLogger("aegissoc.runtime"),
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.stdlib.add_logger_name,
+            structlog.processors.TimeStamper(fmt="iso", utc=True),
+            render_exception,
+            redact_sensitive,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
+        wrapper_class=structlog.stdlib.BoundLogger,
+    )
+    log.error(event, **fields)
+
+
+def _log_unraisable(unraisable: "UnraisableHookArgs") -> None:
+    """``sys.unraisablehook``. ``err_msg`` and ``object`` may carry reprs: not logged."""
+    _log_runtime_error(
+        "unraisable_exception",
+        error_type=unraisable.exc_type.__name__,
+        exc_info=(unraisable.exc_type, unraisable.exc_value, unraisable.exc_traceback),
+    )
+
+
+def _log_thread_exception(args: threading.ExceptHookArgs) -> None:
+    """``threading.excepthook``."""
+    _log_runtime_error(
+        "thread_exception",
+        error_type=args.exc_type.__name__,
+        thread_name=args.thread.name if args.thread is not None else None,
+        exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+    )
+
+
+def handle_asyncio_exception(_loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+    """Event-loop exception handler: the exception type and frames only (SR-18).
+
+    ``context["message"]`` and the task, future and handle reprs are never logged: asyncio
+    puts the exception repr, message included, into them.
+    """
+    exc = context.get("exception")
+    _log_runtime_error(
+        "asyncio_exception",
+        error_type=None if exc is None else type(exc).__name__,
+        exc_info=exc,
+    )
+
+
 def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None:
-    """Configure structlog and the stdlib root logger to emit JSON lines to ``stream``."""
+    """Configure structlog and the stdlib root logger to emit JSON lines to ``stream``.
+
+    Also replaces the interpreter's unraisable and thread exception hooks (the previous ones
+    are not called) and captures warnings. Calling it again installs nothing twice.
+    """
     numeric = logging.getLevelNamesMapping().get(level.upper())
     if numeric is None:
         raise ValueError(f"unknown log level: {level!r}")
@@ -191,6 +266,9 @@ def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None
         cache_logger_on_first_use=False,
     )
     _install_stdlib_handler(numeric, stream or sys.stdout)
+    sys.unraisablehook = _log_unraisable
+    threading.excepthook = _log_thread_exception
+    logging.captureWarnings(True)
 
 
 def get_logger(name: str | None = None) -> FilteringBoundLogger:
