@@ -456,6 +456,8 @@ def test_trusted_proxy_cidrs_parses_comma_separated_v4_and_v6() -> None:
         "::/0",
         "::ffff:0:0/96",
         "::ffff:10.0.0.0/104",
+        "fe80::%eth0/64",
+        "fe80::1%1/128",
     ],
 )
 def test_trusted_proxy_cidrs_refuses_invalid_entries(raw: str) -> None:

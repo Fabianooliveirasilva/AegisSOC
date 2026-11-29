@@ -28,8 +28,9 @@ def _parse_proxy_cidrs(value: str) -> tuple[ProxyNetwork, ...]:
     """Parse ``AEGIS_TRUSTED_PROXY_CIDRS`` (SR-41). Empty or whitespace trusts no proxy.
 
     Entries are comma-separated, stripped, and parsed strictly (no host bits set; a bare
-    address is a /32 or /128). An empty element is refused, and so is prefix length 0: a
-    catch-all would trust every peer. Errors never echo the submitted value.
+    address is a /32 or /128). An empty element is refused, so is an IPv6 zone id (matching
+    would ignore it), and so is prefix length 0: a catch-all would trust every peer. Errors
+    never echo the submitted value.
     """
     variable = "AEGIS_TRUSTED_PROXY_CIDRS"
     if not value.strip():
@@ -39,6 +40,8 @@ def _parse_proxy_cidrs(value: str) -> tuple[ProxyNetwork, ...]:
         entry = entry.strip()
         if not entry:
             raise ValueError(f"{variable} must not contain an empty entry")
+        if "%" in entry:
+            raise ValueError(f"{variable} must not contain an IPv6 zone id")
         try:
             network = ipaddress.ip_network(entry, strict=True)
         except ValueError:
