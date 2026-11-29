@@ -388,3 +388,27 @@ def test_settings_invalid_names_the_failing_variable_and_no_value(
     assert line["errors"] == [{"loc": [], "type": f"{variable.lower()}_invalid"}]
     assert "SYNTHMARK" not in buf.getvalue()
     assert "/nonexistent" not in buf.getvalue()
+
+
+@pytest.mark.req("SR-18")
+async def test_lifespan_error_without_a_failure_message_keeps_its_phase() -> None:
+    """Starlette sends no ``failed`` message when sending ``shutdown.complete`` raises."""
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    events: list[Message] = [{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}]
+
+    async def receive() -> Message:
+        return events.pop(0)
+
+    async def send(message: Message) -> None:
+        if message["type"] == "lifespan.shutdown.complete":
+            raise OSError(_marked("send"))
+
+    app = create_app(health_checks=_stub())
+    with pytest.raises(OSError, match="send"):
+        await app({"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}}, receive, send)
+    (line,) = _logged(buf)
+    assert line["event"] == "lifespan_failed"
+    assert line["phase"] == "shutdown"
+    assert line["error_type"] == "OSError"
+    assert "SYNTHMARK" not in buf.getvalue()
