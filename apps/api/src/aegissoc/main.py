@@ -13,7 +13,12 @@ from aegissoc.core.body_limit import BodySizeLimitMiddleware
 from aegissoc.core.config import Settings
 from aegissoc.core.error_guard import UnhandledErrorGuard
 from aegissoc.core.errors import install_error_handlers
-from aegissoc.core.logging import configure_logging, get_logger, handle_asyncio_exception
+from aegissoc.core.logging import (
+    configure_logging,
+    get_logger,
+    handle_asyncio_exception,
+    render_exception,
+)
 from aegissoc.core.request_id import RequestIdMiddleware
 from aegissoc.core.security_headers import SecurityHeadersMiddleware
 from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
@@ -63,8 +68,14 @@ class AegisApp(FastAPI):
             await super().__call__(scope, receive, type_only_send)
         except BaseException as exc:
             if not _is_control_flow(exc):
+                # Rendered here, never passed as exc_info: without configure_logging()
+                # structlog's default renderer would print the exception message (SR-18).
+                rendered = render_exception(None, "error", {"exc_info": exc})
                 _log.error(
-                    "lifespan_failed", phase=phase, error_type=type(exc).__name__, exc_info=exc
+                    "lifespan_failed",
+                    phase=phase,
+                    error_type=type(exc).__name__,
+                    exception=rendered["exception"],
                 )
             raise
 

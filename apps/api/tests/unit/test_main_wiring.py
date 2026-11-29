@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
+import structlog
 from fastapi import FastAPI, Request
 from starlette.types import Message
 
@@ -269,6 +270,22 @@ async def test_lifespan_failure_is_sent_and_logged_without_exception_text(
     assert line["exception"].endswith("RuntimeError")
     captured = capsys.readouterr()
     assert "SYNTHMARK" not in buf.getvalue() + captured.out + captured.err + repr(sent)
+
+
+@pytest.mark.req("SR-18", "TC-SEC-23")
+@pytest.mark.parametrize("phase", ["startup", "shutdown"])
+async def test_lifespan_failure_is_type_only_without_configure_logging(
+    phase: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In-process callers of ``create_app`` have structlog's default renderer."""
+    structlog.reset_defaults()
+    with pytest.raises(RuntimeError):
+        await _run_lifespan(_app_failing_in(phase, _chained_error), [])
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert "SYNTHMARK" not in output
+    for expected in ("lifespan_failed", "error_type", "RuntimeError"):
+        assert expected in output
 
 
 @pytest.mark.req("SR-18", "TC-SEC-23")
