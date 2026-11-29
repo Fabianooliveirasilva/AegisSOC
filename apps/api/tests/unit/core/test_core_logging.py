@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 import structlog
 
+from aegissoc.core import logging as core_logging
 from aegissoc.core.logging import (
     configure_logging,
     get_logger,
@@ -640,9 +641,9 @@ def test_hooks_are_installed_once_and_do_not_chain(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(threading, "excepthook", previous.append)
     buf = io.StringIO()
     configure_logging(stream=buf)
-    installed = (sys.unraisablehook, threading.excepthook)
     configure_logging(stream=buf)
-    assert (sys.unraisablehook, threading.excepthook) == installed
+    assert sys.unraisablehook is core_logging._log_unraisable
+    assert threading.excepthook is core_logging._log_thread_exception
     _drop_failing_finaliser()
     _fail_in_a_thread()
     warnings.warn("synthetic repeated setup", UserWarning, stacklevel=1)
