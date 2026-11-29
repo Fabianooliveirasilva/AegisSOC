@@ -1,0 +1,82 @@
+# command: (cd apps/api && uv run pytest tests/integration/test_served_app.py -v)  x3
+# EV-S01-T09-044 served-app tests, three runs (implementer, S1-T09 fix wave)
+# date (UTC): 2026-11-29T02:13:35Z
+# HEAD: 93c7fe6084386de5a322f4289a95a4851502ce41
+# git status --short (nothing between the two marker lines = clean):
+# ---- begin
+# ---- end
+# uv 0.13.7 (x86_64-unknown-linux-gnu)
+# uv run python --version: Python 3.12.16
+# uv run pytest --version: pytest 9.2.0
+
+## run 1
+
+$ uv run pytest tests/integration/test_served_app.py -v
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- <repo>/apps/api/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: <repo>/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 8 items
+
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 12%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 25%]
+tests/integration/test_served_app.py::test_no_access_log_flag_silences_the_access_log PASSED [ 37%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 50%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 62%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 75%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [ 87%]
+tests/integration/test_served_app.py::test_failed_startup_exits_non_zero_with_type_only_json_logs PASSED [100%]
+
+============================== 8 passed in 7.73s ===============================
+rc=0
+
+## run 2
+
+$ uv run pytest tests/integration/test_served_app.py -v
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- <repo>/apps/api/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: <repo>/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 8 items
+
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 12%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 25%]
+tests/integration/test_served_app.py::test_no_access_log_flag_silences_the_access_log PASSED [ 37%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 50%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 62%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 75%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [ 87%]
+tests/integration/test_served_app.py::test_failed_startup_exits_non_zero_with_type_only_json_logs PASSED [100%]
+
+============================== 8 passed in 7.78s ===============================
+rc=0
+
+## run 3
+
+$ uv run pytest tests/integration/test_served_app.py -v
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- <repo>/apps/api/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: <repo>/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 8 items
+
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 12%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 25%]
+tests/integration/test_served_app.py::test_no_access_log_flag_silences_the_access_log PASSED [ 37%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 50%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 62%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 75%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [ 87%]
+tests/integration/test_served_app.py::test_failed_startup_exits_non_zero_with_type_only_json_logs PASSED [100%]
+
+============================== 8 passed in 7.72s ===============================
+rc=0
