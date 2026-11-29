@@ -1,0 +1,73 @@
+# Evidence ID: EV-S01-T09-013
+# Requirement(s): SR-18
+# Test case(s): -
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC: 2026-11-28T00:00:16Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: git log/diff/cmp; sha256sum of QA files
+# Exit status: 0
+# Result: source identical to 9d620b7
+# Produced by: QA Engineer agent
+
+git log -1:
+9d620b744a9e1aeb9116609185495eaa1032bb71 2026-11-27T20:05:36-03:00 test(qa): final-fix evidence for S1-T09 (EV-S01-T09-011, EV-S01-T09-012)
+
+git diff --quiet HEAD -- apps/ infrastructure/ Makefile: rc=0
+
+copy vs HEAD source (cmp per file):
+(no DIFF lines = identical)
+
+Makefile diff in copy:
+11c11
+< override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+---
+> override TEST_COMPOSE := docker compose -p aegissoc-qa19 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+26c26
+<   cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
+---
+>   cd -- "$$rt"; sn=aegissoc-qa19-secrets; sd="$$rt/$$sn"; \
+29c29
+<     if [ ! /proc/self/fd/9 -ef .aegissoc-test.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+---
+>     if [ ! /proc/self/fd/9 -ef .aegissoc-qa19.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+34c34
+<     exec 9> .aegissoc-test.lock; \
+---
+>     exec 9> .aegissoc-qa19.lock; \
+87c87
+< # Project aegissoc-test, data on tmpfs, throwaway passwords in a private temp
+---
+> # Project aegissoc-qa19, data on tmpfs, throwaway passwords in a private temp
+103c103
+< test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
+---
+> test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-qa19 only)
+126c126
+< 	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
+---
+> 	echo "# disposable DB (project aegissoc-qa19); container IPs change on every up"; \
+
+QA files (sha256):
+5a6bf88b17ffd88b6fa00765fb254936e825e4d4d75d7c0a445034a0337b92c3  qa/api/security_middleware_s1t09/conftest.py
+03758be63e19b62f4326f4f3cf34a7a6417e639c8055ca28d7b9009245dfcc8f  qa/api/security_middleware_s1t09/qa_s1t09_app.py
+6f4262e67d945cb3f1e3f3ccd5525415f7b5e9b08bbcc65b2572ef5e3a5cbbe1  qa/api/security_middleware_s1t09/test_qa_body_limit.py
+15eac7cc16b86c8f334d841a71c9974376e04dbc69ce67a8e322e90c10a02929  qa/api/security_middleware_s1t09/test_qa_config_cidrs.py
+d7ac987d364778f028c225fbfe9d6f8869560f1560143eedbe15ad7f39814ec2  qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py
+656482883f54f5d638dafb7ad2f5fafe6f54480d4508f42c3fbb7200abea4b5b  qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py
+7b0fe254dc7c3890c8c116af2d546f5bc0f722b77c07a44129861bd67ef035fb  qa/api/security_middleware_s1t09/test_qa_served.py
+f7b6a02d9c4344e042c402a3b3715c12094c8ce13a585c26dadb60174c72bc67  qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py
+fa575be99a5a99e3aebc779c44e9ec75328046b1da9c3c9df93d683466088309  qa/api/security_middleware_s1t09/README.md
+5ec85ef5fed95f5a9a7b83e67c4bbf6fccf4311246ad54e21a77ddc031c4bfd0  qa/api/health_s1t05/test_qa_http_server.py
+4a5f70c9cbf298e0658d7f1311103bf8ddc790d8df67e2840ce022e7000d8998  qa/api/health_s1t05/test_qa_sockets.py
+
+same bytes in the copy that ran them:
+same qa/api/security_middleware_s1t09/conftest.py
+same qa/api/security_middleware_s1t09/qa_s1t09_app.py
+same qa/api/security_middleware_s1t09/test_qa_body_limit.py
+same qa/api/security_middleware_s1t09/test_qa_config_cidrs.py
+same qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py
+same qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py
+same qa/api/security_middleware_s1t09/test_qa_served.py
+same qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py
+same qa/api/health_s1t05/test_qa_http_server.py
+same qa/api/health_s1t05/test_qa_sockets.py

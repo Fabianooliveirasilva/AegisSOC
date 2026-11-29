@@ -1,0 +1,54 @@
+# EV-S01-T05-067 P4b: anonymous /ready flood (20/150/300/600 concurrent x 3 waves) against the single-flight fix
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# Probe script: p4.py in EV-066. api pid 230928 (port 18501). 'own' = the probe's own sessions (sampler, victim). The in-process victim shares the flood client's event loop; at 600 its 2 TimeoutErrors are client-side starvation (see the separate-process victim below).
+
+flood conc=20 rounds=3 total=60 in 0.3s (177 req/s); p50=36ms p99=154ms max=154ms
+  /ready status codes: {200: 60}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 60}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 1
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 6): 2  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 5}
+  redis connected_clients (not ours): before=0 peak=1 after=1; total_connections_received delta=2
+  api open fds: before=14 peak=36 after=15
+flood conc=150 rounds=3 total=450 in 5.5s (82 req/s); p50=843ms p99=3193ms max=3459ms
+  /ready status codes: {200: 450}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 450}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 0
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 19): 10  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 18}
+  redis connected_clients (not ours): before=1 peak=1 after=1; total_connections_received delta=1
+  api open fds: before=15 peak=166 after=15
+flood conc=300 rounds=3 total=900 in 9.4s (95 req/s); p50=1296ms p99=3216ms max=3531ms
+  /ready status codes: {200: 900}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 900}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 1
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 29): 11  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 28}
+  redis connected_clients (not ours): before=1 peak=1 after=1; total_connections_received delta=2
+  api open fds: before=15 peak=315 after=15
+Future exception was never retrieved
+future: <Future finished exception=ConnectionError('unexpected connection_lost() call')>
+ConnectionError: unexpected connection_lost() call
+flood conc=600 rounds=3 total=1800 in 17.7s (101 req/s); p50=4344ms p99=5793ms max=5824ms
+  /ready status codes: {200: 1800}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 1800}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 1
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 8): 6  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 5, 'TimeoutError': 2}
+  redis connected_clients (not ours): before=1 peak=1 after=1; total_connections_received delta=4
+  api open fds: before=15 peak=616 after=15
+
+--- repeat at 600 with an additional victim in its own process (victim.py), 20 ms cadence
+Future exception was never retrieved
+future: <Future finished exception=ConnectionError('unexpected connection_lost() call')>
+ConnectionError: unexpected connection_lost() call
+flood conc=600 rounds=3 total=1800 in 17.8s (101 req/s); p50=4289ms p99=5739ms max=5761ms
+  /ready status codes: {200: 1800}
+  /ready checks: {"{'postgres': 'ok', 'redis': 'ok'}": 1800}
+  peak api probe backends (pg_stat_activity, aegis_app, not ours): 1
+  probe sessions opened during flood (pg_stat_database.sessions delta - own 8): 624  (upper bound; failed victim attempts may not count)
+  victim fresh aegis_app connections during flood: {'ok': 5, 'TimeoutError': 2}
+  redis connected_clients (not ours): before=1 peak=1 after=1; total_connections_received delta=3
+  api open fds: before=15 peak=616 after=15
+separate-process victim over 22.0s: {'ok': 718} worst=23ms
+# note: the sessions delta of this second run includes the separate victim's ~718 sessions, so it is not a probe count; the peak-backend sampler (1) is the bound.

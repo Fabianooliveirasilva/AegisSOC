@@ -1,0 +1,96 @@
+# command: make lint typecheck test-unit
+# EV-S01-T09-041 gates (implementer, S1-T09 fix round)
+# date (UTC): 2026-11-29T02:02:50Z
+# HEAD: e54ae4f14d41fca945fa005dca8470e34a68d26b
+# git status --short (nothing between the two marker lines = clean):
+# ---- begin
+# ---- end
+# uv 0.13.7 (x86_64-unknown-linux-gnu)
+# uv run python --version: Python 3.12.16
+# uv run pytest --version: pytest 9.2.0
+# Docker version 29.1.3, build 29.1.3-0ubuntu3~22.04.2
+# Docker Compose version 2.40.3+ds1-0ubuntu1~22.04.1
+
+$ make lint typecheck test-unit
+All checks passed!
+72 files already formatted
+pre-commit run --all-files
+ruff check...............................................................Passed
+ruff format..............................................................Passed
+check yaml...............................................................Passed
+fix end of files.........................................................Passed
+prettier.................................................................Passed
+Detect hardcoded secrets.................................................Passed
+Success: no issues found in 71 source files
+
+╔══╗─────────▶╔╗ ╔╗      ╔╗◀───┐
+╚╣╠╝◀─────┐  ╔╝╚╗║║────▶╔╝╚╗   │
+ ║║   ╔══╦══╦╩╗╔╝║║  ╔╦═╩╗╔╝╔═╦══╗
+ ║║╔══╣╔╗║╔╗║╔╣║ ║║ ╔╬╣╔╗║║ ║│║╔═╝
+╔╣╠╣║║║╚╝║╚╝║║║╚╗║╚═╝║║║║║╚╗║═╣║
+╚══╩╩╩╣╔═╩══╩╝╚═╝╚═══╩╩╝╚╩═╩╩═╩╝
+  └──▶║║                    ▲ 
+      ╚╝────────────────────┘
+
+
+---------
+Contracts
+---------
+
+Analyzed 39 files, 32 dependencies.
+-----------------------------------
+
+aegissoc.core imports no other aegissoc package KEPT
+platform.auth layers (api > service > repository > models > schemas) KEPT
+platform.audit layers (api > service > models > schemas) KEPT
+Only platform.auth touches platform.auth models and repository KEPT
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+cd apps/api && uv run pytest tests/unit
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: <home>/Área de Trabalho/FreeLancer/AegisSOC/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 580 items
+
+tests/unit/core/test_core_body_limit.py ........                         [  1%]
+tests/unit/core/test_core_clock.py ......                                [  2%]
+tests/unit/core/test_core_config.py .................................... [  8%]
+......................................................                   [ 17%]
+tests/unit/core/test_core_db.py .............                            [ 20%]
+tests/unit/core/test_core_error_guard.py .....                           [ 21%]
+tests/unit/core/test_core_errors.py .................................... [ 27%]
+.................................                                        [ 32%]
+tests/unit/core/test_core_ids.py ...                                     [ 33%]
+tests/unit/core/test_core_logging.py ................................... [ 39%]
+...................................................                      [ 48%]
+tests/unit/core/test_core_pagination.py ................................ [ 53%]
+........................................................................ [ 66%]
+.............                                                            [ 68%]
+tests/unit/core/test_core_request_id.py ...............................  [ 73%]
+tests/unit/core/test_core_security_headers.py .....                      [ 74%]
+tests/unit/core/test_core_trusted_proxy.py ............................. [ 79%]
+.                                                                        [ 79%]
+tests/unit/migrations/test_0001_platform.py ......                       [ 80%]
+tests/unit/observability/test_observability_health.py .................. [ 83%]
+............                                                             [ 86%]
+tests/unit/platform/test_models.py ....                                  [ 86%]
+tests/unit/test_integration_fail_closed.py ..                            [ 87%]
+tests/unit/test_main_wiring.py .......................                   [ 91%]
+tests/unit/test_skeleton.py ....                                         [ 91%]
+tests/unit/tooling/test_makefile_cycle_lock_marker.py .................. [ 94%]
+....                                                                     [ 95%]
+tests/unit/tooling/test_makefile_cycle_signals.py .....                  [ 96%]
+tests/unit/tooling/test_makefile_lock_wait.py .....................      [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  <home>/Área de Trabalho/FreeLancer/AegisSOC/apps/api/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 580 passed, 1 warning in 19.37s ========================
+rc=0

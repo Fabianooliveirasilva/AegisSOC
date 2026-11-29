@@ -1,0 +1,119 @@
+# EV-S01-T05-151 Stall proxy scenarios against the raw asyncpg probe (port 18602 via proxy 127.0.0.1:15432)
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# Each scenario: sequential observer (own process, 30 s client timeout) + 50-way flood (own process) for 10 s, api fds/RSS and api->proxy sockets sampled every second (every 3rd sample shown), then release (mode pass + SIGUSR1) and a 3 s observer.
+# Protocol points with raw asyncpg (from the proxy log): Z#1 = end of authentication; the probe then sends SELECT 1 and Z#2 is its answer; terminate() sends nothing after that, so Z#3 never occurs.
+#   hold = blackhole; stall-first = freeze after the first auth message; stall-Z1 = query sent, never answered; stall-Z2 = freeze right after answering SELECT 1 (the old SEC-07 wedge point); stall-Z3 = never reached; nofin = server closed, FIN never delivered.
+
+=== mode=hold hold=10s
+  [before] api rss_kB=89040 fds=15 api->proxy_est=0 est_http_conns=0
+  observer t0 wall=1795743695.731
+  observer n=3021 max_latency=807ms
+    t=0.03s status=503 n=3021 max=807ms
+  [t+3s] api rss_kB=89792 fds=67 api->proxy_est=1 est_http_conns=51
+  [t+6s] api rss_kB=89800 fds=67 api->proxy_est=1 est_http_conns=51
+  [t+9s] api rss_kB=89816 fds=66 api->proxy_est=0 est_http_conns=51
+  flood conc=50 10.0s: {503: 991} max_latency=1352ms
+  [after flood] api rss_kB=89816 fds=15 api->proxy_est=0 est_http_conns=0
+  released (mode=pass, SIGUSR1)
+  observer t0 wall=1795743706.153
+  observer n=3103 max_latency=14ms
+    t=0.03s status=200 n=3103 max=14ms
+  [after-release] api rss_kB=89816 fds=15 api->proxy_est=0 est_http_conns=0
+=== mode=stall-first hold=10s
+  [before] api rss_kB=89816 fds=15 api->proxy_est=0 est_http_conns=0
+  observer t0 wall=1795743711.090
+  observer n=3034 max_latency=806ms
+    t=0.03s status=503 n=3034 max=806ms
+  [t+3s] api rss_kB=89828 fds=67 api->proxy_est=1 est_http_conns=51
+  [t+6s] api rss_kB=89832 fds=67 api->proxy_est=1 est_http_conns=51
+  [t+9s] api rss_kB=89836 fds=66 api->proxy_est=0 est_http_conns=51
+  flood conc=50 10.0s: {503: 1016} max_latency=1355ms
+  [after flood] api rss_kB=89840 fds=15 api->proxy_est=0 est_http_conns=0
+  released (mode=pass, SIGUSR1)
+  observer t0 wall=1795743721.464
+  observer n=3461 max_latency=11ms
+    t=0.03s status=503 n=26 max=3ms
+    t=0.06s status=200 n=3435 max=11ms
+  [after-release] api rss_kB=89840 fds=15 api->proxy_est=0 est_http_conns=0
+=== mode=stall-Z1 hold=10s
+  [before] api rss_kB=89840 fds=15 api->proxy_est=0 est_http_conns=0
+  observer t0 wall=1795743726.390
+  observer n=2640 max_latency=812ms
+    t=0.03s status=503 n=2640 max=812ms
+  [t+3s] api rss_kB=89860 fds=67 api->proxy_est=1 est_http_conns=51
+  [t+6s] api rss_kB=89860 fds=67 api->proxy_est=1 est_http_conns=51
+  [t+9s] api rss_kB=89864 fds=66 api->proxy_est=0 est_http_conns=51
+  flood conc=50 10.0s: {503: 908} max_latency=1389ms
+  [after flood] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  released (mode=pass, SIGUSR1)
+  observer t0 wall=1795743736.634
+  observer n=3552 max_latency=12ms
+    t=0.02s status=503 n=241 max=3ms
+    t=0.26s status=200 n=3311 max=12ms
+  [after-release] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+=== mode=stall-Z2 hold=10s
+  [before] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  observer t0 wall=1795743741.562
+  observer n=8619 max_latency=16ms
+    t=0.02s status=200 n=8619 max=16ms
+  [t+3s] api rss_kB=89864 fds=66 api->proxy_est=0 est_http_conns=51
+  [t+6s] api rss_kB=89864 fds=30 api->proxy_est=0 est_http_conns=15
+  [t+9s] api rss_kB=89864 fds=30 api->proxy_est=0 est_http_conns=15
+  flood conc=50 10.0s: {200: 2962} max_latency=2104ms
+  [after flood] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  released (mode=pass, SIGUSR1)
+  observer t0 wall=1795743751.859
+  observer n=3590 max_latency=12ms
+    t=0.02s status=200 n=3590 max=12ms
+  [after-release] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+=== mode=stall-Z3 hold=10s
+  [before] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  observer t0 wall=1795743756.816
+  observer n=8982 max_latency=14ms
+    t=0.03s status=200 n=8982 max=14ms
+  [t+3s] api rss_kB=89864 fds=66 api->proxy_est=0 est_http_conns=51
+  [t+6s] api rss_kB=89864 fds=28 api->proxy_est=0 est_http_conns=13
+  [t+9s] api rss_kB=89864 fds=33 api->proxy_est=0 est_http_conns=18
+  flood conc=50 10.0s: {200: 2948} max_latency=1609ms
+  [after flood] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  released (mode=pass, SIGUSR1)
+  observer t0 wall=1795743767.086
+  observer n=3181 max_latency=14ms
+    t=0.02s status=200 n=3181 max=14ms
+  [after-release] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+=== mode=nofin hold=10s
+  [before] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  observer t0 wall=1795743772.021
+  observer n=8947 max_latency=13ms
+    t=0.02s status=200 n=8947 max=13ms
+  [t+3s] api rss_kB=89864 fds=66 api->proxy_est=0 est_http_conns=51
+  [t+6s] api rss_kB=89864 fds=30 api->proxy_est=0 est_http_conns=15
+  [t+9s] api rss_kB=89864 fds=30 api->proxy_est=0 est_http_conns=15
+  flood conc=50 10.0s: {200: 2911} max_latency=1353ms
+  [after flood] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+  released (mode=pass, SIGUSR1)
+  observer t0 wall=1795743782.313
+  observer n=3349 max_latency=14ms
+    t=0.02s status=200 n=3349 max=14ms
+  [after-release] api rss_kB=89864 fds=15 api->proxy_est=0 est_http_conns=0
+
+--- proxy log summary (connections per outcome over all scenarios)
+      1 conn  delaying client bytes after Z#1
+      8 conn  hold
+      8 conn  stalled after first server message
+     10 conn  stalled after Z#1
+     20 conn  stalled after Z#2
+     20 conn  upstream closed, Z seen=0; client side held open (nofin)
+      1 SIGUSR1:  0 held client sockets
+      2 SIGUSR1:  20 held client sockets
+      3 SIGUSR1:  8 held client sockets
+client side closed by the api (EOF seen by the proxy), per mode:
+      1 (mode delayc-Z1, frozen=False)
+     20 (mode nofin, frozen=False)
+     56 (mode pass, frozen=False)
+      8 (mode stall-first, frozen=True)
+     10 (mode stall-Z1, frozen=False)
+     10 (mode stall-Z1, frozen=True)
+     20 (mode stall-Z2, frozen=True)
+     20 (mode stall-Z3, frozen=False)
+# stall-Z1 shows 8 extra frozen=False connections: asyncpg's CancelRequest connection after the 0.8 s query timeout; it reached the real server, which closed it.

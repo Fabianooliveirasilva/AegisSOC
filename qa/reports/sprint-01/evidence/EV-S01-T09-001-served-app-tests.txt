@@ -1,0 +1,21 @@
+$ (cd /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api) uv run pytest tests/integration/test_served_app.py -v
+2026-11-27T22:47:06Z
+HEAD 35496073304a1650c1ac9775b765ef282b540c68
+
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 5 items
+
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 20%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 40%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 60%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 80%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [100%]
+
+============================== 5 passed in 5.62s ===============================
+--- exit code: 0

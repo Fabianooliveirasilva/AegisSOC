@@ -43,7 +43,7 @@ All settings via environment variables prefixed `AEGIS_`; secrets via `*_FILE` p
 | `AEGIS_DATABASE_URL` | `postgresql+asyncpg://aegis_app@postgres:5432/aegissoc` | password from `AEGIS_DATABASE_PASSWORD_FILE` |
 | `AEGIS_REDIS_URL` | `redis://redis:6379/0` | password from `AEGIS_REDIS_PASSWORD_FILE` |
 | `AEGIS_SESSION_IDLE_MINUTES` / `_ABSOLUTE_HOURS` | 30 / 8 | |
-| `AEGIS_TRUSTED_PROXY_CIDRS` | edge network CIDR | SR-41 |
+| `AEGIS_TRUSTED_PROXY_CIDRS` | `""` (no proxy trusted); compose sets the edge CIDR (S1-T12) | SR-41 |
 | `AEGIS_INGEST_MAX_RECORDS` / `_MAX_BODY_BYTES` | 500 / 1048576 | |
 | `AEGIS_INGEST_BACKPRESSURE_LAG` | 100000 | |
 | `AEGIS_EVIDENCE_DIR` | `/data/evidence` | volume |

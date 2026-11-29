@@ -1,0 +1,50 @@
+# command: make scan; (cd apps/api && uv run bandit -r src)
+# EV-S01-T09-046 secret scan and Bandit (implementer, S1-T09 fix wave)
+# date (UTC): 2026-11-29T02:14:22Z
+# HEAD: 93c7fe6084386de5a322f4289a95a4851502ce41
+# git status --short (nothing between the two marker lines = clean):
+# ---- begin
+# ---- end
+# uv 0.13.7 (x86_64-unknown-linux-gnu)
+# uv run python --version: Python 3.12.16
+# uv run pytest --version: pytest 9.2.0
+# Docker version 29.1.3, build 29.1.3-0ubuntu3~22.04.2
+# Docker Compose version 2.40.3+ds1-0ubuntu1~22.04.1
+# uv run bandit --version: bandit 1.9.4   python version = 3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ] 
+
+$ make scan
+docker run --rm --network none -v "<repo>:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m2:14AM[0m [32mINF[0m [1mscanned ~9855168 bytes (9.86 MB) in 3.39s[0m
+[90m2:14AM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+rc=0
+
+$ uv run bandit -r src
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[main]	INFO	running on Python 3.12.16
+Run started:2026-11-29 02:14:26.322498+00:00
+
+Test results:
+	No issues identified.
+
+Code scanned:
+	Total lines of code: 2044
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+Files skipped (0):
+rc=0

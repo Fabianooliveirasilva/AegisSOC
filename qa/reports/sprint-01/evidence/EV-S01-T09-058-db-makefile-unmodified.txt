@@ -1,0 +1,14 @@
+# EV-S01-T09-058 regression db_s1t04 Makefile tests on an unmodified export (JUnit: EV-S01-T09-059)
+# code under test: 93c7fe6084386de5a322f4289a95a4851502ce41
+# env: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; pytest 9.2.0; uvicorn 0.54.0; GNU Make 4.3 (full list in EV-S01-T09-050)
+# producer: QA Engineer agent; private paths and host name replaced by placeholders, terminal colour codes removed
+
+# source: git archive 93c7fe6084386de5a322f4289a95a4851502ce41 (unmodified Makefile)
+# env: DOCKER_HOST=unix:///nonexistent, private XDG_RUNTIME_DIR, AEGIS_QA_API_DIR=<export>/apps/api
+# start UTC 2026-11-29T02:32:42Z
+$ uv run pytest ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py ../../qa/api/db_s1t04/test_qa_lock_guard.py ../../qa/api/db_s1t04/test_qa_makefile_cycle.py -c pyproject.toml --rootdir ../../qa/api/db_s1t04 -p no:cacheprovider --no-cov -q -ra --junitxml=<artefact>.xml
+........................................................................ [ 51%]
+.....................................................................    [100%]
+141 passed in 67.15s (0:01:07)
+exit status: 0
+# end UTC 2026-11-29T02:33:50Z

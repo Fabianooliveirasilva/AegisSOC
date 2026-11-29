@@ -1,0 +1,26 @@
+# Evidence ID: EV-S01-T09-021
+# Requirement(s): AC-PLAT-09
+# Test case(s): TC-PLAT-07
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC: 2026-11-28T00:00:16Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: uv run pytest ../../qa/api/health_s1t05/test_qa_sockets.py -c pyproject.toml --rootdir ../../qa/api/health_s1t05 -p no:cacheprovider --no-cov -q
+# Exit status: 1 (HEAD version, x2), 0 (fixed, x3)
+# Result: HEAD version: 1 failed 14 passed each; fixed: 15 passed each
+# Produced by: QA Engineer agent
+
+$ pytest test_qa_sockets.py (HEAD 9d620b7 version, before the QA harness fix)
+ConnectionResetError: Connection lost
+=========================== short test summary info ============================
+FAILED ../../qa/api/health_s1t05/test_qa_sockets.py::test_misbehaving_dependency_gives_503_within_budget_and_leaks_nothing[both-_trickle]
+1 failed, 14 passed in 29.29s
+run 1 exit=1
+ConnectionResetError: Connection lost
+=========================== short test summary info ============================
+FAILED ../../qa/api/health_s1t05/test_qa_sockets.py::test_misbehaving_dependency_gives_503_within_budget_and_leaks_nothing[both-_trickle]
+1 failed, 14 passed in 29.26s
+run 2 exit=1
+$ pytest test_qa_sockets.py (fixed harness)
+15 passed in 29.15s
+15 passed in 29.20s
+15 passed in 29.22s

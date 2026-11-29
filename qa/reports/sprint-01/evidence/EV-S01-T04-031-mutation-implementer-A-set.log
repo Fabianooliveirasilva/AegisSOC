@@ -1,0 +1,19 @@
+A01	impl=KILLED	qa=KILLED	action CHECK: drop $ anchor	[impl: 1 failed, 44 passed in 5.08s] [qa: 1 failed, 19 passed in 2.26s] 10s
+A02	impl=KILLED	qa=KILLED	action CHECK: drop ^ anchor	[impl: 1 failed, 44 passed in 5.03s] [qa: 1 failed, 22 passed in 2.38s] 10s
+A03	impl=KILLED	qa=KILLED	action CHECK: allow upper-case first char	[impl: 1 failed, 44 passed in 5.05s] [qa: 1 failed, 20 passed in 2.34s] 10s
+A04	impl=KILLED	qa=KILLED	action CHECK: dotted group optional (+ -> *)	[impl: 1 failed, 44 passed in 5.03s] [qa: 1 failed, 14 passed in 2.06s] 9s
+A05	impl=KILLED	qa=KILLED	action CHECK: length 1000	[impl: 1 failed, 44 passed in 5.04s] [qa: 1 failed, 65 passed in 4.37s] 12s
+A06	impl=KILLED	qa=KILLED	action CHECK: no length clause	[impl: 1 failed, 44 passed in 5.06s] [qa: 1 failed, 65 passed in 4.39s] 12s
+A07	impl=KILLED	qa=KILLED	action CHECK not created	[impl: 1 failed, 44 passed in 5.06s] [qa: 1 failed, 13 passed in 2.00s] 9s
+A08	impl=SURVIVED	qa=KILLED	guard: no lower()	[impl: 71 passed in 14.14s] [qa: 1 failed, 105 passed in 6.17s] 23s
+A09	impl=SURVIVED	qa=KILLED	guard: no btrim()	[impl: 71 passed in 14.01s] [qa: 1 failed, 107 passed in 6.24s] 23s
+A10	impl=KILLED	qa=KILLED	guard: now() instead of clock_timestamp()	[impl: 1 failed, 69 passed in 14.32s] [qa: 1 failed, 132 passed in 8.14s] 25s
+A11	impl=SURVIVED	qa=KILLED	email CHECK back to length>0	[impl: 71 passed in 14.13s] [qa: 1 failed, 145 passed in 10.06s] 27s
+A12	impl=SURVIVED	qa=KILLED	downgrade: no LOCK	[impl: 71 passed in 14.66s] [qa: 1 failed, 222 passed in 27.53s] 45s
+A13	impl=SURVIVED	qa=KILLED	downgrade: ACCESS SHARE lock (does not block writers)	[impl: 71 passed in 14.04s] [qa: 1 failed, 222 passed in 27.21s] 44s
+A14	impl=KILLED	qa=KILLED	downgrade: TEMP not restored	[impl: 1 failed, 60 passed in 6.92s] [qa: 1 failed, 221 passed in 21.30s] 31s
+A15	impl=SURVIVED	qa=KILLED	guard: btrim only spaces	[impl: 71 passed in 14.18s] [qa: 1 failed, 109 passed in 6.33s] 23s
+A16	impl=KILLED	qa=KILLED	action CHECK: unescaped dot	[impl: 1 failed, 44 passed in 5.09s] [qa: 1 failed, 15 passed in 2.09s] 10s
+A17	impl=KILLED	qa=KILLED	guard: owner no longer bypasses	[impl: 1 failed, 9 passed in 1.59s] [qa: 1 failed, 72 passed in 4.74s] 9s
+A18	INAPPLICABLE	guard: reserved action compare broken
+A19	impl=KILLED	qa=KILLED	guard: id no longer overridden	[impl: 1 failed, 37 passed in 2.77s] [qa: 1 failed, 81 passed in 5.10s] 10s

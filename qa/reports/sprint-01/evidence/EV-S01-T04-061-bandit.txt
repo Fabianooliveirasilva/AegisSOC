@@ -1,0 +1,56 @@
+# EV-S01-T04-061 bandit at 504116f (clean git archive), 2026-11-25T00:31:19Z
+$ bandit --version
+bandit 1.9.4
+$ bandit -c pyproject.toml -r src
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[main]	INFO	using config: pyproject.toml
+[main]	INFO	running on Python 3.12.16
+Run started:2026-11-25 00:31:20.049182+00:00
+
+Test results:
+	No issues identified.
+
+Code scanned:
+	Total lines of code: 1223
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+Files skipped (0):
+exit=0
+$ bandit -c pyproject.toml -r src tests/unit/tooling/test_makefile_cycle_signals.py -f json -o EV-S01-T04-061-bandit.json
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[json]	INFO	JSON output written to file: <S>/bandit.json
+exit=1
+totals: {'SEVERITY.HIGH': 0, 'SEVERITY.LOW': 15, 'SEVERITY.MEDIUM': 0, 'SEVERITY.UNDEFINED': 0, 'loc': 1355, 'nosec': 0}
+by test/top-dir: {('B404', '.'): 1, ('B607', '.'): 3, ('B603', '.'): 3, ('B101', '.'): 8}
+nosec in src: 0
+$ pytest tests/unit/tooling/test_makefile_cycle_signals.py -v --no-cov -p no:cacheprovider   (clean export, repo venv)
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 5 items
+
+tests/unit/tooling/test_makefile_cycle_signals.py::test_signal_during_the_run_still_tears_down_and_exits_non_zero[2] PASSED [ 20%]
+tests/unit/tooling/test_makefile_cycle_signals.py::test_signal_during_the_run_still_tears_down_and_exits_non_zero[15] PASSED [ 40%]
+tests/unit/tooling/test_makefile_cycle_signals.py::test_signal_during_the_run_still_tears_down_and_exits_non_zero[1] PASSED [ 60%]
+tests/unit/tooling/test_makefile_cycle_signals.py::test_cycle_refuses_at_once_when_another_run_holds_the_lock_and_touches_nothing PASSED [ 80%]
+tests/unit/tooling/test_makefile_cycle_signals.py::test_cycle_tears_down_once_when_up_fails_and_passes_the_cycle_lock_marker PASSED [100%]
+
+============================== 5 passed in 0.86s ===============================

@@ -1,0 +1,11 @@
+# 8f4221f 2026-11-24T00:46:00Z concurrent id-order vs occurred_at-order, 8 sessions x 60 inserts (test_concurrent_id_order_vs_timestamp_order_characterisation), 5 runs
+ID-vs-TIME adjacent inversions: 3 of 479
+1 passed, 640 deselected in 1.95s
+ID-vs-TIME adjacent inversions: 3 of 479
+1 passed, 640 deselected in 1.91s
+ID-vs-TIME adjacent inversions: 4 of 479
+1 passed, 640 deselected in 1.94s
+ID-vs-TIME adjacent inversions: 4 of 479
+1 passed, 640 deselected in 1.93s
+ID-vs-TIME adjacent inversions: 0 of 479
+1 passed, 640 deselected in 1.95s

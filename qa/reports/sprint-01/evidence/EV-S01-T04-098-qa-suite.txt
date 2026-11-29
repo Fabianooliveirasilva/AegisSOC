@@ -1,0 +1,159 @@
+........................................................................ [  9%]
+........................................................................ [ 18%]
+........................................................................ [ 27%]
+........................................................................ [ 36%]
+........................................................................ [ 46%]
+........................................................................ [ 55%]
+........................................................................ [ 64%]
+........................................................................ [ 73%]
+........................................................................ [ 83%]
+........................................................................ [ 92%]
+............................................................             [100%]
+=============================== warnings summary ===============================
+test_qa_cycle_lockskip.py::test_validation_runs_while_the_lock_is_free_and_while_held
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 119310 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_cycle_lockskip.py::test_caller_supplied_cycle_lock_marker_is_refused_while_another_run_holds_the_lock[env]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 119318 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_cycle_lockskip.py::test_caller_supplied_cycle_lock_marker_is_refused_while_another_run_holds_the_lock[cmdline]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 119325 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_default_is_non_blocking_and_touches_nothing[test-db-up]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 120978 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_default_is_non_blocking_and_touches_nothing[test-db-down]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 120987 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_default_is_non_blocking_and_touches_nothing[test-db-env]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 120996 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_empty_or_zero_wait_is_the_default[]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121005 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_empty_or_zero_wait_is_the_default[0]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121014 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_wait_times_out_then_fails_without_touching_the_other_stack
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121023 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_wait_succeeds_when_the_lock_is_released_in_time
+  /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/.venv/lib/python3.12/site-packages/_pytest/python.py:187: ResourceWarning: unclosed file <_io.TextIOWrapper name=23 encoding='UTF-8'>
+    result = testfunction(**testargs)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_wait_is_not_a_shortcut_around_the_lock
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121099 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[abc]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121161 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[-1]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121169 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[1e400]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121177 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[inf]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121185 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[nan]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121193 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[99999999999999999999]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121201 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_invalid_wait_fails_closed_while_the_lock_is_held[3 ]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121209 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_no_injection_through_the_wait_value[0; touch PWN]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121241 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_no_injection_through_the_wait_value[$(touch PWN)]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121253 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_no_injection_through_the_wait_value[`touch PWN`]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121265 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_no_injection_through_the_wait_value[3\ntouch PWN]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121277 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_no_injection_through_the_wait_value[3 && touch PWN]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121289 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+test_qa_lock_guard.py::test_no_injection_through_the_wait_value[$(id)]
+  /home/fabiano/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 121301 is still running
+    _warn("subprocess %s is still running" % self.pid,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+780 passed, 24 warnings in 199.86s (0:03:19)
+exit=0

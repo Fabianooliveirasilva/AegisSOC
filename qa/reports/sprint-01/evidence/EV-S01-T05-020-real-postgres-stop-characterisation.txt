@@ -1,0 +1,21 @@
+# real docker stop/start of Postgres on the tmpfs test overlay (own stack aegissoc-qa14), from test_real_postgres_stop_and_start_characterisation
+METRIC pg real stop: 503 after 1.00s; 200 1.47s after docker start; 0.01s after Postgres accepted connections; stop-to-503 wall 2.16s
+.
+1 passed, 6 deselected in 8.14s
+
+# persistence check: table created, docker stop, docker start, table gone (tmpfs volume wiped); healthy by docker healthcheck after 5.2 s
+CREATE TABLE
+INSERT 0 1
+1
+volume aegissoc-qa14_pg_data /var/lib/postgresql/data
+bind  /docker-entrypoint-initdb.d
+bind  /run/secrets/postgres_superuser_password
+bind  /run/secrets/postgres_owner_password
+bind  /run/secrets/postgres_app_password
+
+healthy after 5.245075919s
+ERROR:  relation "qa_marker" does not exist
+LINE 1: select count(*) from qa_marker
+                             ^
+aegis_owner
+aegis_app

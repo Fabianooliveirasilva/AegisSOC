@@ -1,0 +1,16 @@
+ Container aegissoc-qa12-redis-1  Stopping
+ Container aegissoc-qa12-postgres-1  Stopping
+ Container aegissoc-qa12-postgres-1  Stopped
+ Container aegissoc-qa12-postgres-1  Removing
+ Container aegissoc-qa12-postgres-1  Removed
+ Container aegissoc-qa12-redis-1  Stopped
+ Container aegissoc-qa12-redis-1  Removing
+ Container aegissoc-qa12-redis-1  Removed
+ Volume aegissoc-qa12_pg_data  Removing
+ Volume aegissoc-qa12_redis_data  Removing
+ Network aegissoc-qa12_app_net  Removing
+ Volume aegissoc-qa12_pg_data  Removed
+ Volume aegissoc-qa12_redis_data  Removed
+ Network aegissoc-qa12_app_net  Removed
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/rt12/aegissoc-qa12-secrets
+down exit=0

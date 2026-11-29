@@ -1,0 +1,31 @@
+# EV-S01-T09-159 Bandit 1.9.4 (copy venv, project-pinned), bandit -r src; src byte-identical to the working tree at 9d620b7
+# command: bandit -r src
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[main]	INFO	running on Python 3.12.16
+Run started:2026-11-27 23:21:50.009589+00:00
+
+Test results:
+	No issues identified.
+
+Code scanned:
+	Total lines of code: 1915
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+Files skipped (0):
+rc=0
+# nosec count in src: 0

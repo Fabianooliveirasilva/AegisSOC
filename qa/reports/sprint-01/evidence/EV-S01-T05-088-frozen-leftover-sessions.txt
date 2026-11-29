@@ -1,0 +1,22 @@
+# 088
+# 5 more runs of the frozen-peer tests, then an out-of-band count of aegis_app backends by state (superuser, password read inside the container, not printed). First attempt of this file had a quoting error in the SQL and was redone; EV-087's psql side-check is void (no password); the tests' built-in no-backend-left-behind assertion is the primary check.
+2026-11-27T01:44:17Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.80s
+(end rows)
+2026-11-27T01:44:29Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.89s
+(end rows)
+2026-11-27T01:44:41Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.85s
+(end rows)
+2026-11-27T01:44:53Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.81s
+(end rows)
+2026-11-27T01:45:05Z
+...                                                                      [100%]
+3 passed, 6 deselected in 10.79s
+(end rows)

@@ -1,0 +1,250 @@
+# EV-S01-T05-033 P3: 500 path, request-id ordering, extension collision, caller headers (probe factory = real create_app + 3 probe routes, file listed in 044). Shows S1-T03-SEC-01 still open (traceback with exception message on stderr)
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+# Post-capture edit: the synthetic exception-message marker was rewritten to SYNTH-SECRET-MARKER (it had the form password=<word>-MARKER and trips Gitleaks generic-api-key). The probe route raised RuntimeError("MARKER-EXC-MESSAGE " + that marker); every other byte is as captured.
+
+=== GET '/boom/x' b''
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 01:26:04 GMT
+server: uvicorn
+x-request-id: 01a21575-b276-7cff-889a-45c024b53935
+content-length: 214
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/boom/x","request_id":"01a21575-b276-7cff-889a-45c024b53935"}
+
+=== GET '/boom/x' b'X-Request-ID: client-id-500\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 01:26:04 GMT
+server: uvicorn
+x-request-id: client-id-500
+content-length: 191
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/boom/x","request_id":"client-id-500"}
+
+=== GET '/boom/a%0a2026-11-25 [error    ] forged_line injected=yes' b''
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 01:26:04 GMT
+server: uvicorn
+content-length: 226
+content-type: application/problem+json
+x-request-id: 01a21575-b27f-7615-ac37-ad94a650eb22
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/boom/a2026-11-25 [error    ] forged_line injected=yes","request_id":"01a21575-b27f-7615-ac37-ad94a650eb22"}
+
+=== GET '/collide' b''
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 01:26:04 GMT
+server: uvicorn
+x-request-id: 01a21575-b280-7af9-820a-2d597ad45ce9
+content-length: 215
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/collide","request_id":"01a21575-b280-7af9-820a-2d597ad45ce9"}
+
+=== GET '/hdr' b'X-Request-ID: client-id-hdr\r\n'
+HTTP/1.1 503 Service Unavailable
+date: Thu, 26 Nov 2026 01:26:04 GMT
+server: uvicorn
+content-type: text/html
+content-length: 164
+x-request-id: client-id-hdr
+connection: close
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"<b>x</b>","instance":"/hdr","request_id":"client-id-hdr"}
+
+==== uvicorn stdout/stderr
+INFO:     Started server process [148366]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:18415 (Press CTRL+C to quit)
+2026-11-25 22:26:04 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/boom/x request_id=01a21575-b276-7cff-889a-45c024b53935
+INFO:     127.0.0.1:42166 - "GET /boom/x HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 63, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py", line 1224, in __call__
+    await super().__call__(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/core/request_id.py", line 64, in __call__
+    await self.app(scope, receive, send_with_id)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2929, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1375, in handle
+    await super().handle(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 289, in handle
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 175, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 161, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 762, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 381, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/work/crash/crashapp.py", line 14, in boom
+    raise RuntimeError("MARKER-EXC-MESSAGE SYNTH-SECRET-MARKER")
+RuntimeError: MARKER-EXC-MESSAGE SYNTH-SECRET-MARKER
+2026-11-25 22:26:04 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/boom/x request_id=client-id-500
+INFO:     127.0.0.1:42170 - "GET /boom/x HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 63, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py", line 1224, in __call__
+    await super().__call__(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/core/request_id.py", line 64, in __call__
+    await self.app(scope, receive, send_with_id)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2929, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1375, in handle
+    await super().handle(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 289, in handle
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 175, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 161, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 762, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 381, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/work/crash/crashapp.py", line 14, in boom
+    raise RuntimeError("MARKER-EXC-MESSAGE SYNTH-SECRET-MARKER")
+RuntimeError: MARKER-EXC-MESSAGE SYNTH-SECRET-MARKER
+INFO:     127.0.0.1:42178 - "GET /boom/a%0A2026-11-25%20%5Berror%20%20%20%20%5D%20forged_line%20injected%3Dyes HTTP/1.1" 404 Not Found
+2026-11-25 22:26:04 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/collide request_id=01a21575-b280-7af9-820a-2d597ad45ce9
+INFO:     127.0.0.1:42190 - "GET /collide HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 63, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py", line 1224, in __call__
+    await super().__call__(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/core/request_id.py", line 64, in __call__
+    await self.app(scope, receive, send_with_id)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2929, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1375, in handle
+    await super().handle(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py", line 289, in handle
+    await self.app(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 175, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 161, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 762, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 381, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/work/crash/crashapp.py", line 17, in collide
+    return problem_response(request, status=503, extensions={"request_id": "forged"})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/core/errors.py", line 181, in problem_response
+    return _problem_response(
+           ^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/src/aegissoc/core/errors.py", line 146, in _problem_response
+    raise ValueError(f"extension members collide with standard members: {reserved}")
+ValueError: extension members collide with standard members: ['request_id']
+INFO:     127.0.0.1:42200 - "GET /hdr HTTP/1.1" 503 Service Unavailable
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [148366]

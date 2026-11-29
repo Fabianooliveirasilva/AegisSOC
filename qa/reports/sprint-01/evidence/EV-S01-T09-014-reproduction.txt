@@ -1,0 +1,151 @@
+# Evidence ID: EV-S01-T09-014
+# Requirement(s): SR-18, SR-22, SR-41
+# Test case(s): TC-SEC-20, TC-SEC-21, TC-SEC-22
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC: 2026-11-28T00:00:16Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: sh repro.sh; sh repro2.sh (git archive of 3549607, 6af4709, 1bdd1ef, 09ab7e2, 9d620b7: unit, served-app x3, migration cycle, typecheck, ruff, bandit, make scan, redaction mutant)
+# Exit status: 0 (scripts)
+# Result: 9d620b7: unit 547, served 6x3, cycle 91, no leaks. EV-001/002 recorded at 3549607 do not reproduce there (no tests / 85); they match at 6af4709 (5 / 90)
+# Produced by: QA Engineer agent
+
+== repro.sh ==
+#!/bin/sh
+# Reproduce implementer evidence at recorded SHAs from clean git-archive exports.
+set -u
+Q=/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19
+REPO="/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC"
+export XDG_RUNTIME_DIR="$Q/xdg" AEGIS_TEST_PROJECT=aegissoc-qa19
+export PATH="$HOME/.local/bin:$PATH"
+for sha in 35496073304a1650c1ac9775b765ef282b540c68 1bdd1ef19fa02af6313b65d018d67094e057e9ec 09ab7e2026e683a90d110664ea3265e97f9f9fd8 9d620b744a9e1aeb9116609185495eaa1032bb71; do
+  d="$(mktemp -d "$Q/sha.XXXXXX")"
+  git -C "$REPO" archive "$sha" | tar -x -C "$d"
+  echo "===== SHA $sha dir $d $(date -u +%FT%TZ)"
+  (cd "$d/apps/api" && uv sync --frozen -q 2>&1 | tail -3; echo "uv sync rc=$?")
+  echo "--- unit (unmodified Makefile; DOCKER_HOST pointed away)"
+  (cd "$d/apps/api" && DOCKER_HOST=unix:///nonexistent uv run --frozen pytest tests/unit -q --no-cov -p no:cacheprovider 2>&1 | tail -2)
+  echo "--- served app tests x3"
+  for i in 1 2 3; do (cd "$d/apps/api" && uv run --frozen pytest tests/integration/test_served_app.py -q --no-cov -p no:cacheprovider 2>&1 | tail -1); done
+  case "$sha" in 3549607*|9d620b7*)
+    echo "--- migration cycle (project renamed to qa19 in this export only)"
+    sed -i 's/aegissoc-test/aegissoc-qa19/g' "$d/Makefile"
+    (cd "$d" && make test-db-migrate-cycle >"$d/cycle.log" 2>&1; echo "cycle rc=$?"; grep 'test-db-migrate-cycle:' "$d/cycle.log" | tail -2)
+  ;; esac
+  case "$sha" in 9d620b7*)
+    echo "--- typecheck, ruff, bandit"
+    (cd "$d" && make typecheck >"$d/tc.log" 2>&1; echo "typecheck rc=$?"; tail -2 "$d/tc.log")
+    (cd "$d/apps/api" && uv run --frozen ruff check . | tail -1; uv run --frozen ruff format --check . | tail -1; uv run --frozen bandit -q -r src; echo "bandit rc=$?")
+  ;; esac
+  case "$sha" in 1bdd1ef*)
+    echo "--- EV-010 teeth: delete redact_sensitive from both chains"
+    sed -i '/^ *redact_sensitive,$/d' "$d/apps/api/src/aegissoc/core/logging.py"
+    grep -c 'redact_sensitive,' "$d/apps/api/src/aegissoc/core/logging.py"
+    (cd "$d/apps/api" && uv run --frozen pytest tests/integration/test_served_app.py -k log_lines -q --no-cov -p no:cacheprovider 2>&1 | tail -3)
+  ;; esac
+done
+
+== output ==
+===== SHA 35496073304a1650c1ac9775b765ef282b540c68 dir /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/sha.MmKUua 2026-11-27T23:49:42Z
+uv sync rc=0
+--- unit (unmodified Makefile; DOCKER_HOST pointed away)
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+540 passed, 1 warning in 22.06s
+--- served app tests x3
+no tests ran in 0.00s
+no tests ran in 0.00s
+no tests ran in 0.00s
+--- migration cycle (project renamed to qa19 in this export only)
+cycle rc=0
+test-db-migrate-cycle: OK (======================== 85 passed in 63.72s (0:01:03) =========================)
+===== SHA 1bdd1ef19fa02af6313b65d018d67094e057e9ec dir /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/sha.v6QTaP 2026-11-27T23:51:19Z
+uv sync rc=0
+--- unit (unmodified Makefile; DOCKER_HOST pointed away)
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+540 passed, 1 warning in 21.91s
+--- served app tests x3
+5 passed in 5.51s
+5 passed in 5.19s
+5 passed in 5.34s
+--- EV-010 teeth: delete redact_sensitive from both chains
+0
+=========================== short test summary info ============================
+FAILED tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted
+1 failed, 4 deselected in 1.39s
+===== SHA 09ab7e2026e683a90d110664ea3265e97f9f9fd8 dir /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/sha.EEcuJf 2026-11-27T23:52:03Z
+uv sync rc=0
+--- unit (unmodified Makefile; DOCKER_HOST pointed away)
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+547 passed, 1 warning in 21.76s
+--- served app tests x3
+6 passed in 6.34s
+6 passed in 6.01s
+6 passed in 6.16s
+===== SHA 9d620b744a9e1aeb9116609185495eaa1032bb71 dir /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/sha.ShFpYz 2026-11-27T23:52:47Z
+uv sync rc=0
+--- unit (unmodified Makefile; DOCKER_HOST pointed away)
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+547 passed, 1 warning in 22.01s
+--- served app tests x3
+6 passed in 6.89s
+6 passed in 6.75s
+6 passed in 6.41s
+--- migration cycle (project renamed to qa19 in this export only)
+cycle rc=0
+test-db-migrate-cycle: OK (======================== 91 passed in 67.09s (0:01:07) =========================)
+--- typecheck, ruff, bandit
+typecheck rc=0
+
+Contracts: 5 kept, 0 broken.
+All checks passed!
+72 files already formatted
+bandit rc=0
+
+== repro2.sh ==
+#!/bin/sh
+set -u
+Q=/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19
+REPO="/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC"
+export XDG_RUNTIME_DIR="$Q/xdg" AEGIS_TEST_PROJECT=aegissoc-qa19
+export PATH="$HOME/.local/bin:$PATH"
+sha=6af4709911cfd0069e1dd4e8e970d54e21339161
+d="$(mktemp -d "$Q/sha.XXXXXX")"; git -C "$REPO" archive "$sha" | tar -x -C "$d"
+echo "===== SHA $sha dir $d $(date -u +%FT%TZ)"
+(cd "$d/apps/api" && uv sync --frozen -q; uv run --frozen pytest tests/integration/test_served_app.py -q --no-cov -p no:cacheprovider 2>&1 | tail -1)
+sed -i 's/aegissoc-test/aegissoc-qa19/g' "$d/Makefile"
+(cd "$d" && make test-db-migrate-cycle >"$d/cycle.log" 2>&1; echo "cycle rc=$?"; grep 'test-db-migrate-cycle:' "$d/cycle.log" | tail -2)
+echo "===== files added by 6af4709 relative to 3549607"
+git -C "$REPO" diff --stat 35496073304a1650c1ac9775b765ef282b540c68 $sha
+for s in 35496073304a1650c1ac9775b765ef282b540c68 9d620b744a9e1aeb9116609185495eaa1032bb71; do
+  e="$(mktemp -d "$Q/scan.XXXXXX")"; git -C "$REPO" archive "$s" | tar -x -C "$e"
+  echo "===== make scan at $s $(date -u +%FT%TZ)"; (cd "$e" && make scan 2>&1 | tail -4; echo "(pipeline end)")
+done
+
+== output ==
+===== SHA 6af4709911cfd0069e1dd4e8e970d54e21339161 dir /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/sha.OnToDX 2026-11-27T23:55:26Z
+5 passed in 5.81s
+cycle rc=0
+test-db-migrate-cycle: OK (======================== 90 passed in 66.41s (0:01:06) =========================)
+===== files added by 6af4709 relative to 3549607
+ apps/api/tests/integration/served_app_factory.py   |  40 +++
+ apps/api/tests/integration/test_served_app.py      | 277 +++++++++++++++++++++
+ .../evidence/EV-S01-T09-001-served-app-tests.txt   |  21 ++
+ .../evidence/EV-S01-T09-002-migration-cycle.txt    | 145 +++++++++++
+ .../sprint-01/evidence/EV-S01-T09-003-lint.txt     |  14 ++
+ .../evidence/EV-S01-T09-004-typecheck.txt          |  31 +++
+ .../evidence/EV-S01-T09-005-test-unit.txt          |  50 ++++
+ .../sprint-01/evidence/EV-S01-T09-006-scan.txt     |   9 +
+ .../sprint-01/evidence/EV-S01-T09-007-bandit.txt   |  32 +++
+ .../evidence/EV-S01-T09-008-dev18-teardown.txt     |   9 +
+ 10 files changed, 628 insertions(+)
+===== make scan at 35496073304a1650c1ac9775b765ef282b540c68 2026-11-27T23:56:48Z
+docker run --rm --network none -v "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/scan.h4W6sV:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m11:56PM[0m [32mINF[0m [1mscanned ~5999025 bytes (6 MB) in 2.3s[0m
+[90m11:56PM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+(pipeline end)
+===== make scan at 9d620b744a9e1aeb9116609185495eaa1032bb71 2026-11-27T23:56:50Z
+docker run --rm --network none -v "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/scan.TaseoD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m11:56PM[0m [32mINF[0m [1mscanned ~6049396 bytes (6.05 MB) in 2.65s[0m
+[90m11:56PM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+(pipeline end)

@@ -1,0 +1,94 @@
+# EV-S01-T09-056 regression qa/api/db_s1t04, Makefile renamed to aegissoc-qa22 (JUnit: EV-S01-T09-057)
+# code under test: 93c7fe6084386de5a322f4289a95a4851502ce41
+# env: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; pytest 9.2.0; uvicorn 0.54.0; GNU Make 4.3 (full list in EV-S01-T09-050)
+# producer: QA Engineer agent; private paths and host name replaced by placeholders, terminal colour codes removed
+
+# the 2 failures are test_qa_cycle_lockskip.py cases that hardcode the aegissoc-test lock name; they pass in EV-S01-T09-058
+
+# start UTC 2026-11-29T02:28:37Z
+# env: AEGIS_TEST_PG_* from make test-db-env (project aegissoc-qa22); AEGIS_QA_PROJECT=aegissoc-qa22
+$ uv run pytest ../../qa/api/db_s1t04 -c pyproject.toml --rootdir ../../qa/api/db_s1t04 -p no:cacheprovider --no-cov -q -ra --junitxml=<artefact>.xml
+........................................................................ [  9%]
+.........F......................................................F....... [ 18%]
+........................................................................ [ 27%]
+........................................................................ [ 36%]
+........................................................................ [ 46%]
+........................................................................ [ 55%]
+........................................................................ [ 64%]
+........................................................................ [ 73%]
+........................................................................ [ 83%]
+........................................................................ [ 92%]
+............................................................             [100%]
+=================================== FAILURES ===================================
+__________ test_lock_held_by_another_run_refuses_before_any_sub_make ___________
+
+cyc = <function cyc.<locals>.run at 0x75770921f880>
+tmp_path = PosixPath('/tmp/pytest-of-<user>/pytest-34/test_lock_held_by_another_run_0')
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_lock_held_by_another_run_refuses_before_any_sub_make(
+        cyc, tmp_path: Path
+    ) -> None:
+        """QA-S1T04-024: the guard takes the lock first; with it held, nothing runs (no up, no down, no uv)."""
+        import subprocess as sp
+    
+        rt = tmp_path / "run"
+        rt.mkdir(mode=0o700, exist_ok=True)
+        holder = sp.Popen(["flock", str(rt / ".aegissoc-test.lock"), "sleep", "20"])
+        time.sleep(0.5)
+        try:
+            rc, _, err, log, left = cyc()
+        finally:
+            holder.kill()
+            holder.wait()
+>       assert rc != 0 and LOCK_LINE in err and log == "" and left == []
+E       AssertionError: assert (2 != 0 and 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' in 'make: *** [Makefile:149: test-db-migrate-cycle] Error 99\n')
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:105: AssertionError
+________ test_marker_with_fd9_on_the_free_lock_takes_it_and_serialises _________
+
+tmp_path = PosixPath('/tmp/pytest-of-<user>/pytest-34/test_marker_with_fd9_on_the_fr0')
+
+    @pytest.mark.req("SR-16")
+    def test_marker_with_fd9_on_the_free_lock_takes_it_and_serialises(
+        tmp_path: Path,
+    ) -> None:
+        """Exploratory: a caller who opens fd 9 on the lock file themselves while nobody holds it is accepted, but only
+        because the guard then holds the lock itself (flock -n 9 succeeded): exclusion is preserved, not bypassed."""
+        import subprocess as sp
+    
+        env, rt, log = _marker_rig(tmp_path)
+        lock = rt / ".aegissoc-test.lock"
+        lock.touch()
+        r = sp.run(
+            [
+                "sh",
+                "-c",
+                'exec 9>"$0"; exec "$@"',
+                str(lock),
+                "make",
+                "--no-print-directory",
+                "-C",
+                str(ROOT),
+                "test-db-down",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+>       assert r.returncode == 0, r.stderr
+E       AssertionError: test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry
+E         make: *** [Makefile:104: test-db-down] Error 1
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['sh', '-c', 'exec 9>"$0"; exec "$@"', '/tmp/pytest-of-<user>/pytest-34/test_marker_with_fd9_on...e test-db-migrate-cycle and needs its held lock; unset it and retry\nmake: *** [Makefile:104: test-db-down] Error 1\n').returncode
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:442: AssertionError
+=========================== short test summary info ============================
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_lock_held_by_another_run_refuses_before_any_sub_make
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_marker_with_fd9_on_the_free_lock_takes_it_and_serialises
+2 failed, 778 passed in 222.71s (0:03:42)
+exit status: 1
+# end UTC 2026-11-29T02:32:20Z

@@ -1,0 +1,20 @@
+# EV-S01-T04-070 implementer gates after porting QA mutant cases (base 504116f + port), 2026-11-25T01:38:34Z
+$ uv run ruff check .
+All checks passed!
+rc=0
+$ uv run ruff format --check .
+57 files already formatted
+rc=0
+$ uv run mypy
+Success: no issues found in 56 source files
+rc=0
+$ uv run lint-imports
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+rc=0
+$ uv run pytest -q -p no:cacheprovider tests/unit
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+386 passed, 1 warning in 8.59s
+rc=0

@@ -1,0 +1,26 @@
+# Evidence ID: EV-S01-T09-030
+# Requirement(s): SR-18, SR-22, SR-41
+# Test case(s): regression
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC (artefact written): 2026-11-27T23:41:45Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: unmodified Makefile, DOCKER_HOST=unix:///nonexistent: uv run pytest tests/unit --no-cov --junitxml
+# Exit status: 0
+# Result: 547 passed
+# Produced by: QA Engineer agent
+
+........................................................................ [ 13%]
+........................................................................ [ 26%]
+........................................................................ [ 39%]
+........................................................................ [ 52%]
+........................................................................ [ 65%]
+........................................................................ [ 78%]
+........................................................................ [ 92%]
+...........................................                              [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/repo/apps/api/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+547 passed, 1 warning in 19.44s

@@ -1,0 +1,144 @@
+# EV-S01-T09-152 Leak probes on the fixed tree: real create_served_app + probe routes under real uvicorn (--no-proxy-headers --lifespan on); markers are built at runtime so traceback source lines never contain them
+/p/boom                                  HTTP/1.1 500 Internal Server Error rid=True cc=True nosniff=True body_markers=[] body=b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/p/boom'
+/p/chain                                 HTTP/1.1 500 Internal Server Error rid=True cc=True nosniff=True body_markers=[] body=b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/p/chai'
+/p/pyd                                   HTTP/1.1 500 Internal Server Error rid=True cc=True nosniff=True body_markers=[] body=b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/p/pyd"'
+/p/stream                                HTTP/1.1 200 OK                rid=True cc=True nosniff=True body_markers=[] body=b'c\r\nfirst-chunk\n\r\n'
+/p/stdlib                                HTTP/1.1 200 OK                rid=True cc=True nosniff=True body_markers=[] body=b'{"ok":true}'
+/p/task                                  HTTP/1.1 200 OK                rid=True cc=True nosniff=True body_markers=[] body=b'{"ok":true}'
+/p/unraisable                            HTTP/1.1 200 OK                rid=True cc=True nosniff=True body_markers=[] body=b'{"ok":true}'
+/p/warn                                  HTTP/1.1 200 OK                rid=True cc=True nosniff=True body_markers=[] body=b'{"ok":true}'
+/p/cancel                                HTTP/1.1 500 Internal Server Error rid=False cc=False nosniff=False body_markers=[] body=b'Internal Server Error'
+/p/db                                    HTTP/1.1 500 Internal Server Error rid=True cc=True nosniff=True body_markers=[] body=b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/p/db",'
+/p/dbsa                                  HTTP/1.1 500 Internal Server Error rid=True cc=True nosniff=True body_markers=[] body=b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/p/dbsa'
+/p/boom?token=SYNTHMARK-query            HTTP/1.1 500 Internal Server Error rid=True cc=True nosniff=True body_markers=[] body=b'{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/p/boom'
+/p/SYNTHMARK-path%0a%22fake%22           HTTP/1.1 404 Not Found         rid=True cc=True nosniff=True body_markers=['SYNTHMARK-path'] body=b'{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"Not Found","instance":"/p/SYNTHMARK-path\\"fake\\"","request_id":"0'
+/p/ws                                    HTTP/1.1 101 Switching Protocols
+exit -15
+stdout lines 44 stderr lines 7
+markers in stdout: ['SYNTHMARK-path', 'SYNTHMARK-query', 'SYNTHMARK-stdlibarg', 'SYNTHMARK-task']
+markers in stderr: ['SYNTHMARK-unraisable', 'SYNTHMARK-warn']
+non-JSON stdout lines: 0
+--- stdout lines containing a marker or 'Traceback' ---
+  O| {"event": "connect failed for SYNTHMARK-stdlibarg", "request_id": "<uuidv7>", "level": "error", "logger": "thirdparty.lib", "timestamp": "2026-11-27T23:13:38.094386Z"}
+  O| {"event": "wrapped", "request_id": "<uuidv7>", "level": "error", "logger": "thirdparty.lib", "timestamp": "2026-11-27T23:13:38.094507Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/tools/probe_factory.py\", line 73, in stdlib\n    raise OSError(M + \"-stdlibexc\")\nOSError"}
+  O| {"event": "Task exception was never retrieved\nfuture: <Task finished name='Task-10' coro=<_add_routes.<locals>.task.<locals>.fail() done, defined at <scratchpad>/tools/probe_factory.py:81> exception=RuntimeError('SYNTHMARK-task')>", "request_id": "<uuidv7>", "level": "error", "logger": "asyncio", "timestamp": "2026-11-27T23:13:38.106189Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/tools/probe_factory.py\", line 82, in fail\n    raise RuntimeError(M + \"-task\")\nRuntimeError"}
+  O| {"event": "Exception in ASGI application\n", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.218768Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py\", line 422, in run_asgi\n    result = await app(  # type: ignore[func-returns-value]\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py\", line 1224, in __call__\n    await super().__call__(scope, receive, send)\n  File \"<scratchpad-truncated>
+  O| {"event": "127.0.0.1:33550 - \"GET /p/boom?token=SYNTHMARK-query HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.303671Z"}
+  O| {"event": "127.0.0.1:33558 - \"GET /p/SYNTHMARK-path%0A%22fake%22 HTTP/1.1\" 404", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.304638Z"}
+  O| {"event": "Exception in ASGI application\n", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.306536Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_sansio_impl.py\", line 409, in run_asgi\n    result = await self.app(self.scope, self.receive, self.send)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py\", line 1224, in __call__\n    await super().__call__(scope, receive, send)\n  File \"<scratchpad-truncated>
+--- stderr (all) ---
+  E| Exception ignored in: <function _Unraisable.__del__ at 0x7cb92cf36020>
+  E| Traceback (most recent call last):
+  E|   File "<scratchpad>/tools/probe_factory.py", line 28, in __del__
+  E|     raise RuntimeError(M + "-unraisable")
+  E| RuntimeError: SYNTHMARK-unraisable
+  E| <scratchpad>/tools/probe_factory.py:98: RuntimeWarning: SYNTHMARK-warn
+  E|   warnings.warn(M + "-warn", RuntimeWarning, stacklevel=1)
+--- stdout: all event names ---
+  ev| uvicorn.error | Started server process [52764] | {}
+  ev| uvicorn.error | Waiting for application startup. | {}
+  ev| uvicorn.error | Application startup complete. | {}
+  ev| uvicorn.error | Uvicorn running on http://127.0.0.1:33525 (Press CTRL+C to quit) | {}
+  ev| None | unhandled_exception | {'error_type': 'RuntimeError', 'path': '/p/boom'}
+  ev| uvicorn.access | 127.0.0.1:33434 - "GET /p/boom HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception_escaped | {'error_type': 'RuntimeError', 'path': '/p/boom', 'response_started': 'True'}
+  ev| None | unhandled_exception | {'error_type': 'ValueError', 'path': '/p/chain'}
+  ev| uvicorn.access | 127.0.0.1:33444 - "GET /p/chain HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception_escaped | {'error_type': 'ValueError', 'path': '/p/chain', 'response_started': 'True'}
+  ev| None | unhandled_exception | {'error_type': 'ValidationError', 'path': '/p/pyd'}
+  ev| uvicorn.access | 127.0.0.1:33446 - "GET /p/pyd HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception_escaped | {'error_type': 'ValidationError', 'path': '/p/pyd', 'response_started': 'True'}
+  ev| uvicorn.access | 127.0.0.1:33452 - "GET /p/stream HTTP/1.1" 200 | {}
+  ev| None | unhandled_exception | {'error_type': 'RuntimeError', 'path': '/p/stream'}
+  ev| None | unhandled_exception_escaped | {'error_type': 'RuntimeError', 'path': '/p/stream', 'response_started': 'True'}
+  ev| uvicorn.error | ASGI callable returned without completing response. | {}
+  ev| thirdparty.lib | connect failed for SYNTHMARK-stdlibarg | {}
+  ev| thirdparty.lib | wrapped | {'exception': '40-dae59c087076/scratchpad/sec19/tools/probe_factory.py", line 73, in stdlib\n    raise OSError(M + "-stdlibexc")\nOSError'}
+  ev| thirdparty.lib | extra | {}
+  ev| uvicorn.access | 127.0.0.1:33468 - "GET /p/stdlib HTTP/1.1" 200 | {}
+  ev| asyncio | Task exception was never retrieved
+future: <Task finished name='Task-10' coro=<_add_routes.<locals>.task.<locals>.fail() done, defined at <scratchpad-truncated> | {'exception': 'dae59c087076/scratchpad/sec19/tools/probe_factory.py", line 82, in fail\n    raise RuntimeError(M + "-task")\nRuntimeError'}
+  ev| uvicorn.access | 127.0.0.1:33482 - "GET /p/task HTTP/1.1" 200 | {}
+  ev| uvicorn.access | 127.0.0.1:33492 - "GET /p/unraisable HTTP/1.1" 200 | {}
+  ev| uvicorn.access | 127.0.0.1:33500 - "GET /p/warn HTTP/1.1" 200 | {}
+  ev| uvicorn.error | Exception in ASGI application
+ | {'exception': '/sec19/tools/probe_factory.py", line 138, in cancel\n    raise asyncio.CancelledError()\nasyncio.exceptions.CancelledError'}
+  ev| uvicorn.access | 127.0.0.1:33512 - "GET /p/cancel HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception | {'error_type': 'CheckViolationError', 'path': '/p/db'}
+  ev| uvicorn.access | 127.0.0.1:33526 - "GET /p/db HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception_escaped | {'error_type': 'CheckViolationError', 'path': '/p/db', 'response_started': 'True'}
+  ev| None | unhandled_exception | {'error_type': 'IntegrityError', 'path': '/p/dbsa'}
+  ev| uvicorn.access | 127.0.0.1:33540 - "GET /p/dbsa HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception_escaped | {'error_type': 'IntegrityError', 'path': '/p/dbsa', 'response_started': 'True'}
+  ev| None | unhandled_exception | {'error_type': 'RuntimeError', 'path': '/p/boom'}
+  ev| uvicorn.access | 127.0.0.1:33550 - "GET /p/boom?token=SYNTHMARK-query HTTP/1.1" 500 | {}
+  ev| None | unhandled_exception_escaped | {'error_type': 'RuntimeError', 'path': '/p/boom', 'response_started': 'True'}
+  ev| uvicorn.access | 127.0.0.1:33558 - "GET /p/SYNTHMARK-path%0A%22fake%22 HTTP/1.1" 404 | {}
+  ev| uvicorn.error | 127.0.0.1:33564 - "WebSocket /p/ws" [accepted] | {}
+  ev| uvicorn.error | connection open | {}
+  ev| uvicorn.error | Exception in ASGI application
+ | {'exception': '40-dae59c087076/scratchpad/sec19/tools/probe_factory.py", line 183, in ws\n    raise RuntimeError(M + "-ws")\nRuntimeError'}
+  ev| uvicorn.error | Shutting down | {}
+  ev| uvicorn.error | Waiting for application shutdown. | {}
+  ev| uvicorn.error | Application shutdown complete. | {}
+  ev| uvicorn.error | Finished server process [52764] | {}
+
+--- raw stdout
+{"event": "Started server process [52764]", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.044500Z"}
+{"event": "Waiting for application startup.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.044746Z"}
+{"event": "Application startup complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.045781Z"}
+{"event": "Uvicorn running on http://127.0.0.1:33525 (Press CTRL+C to quit)", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.047191Z"}
+{"logger_name": "aegissoc.errors", "error_type": "RuntimeError", "path": "/p/boom", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.078929Z"}
+{"event": "127.0.0.1:33434 - \"GET /p/boom HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.079189Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "RuntimeError", "path": "/p/boom", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.079368Z"}
+{"logger_name": "aegissoc.errors", "error_type": "ValueError", "path": "/p/chain", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.080797Z"}
+{"event": "127.0.0.1:33444 - \"GET /p/chain HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.081011Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "ValueError", "path": "/p/chain", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.081158Z"}
+{"logger_name": "aegissoc.errors", "error_type": "ValidationError", "path": "/p/pyd", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.082002Z"}
+{"event": "127.0.0.1:33446 - \"GET /p/pyd HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.082190Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "ValidationError", "path": "/p/pyd", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.082340Z"}
+{"event": "127.0.0.1:33452 - \"GET /p/stream HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.092513Z"}
+{"logger_name": "aegissoc.errors", "error_type": "RuntimeError", "path": "/p/stream", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.093120Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "RuntimeError", "path": "/p/stream", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.093270Z"}
+{"event": "ASGI callable returned without completing response.", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.093383Z"}
+{"event": "connect failed for SYNTHMARK-stdlibarg", "request_id": "<uuidv7>", "level": "error", "logger": "thirdparty.lib", "timestamp": "2026-11-27T23:13:38.094386Z"}
+{"event": "wrapped", "request_id": "<uuidv7>", "level": "error", "logger": "thirdparty.lib", "timestamp": "2026-11-27T23:13:38.094507Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/tools/probe_factory.py\", line 73, in stdlib\n    raise OSError(M + \"-stdlibexc\")\nOSError"}
+{"event": "extra", "request_id": "<uuidv7>", "level": "warning", "logger": "thirdparty.lib", "timestamp": "2026-11-27T23:13:38.094699Z"}
+{"event": "127.0.0.1:33468 - \"GET /p/stdlib HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.094871Z"}
+{"event": "Task exception was never retrieved\nfuture: <Task finished name='Task-10' coro=<_add_routes.<locals>.task.<locals>.fail() done, defined at <scratchpad>/tools/probe_factory.py:81> exception=RuntimeError('SYNTHMARK-task')>", "request_id": "<uuidv7>", "level": "error", "logger": "asyncio", "timestamp": "2026-11-27T23:13:38.106189Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/tools/probe_factory.py\", line 82, in fail\n    raise RuntimeError(M + \"-task\")\nRuntimeError"}
+{"event": "127.0.0.1:33482 - \"GET /p/task HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.161206Z"}
+{"event": "127.0.0.1:33492 - \"GET /p/unraisable HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.216458Z"}
+{"event": "127.0.0.1:33500 - \"GET /p/warn HTTP/1.1\" 200", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.217768Z"}
+{"event": "Exception in ASGI application\n", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.218768Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py\", line 422, in run_asgi\n    result = await app(  # type: ignore[func-returns-value]\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py\", line 1224, in __call__\n    await super().__call__(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/security_headers.py\", line 38, in __call__\n    await self.app(scope, receive, send_with_headers)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/error_guard.py\", line 38, in __call__\n    await self.app(scope, receive, tracking_send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 164, in __call__\n    await self.app(scope, receive, _send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/request_id.py\", line 64, in __call__\n    await self.app(scope, receive, send_with_id)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/trusted_proxy.py\", line 95, in __call__\n    await self.app(new_scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/body_limit.py\", line 82, in __call__\n    await self.app(scope, limited_receive, tracking_send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py\", line 63, in __call__\n    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py\", line 42, in wrapped_app\n    await app(scope, receive, sender)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py\", line 18, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py\", line 683, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 2929, in app\n    await route.handle(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 1375, in handle\n    await super().handle(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py\", line 289, in handle\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 175, in app\n    await wrap_app_handling_exceptions(app, request)(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py\", line 42, in wrapped_app\n    await app(scope, receive, sender)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 161, in app\n    response = await f(request)\n               ^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 762, in app\n    raw_response = await run_endpoint_function(\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 381, in run_endpoint_function\n    return await dependant.call(**values)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/tools/probe_factory.py\", line 138, in cancel\n    raise asyncio.CancelledError()\nasyncio.exceptions.CancelledError"}
+{"event": "127.0.0.1:33512 - \"GET /p/cancel HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.222111Z"}
+{"logger_name": "aegissoc.errors", "error_type": "CheckViolationError", "path": "/p/db", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.239940Z"}
+{"event": "127.0.0.1:33526 - \"GET /p/db HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.240317Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "CheckViolationError", "path": "/p/db", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.240570Z"}
+{"logger_name": "aegissoc.errors", "error_type": "IntegrityError", "path": "/p/dbsa", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.302077Z"}
+{"event": "127.0.0.1:33540 - \"GET /p/dbsa HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.302473Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "IntegrityError", "path": "/p/dbsa", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.302719Z"}
+{"logger_name": "aegissoc.errors", "error_type": "RuntimeError", "path": "/p/boom", "request_id": "<uuidv7>", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-27T23:13:38.303503Z"}
+{"event": "127.0.0.1:33550 - \"GET /p/boom?token=SYNTHMARK-query HTTP/1.1\" 500", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.303671Z"}
+{"logger_name": "aegissoc.error_guard", "error_type": "RuntimeError", "path": "/p/boom", "request_id": "<uuidv7>", "response_started": true, "event": "unhandled_exception_escaped", "level": "error", "timestamp": "2026-11-27T23:13:38.303790Z"}
+{"event": "127.0.0.1:33558 - \"GET /p/SYNTHMARK-path%0A%22fake%22 HTTP/1.1\" 404", "request_id": "<uuidv7>", "level": "info", "logger": "uvicorn.access", "timestamp": "2026-11-27T23:13:38.304638Z"}
+{"event": "127.0.0.1:33564 - \"WebSocket /p/ws\" [accepted]", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.306297Z"}
+{"event": "connection open", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.306417Z"}
+{"event": "Exception in ASGI application\n", "level": "error", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.306536Z", "exception": "Traceback (most recent call last):\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_sansio_impl.py\", line 409, in run_asgi\n    result = await self.app(self.scope, self.receive, self.send)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/applications.py\", line 1224, in __call__\n    await super().__call__(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/applications.py\", line 96, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/security_headers.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/error_guard.py\", line 26, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py\", line 151, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/request_id.py\", line 46, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/trusted_proxy.py\", line 95, in __call__\n    await self.app(new_scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/src/aegissoc/core/body_limit.py\", line 54, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py\", line 63, in __call__\n    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py\", line 53, in wrapped_app\n    raise exc\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py\", line 42, in wrapped_app\n    await app(scope, receive, sender)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py\", line 18, in __call__\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py\", line 683, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 2929, in app\n    await route.handle(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/routing.py\", line 363, in handle\n    await self.app(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 201, in app\n    await wrap_app_handling_exceptions(app, session)(scope, receive, send)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py\", line 53, in wrapped_app\n    raise exc\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py\", line 42, in wrapped_app\n    await app(scope, receive, sender)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 198, in app\n    await func(session)\n  File \"<scratchpad>/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/routing.py\", line 866, in app\n    await dependant.call(**solved_result.values)\n  File \"<scratchpad>/tools/probe_factory.py\", line 183, in ws\n    raise RuntimeError(M + \"-ws\")\nRuntimeError"}
+{"event": "Shutting down", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.874987Z"}
+{"event": "Waiting for application shutdown.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.975619Z"}
+{"event": "Application shutdown complete.", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.976177Z"}
+{"event": "Finished server process [52764]", "level": "info", "logger": "uvicorn.error", "timestamp": "2026-11-27T23:13:38.976245Z"}
+--- raw stderr
+Exception ignored in: <function _Unraisable.__del__ at 0x7cb92cf36020>
+Traceback (most recent call last):
+  File "<scratchpad>/tools/probe_factory.py", line 28, in __del__
+    raise RuntimeError(M + "-unraisable")
+RuntimeError: SYNTHMARK-unraisable
+<scratchpad>/tools/probe_factory.py:98: RuntimeWarning: SYNTHMARK-warn
+  warnings.warn(M + "-warn", RuntimeWarning, stacklevel=1)
+
+--- redaction with the project's served_app_factory (/__test/log, password key)
+b'HTTP/1.1 200 OK'
+stdout lines 10 all JSON: True stderr lines 0
+markers stdout: [] stderr: []
+ | {"logger_name": "served_app_factory", "event": "synthetic login attempt", "request_id": "<uuidv7>", "level": "warning", "timestamp": "2026-11-27T23:23:42.532383Z"}

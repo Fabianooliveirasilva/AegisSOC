@@ -1,0 +1,12 @@
+$ make lint
+# 2026-11-26T02:21:35Z HEAD=e351396
+All checks passed!
+60 files already formatted
+pre-commit run --all-files
+ruff check...............................................................Passed
+ruff format..............................................................Passed
+check yaml...............................................................Passed
+fix end of files.........................................................Passed
+prettier.................................................................Passed
+Detect hardcoded secrets.................................................Passed
+exit=0

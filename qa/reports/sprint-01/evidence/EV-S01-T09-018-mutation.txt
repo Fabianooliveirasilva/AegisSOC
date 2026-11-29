@@ -1,0 +1,87 @@
+# Evidence ID: EV-S01-T09-018
+# Requirement(s): AC-PLAT-10, SR-18, SR-20, SR-22, SR-41
+# Test case(s): TC-SEC-20..22
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC: 2026-11-28T00:00:16Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: python3 mutate.py (26 mutants, one at a time, QA suite with -x, source restored after each)
+# Exit status: 0 (script)
+# Result: 26 killed, 0 survived
+# Produced by: QA Engineer agent
+
+('M01 walk from the left', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_trusted_peer_resolves_client_and_the_access_line_shows_it', '1 failed, 94 passed in 13.39s'])
+('M02 zone id accepted', 'KILLED', ["XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.", 'FAILED ../../qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py::test_invalid_rightmost_element_keeps_the_peer[198.51.100.7, fe80::1%eth0]'])
+('M03 hop cap off by one', 'KILLED', ["XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.", 'FAILED ../../qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py::test_hop_limit_boundary'])
+('M04 no strip for untrusted peer', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_spoofed_forwarding_headers_from_an_untrusted_peer_are_ignored_and_stripped', '1 failed, 93 passed in 12.24s'])
+('M05 empty trust list trusts all', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_create_app_without_settings_trusts_no_proxy_even_if_env_says_so', '1 failed, 81 passed in 0.53s'])
+('M06 limit >= instead of >', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_body_limit.py::test_content_length_boundary', '1 failed, 1 passed in 0.35s'])
+('M07 no counting', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_body_limit.py::test_unusable_content_length_falls_back_to_counting[abc]', '1 failed, 7 passed in 0.38s'])
+('M08 counting >= limit', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_body_limit.py::test_content_length_boundary', '1 failed, 1 passed in 0.36s'])
+('M09 handler headers kept', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_security_headers_on_every_response_class[GET-/api/v1/health/live-200-extra0]', '1 failed, 62 passed in 0.45s'])
+('M10 only cache-control', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_security_headers_on_every_response_class[GET-/api/v1/health/live-200-extra0]', '1 failed, 62 passed in 0.44s'])
+('M11 guard catches BaseException', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_base_exceptions_are_not_swallowed[/__qa/exit]', '1 failed, 78 passed in 0.52s'])
+('M12 guard logs message', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_unhandled_exception_never_escapes_the_app_and_logs_type_only', '1 failed, 76 passed in 0.52s'])
+('M13 guard re-raises (original bug)', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_unhandled_exception_never_escapes_the_app_and_logs_type_only', '1 failed, 76 passed in 0.52s'])
+('M14 headers inside guard', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_middleware_order_outermost_first', '1 failed, 86 passed in 0.56s'])
+('M15 body limit outside request id', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_middleware_order_outermost_first', '1 failed, 86 passed in 0.57s'])
+('M16 uvicorn handlers kept', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py::test_s1_t04_sec_12_database_detail_never_reaches_the_server_output[check-unhandled]', '1 failed, 87 passed in 3.03s'])
+('M17 no render_exception in stdlib chain', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py::test_s1_t04_sec_12_database_detail_never_reaches_the_server_output[check-stdlib]', '1 failed, 88 passed in 4.71s'])
+('M18 served app skips configure_logging', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py::test_s1_t04_sec_12_database_detail_never_reaches_the_server_output[check-unhandled]', '1 failed, 87 passed in 3.00s'])
+('M19 /0 allowed', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_config_cidrs.py::test_invalid_values_are_refused[0.0.0.0/0]', '1 failed, 34 passed in 0.39s'])
+('M20 create_app reads env when no settings', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_create_app_without_settings_trusts_no_proxy_even_if_env_says_so', '1 failed, 81 passed in 0.55s'])
+('M21 caller scope client not set', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_trusted_peer_resolves_client_and_the_access_line_shows_it', '1 failed, 94 passed in 13.82s'])
+('M22 bad settings exit 1', 'KILLED', ["XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.", 'FAILED ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_bad_settings_exit_3_with_one_type_only_json_line[env0]'])
+('M23 bad settings log message', 'KILLED', ["XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.", 'FAILED ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_bad_settings_exit_3_with_one_type_only_json_line[env6]'])
+('M24 mapped-network allowed', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_config_cidrs.py::test_invalid_values_are_refused[::ffff:10.0.0.0/104]', '1 failed, 46 passed in 0.44s'])
+('M25 proto honoured from anyone', 'KILLED', ['FAILED ../../qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py::test_create_app_without_settings_trusts_no_proxy_even_if_env_says_so', '1 failed, 81 passed in 0.58s'])
+('M26 invalid element skipped not stop', 'KILLED', ["XFAIL ../../qa/api/security_middleware_s1t09/test_qa_served.py::test_KNOWN_GAP_S1_T03_SEC_02_query_string_is_not_in_the_access_line - S1-T03-SEC-02 (open, maintainer decides before S1-T12): uvicorn's access line includes the query string, so a secret passed in a URL is logged. Remove the marker when fixed.", 'FAILED ../../qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py::test_invalid_rightmost_element_keeps_the_peer[198.51.100.7,]'])
+
+== mutate.py ==
+import subprocess, sys, shutil, os, json, time
+ROOT = "/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/4b515977-1cd7-4373-a040-dae59c087076/scratchpad/qa19/repo/apps/api"
+SRC = ROOT + "/src/aegissoc/"
+M = [
+ ("M01 walk from the left", "core/trusted_proxy.py", "enumerate(reversed(parts))", "enumerate(parts)"),
+ ("M02 zone id accepted", "core/trusted_proxy.py", "addr.scope_id is not None", "False"),
+ ("M03 hop cap off by one", "core/trusted_proxy.py", "examined == MAX_FORWARDED_HOPS", "examined == MAX_FORWARDED_HOPS + 1"),
+ ("M04 no strip for untrusted peer", "core/trusted_proxy.py", '"headers": [(k, v) for k, v in headers if k not in STRIPPED_HEADERS],', '"headers": headers,'),
+ ("M05 empty trust list trusts all", "core/trusted_proxy.py", "return any(addr in net for net in self.trusted if net.version == addr.version)", "return not self.trusted or any(addr in net for net in self.trusted if net.version == addr.version)"),
+ ("M06 limit >= instead of >", "core/body_limit.py", "declared > limit", "declared >= limit"),
+ ("M07 no counting", "core/body_limit.py", "if total > limit:", "if False:"),
+ ("M08 counting >= limit", "core/body_limit.py", "if total > limit:", "if total >= limit:"),
+ ("M09 handler headers kept", "core/security_headers.py", "if k.lower() not in _OWNED_NAMES", "if True"),
+ ("M10 only cache-control", "core/security_headers.py", "    (b\"x-content-type-options\", b\"nosniff\"),\n", ""),
+ ("M11 guard catches BaseException", "core/error_guard.py", "except Exception as exc:", "except BaseException as exc:"),
+ ("M12 guard logs message", "core/error_guard.py", "error_type=type(exc).__name__,", "error_type=type(exc).__name__, error=str(exc),"),
+ ("M13 guard re-raises (original bug)", "core/error_guard.py", "                await response(scope, receive, send)", "                await response(scope, receive, send)\n            raise"),
+ ("M14 headers inside guard", "main.py", "SecurityHeadersMiddleware(UnhandledErrorGuard(super().build_middleware_stack()))", "UnhandledErrorGuard(SecurityHeadersMiddleware(super().build_middleware_stack()))"),
+ ("M15 body limit outside request id", "main.py", "    app.add_middleware(BodySizeLimitMiddleware)\n    app.add_middleware(TrustedProxyMiddleware, trusted=trusted)\n    app.add_middleware(RequestIdMiddleware)", "    app.add_middleware(TrustedProxyMiddleware, trusted=trusted)\n    app.add_middleware(RequestIdMiddleware)\n    app.add_middleware(BodySizeLimitMiddleware)"),
+ ("M16 uvicorn handlers kept", "core/logging.py", "        taken.handlers.clear()\n", ""),
+ ("M17 no render_exception in stdlib chain", "core/logging.py", "            render_exception,\n            redact_sensitive,\n            structlog.processors.JSONRenderer(),", "            redact_sensitive,\n            structlog.processors.format_exc_info,\n            structlog.processors.JSONRenderer(),"),
+ ("M18 served app skips configure_logging", "main.py", "    configure_logging()\n    try:", "    try:"),
+ ("M19 /0 allowed", "core/config.py", "if network.prefixlen == 0:", "if False:"),
+ ("M20 create_app reads env when no settings", "main.py", "trusted = settings.trusted_proxy_networks if settings is not None else ()", "trusted = (settings or Settings()).trusted_proxy_networks"),
+ ("M21 caller scope client not set", "core/trusted_proxy.py", 'scope["client"] = new_scope["client"] = (str(resolved), 0)', 'new_scope["client"] = (str(resolved), 0)'),
+ ("M22 bad settings exit 1", "main.py", "raise SystemExit(3) from None", "raise SystemExit(1) from None"),
+ ("M23 bad settings log message", "main.py", 'errors=[\n                {"loc": e["loc"], "type": e["type"]}', 'errors=[\n                {"loc": e["loc"], "type": e["type"], "msg": e["msg"]}'),
+ ("M24 mapped-network allowed", "core/config.py", "network.network_address.ipv4_mapped is not None", "False"),
+ ("M25 proto honoured from anyone", "core/trusted_proxy.py", 'if peer is not None and self._is_trusted(peer):', 'if True:'),
+ ("M26 invalid element skipped not stop", "core/trusted_proxy.py", '                _log.warning("proxy_header_ignored", reason="invalid_entry", hops=len(parts))\n                return None', '                continue'),
+]
+only = sys.argv[1:] 
+res = []
+for name, f, a, b in M:
+    if only and not any(name.startswith(o) for o in only): continue
+    p = SRC + f
+    orig = open(p).read()
+    if a not in orig:
+        res.append((name, "PATTERN NOT FOUND")); print(res[-1], flush=True); continue
+    open(p, "w").write(orig.replace(a, b, 1))
+    try:
+        r = subprocess.run(["uv","run","--no-sync","pytest","../../qa/api/security_middleware_s1t09","-c","pyproject.toml","--rootdir","../../qa/api/security_middleware_s1t09","-p","no:cacheprovider","--no-cov","-q","-x"], cwd=ROOT, capture_output=True, text=True, timeout=300)
+        tail = [l for l in r.stdout.splitlines() if l.startswith("FAILED") or " passed" in l or " failed" in l]
+        res.append((name, "KILLED" if r.returncode != 0 else "SURVIVED", tail[:2]))
+    finally:
+        open(p, "w").write(orig)
+    print(res[-1], flush=True)
+json.dump(res, open(ROOT + "/../../../mut.json", "w"), indent=1)

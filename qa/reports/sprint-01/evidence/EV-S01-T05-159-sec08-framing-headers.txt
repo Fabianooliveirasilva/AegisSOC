@@ -1,0 +1,393 @@
+# EV-S01-T05-159 SEC-08 wire probes (probe factory = real create_app + routes; not product code), port 18605
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# Each request is followed by GET /live on the SAME connection to show whether the connection survives. EVIL = {Content-Type: text/html, CONTENT-LENGTH: 3, x-Request-Id: forged-forged, X-Extra: kept}; WS = {' Content-Type', 'Content-Length\t', 'X-Request-ID ', 'X-Extra ' (all dropped), X-Kept: kept}; INNER = {'Content Type': text/html} (inner space).
+# /helper/* cases that raise ValueError answer the generic 500 via ServerErrorMiddleware, which closes the connection (unchanged from earlier rounds; that path also writes the S1-T03-SEC-01 traceback).
+
+=== GET /helper/ct  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 195
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/ct","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/CT  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 195
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/CT","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/cl  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 195
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/cl","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/rid  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 196
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/rid","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/ws  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 195
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/ws","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/lws  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 196
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/lws","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/tab  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 196
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/tab","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/ok  (then /live on the same connection)
+HTTP/1.1 503 Service Unavailable
+x-extra: kept
+cache-control: no-store
+content-length: 171
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"<b>x</b>","instance":"/helper/ok","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /helper/s199  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 197
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s199","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/s200  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 197
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s200","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/s302  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 197
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s302","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/s399  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 197
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s399","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /helper/s600  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+x-request-id: client-id-0003
+content-length: 197
+content-type: application/problem+json
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s600","request_id":"client-id-0003"}
+--- follow-up /live answered: no; HTTP responses on the wire: 1
+
+=== GET /exc/400  (then /live on the same connection)
+HTTP/1.1 400 Bad Request
+x-extra: kept
+content-length: 161
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":400,"detail":"<b>x</b>","instance":"/exc/400","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/404  (then /live on the same connection)
+HTTP/1.1 404 Not Found
+x-extra: kept
+content-length: 157
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"<b>x</b>","instance":"/exc/404","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/503  (then /live on the same connection)
+HTTP/1.1 503 Service Unavailable
+x-extra: kept
+content-length: 169
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"<b>x</b>","instance":"/exc/503","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/204  (then /live on the same connection)
+HTTP/1.1 204 No Content
+x-extra: kept
+x-request-id: client-id-0003
+
+HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/205  (then /live on the same connection)
+HTTP/1.1 205 Reset Content
+x-extra: kept
+content-length: 0
+x-request-id: client-id-0003
+
+HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/304  (then /live on the same connection)
+HTTP/1.1 304 Not Modified
+x-extra: kept
+x-request-id: client-id-0003
+
+HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/100  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+content-length: 193
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/exc/100","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/101  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+content-length: 193
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/exc/101","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /exc/199  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+content-length: 193
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/exc/199","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /excws/400  (then /live on the same connection)
+HTTP/1.1 400 Bad Request
+x-kept: kept
+content-length: 163
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":400,"detail":"<b>x</b>","instance":"/excws/400","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /excws/503  (then /live on the same connection)
+HTTP/1.1 503 Service Unavailable
+x-kept: kept
+content-length: 171
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"<b>x</b>","instance":"/excws/503","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /excws/204  (then /live on the same connection)
+HTTP/1.1 204 No Content
+x-kept: kept
+x-request-id: client-id-0003
+
+HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /excws/304  (then /live on the same connection)
+HTTP/1.1 304 Not Modified
+x-kept: kept
+x-request-id: client-id-0003
+
+HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /excws/100  (then /live on the same connection)
+HTTP/1.1 500 Internal Server Error
+content-length: 195
+content-type: application/problem+json
+x-request-id: client-id-0003
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/excws/100","request_id":"client-id-0003"}HTTP/1.1 200 OK
+cache-control: no-store
+content-length: 15
+content-type: application/json
+x-request-id: <uuidv7>
+connection: close
+
+{"status":"ok"}
+--- follow-up /live answered: yes; HTTP responses on the wire: 2
+
+=== GET /excinner/400  (then /live on the same connection)
+
+--- follow-up /live answered: no; HTTP responses on the wire: 0
+
+=== GET /excinner/204  (then /live on the same connection)
+
+--- follow-up /live answered: no; HTTP responses on the wire: 0
+
+
+--- server log excerpt
+6:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/ct request_id=client-id-0003
+68:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/CT request_id=client-id-0003
+130:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/cl request_id=client-id-0003
+192:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/rid request_id=client-id-0003
+254:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/ws request_id=client-id-0003
+316:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/lws request_id=client-id-0003
+378:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/tab request_id=client-id-0003
+442:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s199 request_id=client-id-0003
+504:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s200 request_id=client-id-0003
+566:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s302 request_id=client-id-0003
+628:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s399 request_id=client-id-0003
+690:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s600 request_id=client-id-0003
+764:2026-11-26 22:50:56 [error    ] http_exception_invalid_status  [aegissoc.errors] path=/exc/100 request_id=client-id-0003 status=100
+767:2026-11-26 22:50:56 [error    ] http_exception_invalid_status  [aegissoc.errors] path=/exc/101 request_id=client-id-0003 status=101
+770:2026-11-26 22:50:56 [error    ] http_exception_invalid_status  [aegissoc.errors] path=/exc/199 request_id=client-id-0003 status=199
+781:2026-11-26 22:50:56 [error    ] http_exception_invalid_status  [aegissoc.errors] path=/excws/100 request_id=client-id-0003 status=100
+784:INFO:     127.0.0.1:51248 - "GET /excinner/400 HTTP/1.1" 400 Bad Request
+785:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/excinner/400 request_id=client-id-0003
+799:  File "<scratchpad>/sec16/work/probeapp/hdrapp.py", line 29, in excinner
+857:    raise RuntimeError("Invalid HTTP header name.")  # pragma: full coverage
+859:RuntimeError: Invalid HTTP header name.
+860:INFO:     127.0.0.1:51260 - "GET /excinner/204 HTTP/1.1" 204 No Content
+861:2026-11-26 22:50:56 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/excinner/204 request_id=client-id-0003
+875:  File "<scratchpad>/sec16/work/probeapp/hdrapp.py", line 29, in excinner
+933:    raise RuntimeError("Invalid HTTP header name.")  # pragma: full coverage
+935:RuntimeError: Invalid HTTP header name.
+Tracebacks on stderr (S1-T03-SEC-01, deferred to S1-T09): 16

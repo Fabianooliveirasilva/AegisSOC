@@ -1,0 +1,252 @@
+# EV-S01-T05-073 SEC-04: framing headers via problem_response and via HTTPException headers (handlers), case variants, status restriction
+# Security re-verification S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 change (fix round), review copy in session scratchpad, compose project aegissoc-sec15, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only; the scratchpad path is shown as <scratchpad>.
+# Probe factory hdrapp.py (real create_app plus two probe routes; not part of the product) and p_hdr.py in EV-066. Raw sockets, uvicorn on 18503.
+# /helper/<case>: problem_response(status=503 unless sNNN, headers=...). ct/CT/cl/rid = owned header in some case; ws = 'Content-Type ' (trailing space); ok = allowed headers.
+# /exc/<code>: raise HTTPException(code, headers={'Content-Type': 'text/html', 'CONTENT-LENGTH': '3', 'x-Request-Id': 'forged-forged', 'X-Extra': 'kept'})
+
+=== GET /helper/ct b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 195
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/ct","request_id":"client-id-0001"}
+
+=== GET /helper/CT b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 195
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/CT","request_id":"client-id-0001"}
+
+=== GET /helper/cl b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 195
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/cl","request_id":"client-id-0001"}
+
+=== GET /helper/rid b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 196
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/rid","request_id":"client-id-0001"}
+
+=== GET /helper/ws b'X-Request-ID: client-id-0001\r\n'
+
+
+=== GET /helper/ok b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 503 Service Unavailable
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+cache-control: no-store
+content-length: 171
+content-type: application/problem+json
+x-request-id: client-id-0001
+connection: close
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"<b>x</b>","instance":"/helper/ok","request_id":"client-id-0001"}
+
+=== GET /helper/s200 b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 197
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s200","request_id":"client-id-0001"}
+
+=== GET /helper/s399 b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 197
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s399","request_id":"client-id-0001"}
+
+=== GET /helper/s302 b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 197
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s302","request_id":"client-id-0001"}
+
+=== GET /helper/s600 b'X-Request-ID: client-id-0001\r\n'
+HTTP/1.1 500 Internal Server Error
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-request-id: client-id-0001
+content-length: 197
+content-type: application/problem+json
+connection: close
+
+{"type":"https://aegissoc.local/problems/internal-error","title":"Internal server error","status":500,"detail":"An internal error occurred.","instance":"/helper/s600","request_id":"client-id-0001"}
+
+=== GET /exc/400 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 400 Bad Request
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+content-length: 161
+content-type: application/problem+json
+x-request-id: client-id-0002
+connection: close
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":400,"detail":"<b>x</b>","instance":"/exc/400","request_id":"client-id-0002"}
+
+=== GET /exc/401 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 401 Unauthorized
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+content-length: 177
+content-type: application/problem+json
+x-request-id: client-id-0002
+connection: close
+
+{"type":"https://aegissoc.local/problems/unauthenticated","title":"Authentication required","status":401,"detail":"<b>x</b>","instance":"/exc/401","request_id":"client-id-0002"}
+
+=== GET /exc/404 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 404 Not Found
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+content-length: 157
+content-type: application/problem+json
+x-request-id: client-id-0002
+connection: close
+
+{"type":"https://aegissoc.local/problems/not-found","title":"Not found","status":404,"detail":"<b>x</b>","instance":"/exc/404","request_id":"client-id-0002"}
+
+=== GET /exc/418 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 418 I'm a Teapot
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+content-length: 161
+content-type: application/problem+json
+x-request-id: client-id-0002
+connection: close
+
+{"type":"https://aegissoc.local/problems/bad-request","title":"Bad request","status":418,"detail":"<b>x</b>","instance":"/exc/418","request_id":"client-id-0002"}
+
+=== GET /exc/429 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 429 Too Many Requests
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+content-length: 168
+content-type: application/problem+json
+x-request-id: client-id-0002
+connection: close
+
+{"type":"https://aegissoc.local/problems/rate-limited","title":"Too many requests","status":429,"detail":"<b>x</b>","instance":"/exc/429","request_id":"client-id-0002"}
+
+=== GET /exc/503 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 503 Service Unavailable
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+x-extra: kept
+content-length: 169
+content-type: application/problem+json
+x-request-id: client-id-0002
+connection: close
+
+{"type":"https://aegissoc.local/problems/unavailable","title":"Service unavailable","status":503,"detail":"<b>x</b>","instance":"/exc/503","request_id":"client-id-0002"}
+
+=== GET /exc/204 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 204 No Content
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+content-type: text/html
+content-length: 3
+x-extra: kept
+x-request-id: client-id-0002
+connection: close
+
+
+
+=== GET /exc/304 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 304 Not Modified
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+content-type: text/html
+content-length: 3
+x-extra: kept
+x-request-id: client-id-0002
+connection: close
+
+
+
+=== GET /exc/100 b'X-Request-ID: client-id-0002\r\n'
+HTTP/1.1 100 Continue
+date: Thu, 26 Nov 2026 02:43:38 GMT
+server: uvicorn
+content-type: text/html
+content-length: 3
+x-extra: kept
+x-request-id: client-id-0002
+connection: close
+
+
+
+--- uvicorn/app log lines for the two non-obvious cases (paths shortened)
+5:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/ct request_id=client-id-0001
+66:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/CT request_id=client-id-0001
+127:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/cl request_id=client-id-0001
+188:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/rid request_id=client-id-0001
+249:INFO:     127.0.0.1:36372 - "GET /helper/ws HTTP/1.1" 503 Service Unavailable
+250:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/helper/ws request_id=client-id-0001
+308:    raise RuntimeError("Invalid HTTP header name.")  # pragma: full coverage
+310:RuntimeError: Invalid HTTP header name.
+312:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s200 request_id=client-id-0001
+373:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s399 request_id=client-id-0001
+434:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s302 request_id=client-id-0001
+495:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=ValueError path=/helper/s600 request_id=client-id-0001
+563:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/exc/204 request_id=client-id-0002
+635:    raise RuntimeError("Response content shorter than Content-Length")
+636:RuntimeError: Response content shorter than Content-Length
+638:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/exc/304 request_id=client-id-0002
+710:    raise RuntimeError("Response content shorter than Content-Length")
+711:RuntimeError: Response content shorter than Content-Length
+713:2026-11-25 23:43:38 [error    ] unhandled_exception            [aegissoc.errors] error_type=RuntimeError path=/exc/100 request_id=client-id-0002
+785:    raise RuntimeError("Response content shorter than Content-Length")
+786:RuntimeError: Response content shorter than Content-Length
+
+# reading
+# problem_response: content-type / CONTENT-TYPE / Content-Length / X-REQUEST-ID and statuses 200, 302, 399, 600 all raise
+#   ValueError -> generic 500 (no detail), X-Request-ID is the caller's valid id. Allowed headers pass (X-Extra, Cache-Control).
+# handlers, problem statuses (400, 401, 404, 418, 429, 503): the caller's Content-Type, CONTENT-LENGTH and x-Request-Id are
+#   dropped; body is problem+json; X-Extra kept; exactly one X-Request-ID (the request's).
+# handlers, bodyless branch (204, 304, and 1xx): Content-Type: text/html and Content-Length: 3 from HTTPException.headers are
+#   still emitted (the filter is not applied there). uvicorn then raises "Response content shorter than Content-Length"
+#   (connection closed; no desync observed). X-Request-ID is still single and correct. HTTPException(100) is sent as a
+#   final "100 Continue" response.
+# 'Content-Type ' (trailing space) is not caught by the k.lower() filter; uvicorn refuses the header name
+#   ("Invalid HTTP header name.") and drops the connection without a response (the access log still says 503).

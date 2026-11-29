@@ -1,0 +1,15 @@
+ Container aegissoc-qa13-postgres-1  Stopping
+ Container aegissoc-qa13-redis-1  Stopping
+ Container aegissoc-qa13-postgres-1  Stopped
+ Container aegissoc-qa13-postgres-1  Removing
+ Container aegissoc-qa13-redis-1  Stopped
+ Container aegissoc-qa13-redis-1  Removing
+ Container aegissoc-qa13-postgres-1  Removed
+ Container aegissoc-qa13-redis-1  Removed
+ Volume aegissoc-qa13_pg_data  Removing
+ Volume aegissoc-qa13_redis_data  Removing
+ Network aegissoc-qa13_app_net  Removing
+ Volume aegissoc-qa13_redis_data  Removed
+ Volume aegissoc-qa13_pg_data  Removed
+ Network aegissoc-qa13_app_net  Removed
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/tmp.hkYUWCahQ9/xdg/aegissoc-qa13-secrets

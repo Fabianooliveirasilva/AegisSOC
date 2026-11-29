@@ -1,0 +1,103 @@
+# mutant definitions (mutants.py), runner 1 (run.py), runner 2 (run2.py)
+## mutants.py
+H = "src/aegissoc/observability/health.py"
+E = "src/aegissoc/core/errors.py"
+M = "src/aegissoc/main.py"
+MUTANTS = [
+ ("H01", H, "CHECK_TIMEOUT_SECONDS: Final = 1.0", "CHECK_TIMEOUT_SECONDS: Final = 10.0"),
+ ("H02", H, "CHECK_TIMEOUT_SECONDS: Final = 1.0", "CHECK_TIMEOUT_SECONDS: Final = 2.5"),
+ ("H03", H, "except Exception as exc:  # any failure", "except TimeoutError as exc:  # any failure"),
+ ("H04", H, '            return "fail"\n        return "ok"', '            return "ok"\n        return "ok"'),
+ ("H05", H, "error_class=type(exc).__name__", "error=str(exc)"),
+ ("H06", H, "results = await asyncio.gather(*(self._run_one(n, c) for n, c in self._checks.items()))",
+            "results = [await self._run_one(n, c) for n, c in self._checks.items()]"),
+ ("H07", H, 'if all(value == "ok" for value in results.values()):', 'if any(value == "ok" for value in results.values()):'),
+ ("H08", H, "            status=503,\n            detail=", "            status=500,\n            detail="),
+ ("H09", H, '            extensions={"checks": results},\n', ''),
+ ("H10", H, "            extensions={\"checks\": results},\n            headers=no_store,\n", "            extensions={\"checks\": results},\n"),
+ ("H11", H, 'return JSONResponse(LiveResponse(status="ok").model_dump(), headers=no_store)', 'return JSONResponse(LiveResponse(status="ok").model_dump())'),
+ ("H12", H, 'return JSONResponse(body.model_dump(), headers=no_store)', 'return JSONResponse(body.model_dump())'),
+ ("H13", H, 'prefix="/api/v1/health"', 'prefix="/health"'),
+ ("H14", H, "poolclass=NullPool,\n", ""),
+ ("H15", H, "hide_parameters=True,\n", ""),
+ ("H16", H, 'connect_args={"timeout": CHECK_TIMEOUT_SECONDS},', 'connect_args={},'),
+ ("H17", H, "            socket_connect_timeout=CHECK_TIMEOUT_SECONDS,\n            socket_timeout=CHECK_TIMEOUT_SECONDS,\n", ""),
+ ("H18", H, "password=password.get_secret_value() if password is not None else None,", "password=None,"),
+ ("H19", H, 'text("SELECT 1")', 'text("SELECT 1/0")'),
+ ("H20", H, "        await self.start().redis.ping()", "        return None"),
+ ("H21", H, '            await connection.execute(text("SELECT 1"))', "            return None"),
+ ("H22", H, "            await clients.engine.dispose()\n", ""),
+ ("H23", H, "            await clients.redis.aclose()\n", ""),
+ ("H24", H, "        if self._clients is None:\n            self._clients = _Clients(", "        if True:\n            self._clients = _Clients("),
+ ("H25", H, 'status: Literal["ok"]', 'status: str'),
+ ("H26", H, 'async with asyncio.timeout(self._timeout):', 'if True:'),
+ ("H27", H, 'return dict(zip(self._checks, results, strict=True))', 'return dict(zip(reversed(list(self._checks)), results, strict=True))'),
+ ("H28", H, 'detail="One or more dependencies are unavailable.",', 'detail=str(results),'),
+ ("E01", E, "        if reserved:\n", "        if False:\n"),
+ ("E02", E, "reserved = sorted(set(extensions) & set(ProblemDetail.model_fields))", 'reserved = sorted(set(extensions) & {"type"})'),
+ ("E03", E, "    if extensions:\n", "    if False:\n"),
+ ("E04", E, "        detail=detail or title,\n        headers=headers,\n        extensions=extensions,", "        detail=title,\n        headers=headers,\n        extensions=extensions,"),
+ ("E05", E, "    slug, title = _slug_and_title(status)\n    return _problem_response(\n        request,\n        status=status,", "    slug, title = _slug_and_title(status)\n    return _problem_response(\n        request,\n        status=500,"),
+ ("E06", E, "        detail=detail or title,\n        headers=headers,", "        detail=detail or title,\n        headers=None,"),
+ ("E07", E, "    slug, title = _slug_and_title(status)\n    return _problem_response(", "    slug, title = _STATUS_PROBLEMS[500]\n    return _problem_response("),
+ ("E08", E, 'response_headers = {**(headers or {}), "X-Request-ID": request_id}', 'response_headers = {"X-Request-ID": request_id, **(headers or {})}'),
+ ("E09", E, "        body.update(extensions)", "        body = {**body, **{k: v for k, v in extensions.items()}} if False else body"),
+ ("E10", E, "    body: dict[str, Any] = problem.model_dump(exclude_none=True)", "    body: dict[str, Any] = problem.model_dump()"),
+ ("A01", M, "    install_error_handlers(app)\n", ""),
+ ("A02", M, "    app.add_middleware(RequestIdMiddleware)\n", ""),
+ ("A03", M, "    app.include_router(build_health_router(health_checks))\n", ""),
+ ("A04", M, "            resources.start()\n", "            pass\n"),
+ ("A05", M, "                await resources.aclose()\n", "                pass\n"),
+ ("A06", M, "    if health_checks is None:\n", "    if True:\n"),
+ ("A07", M, "docs_url=None,\n        redoc_url=None,\n        openapi_url=None,\n", "\n"),
+ ("A08", M, "ReadinessResources(settings)", "ReadinessResources(None)"),
+ ("A09", M, "    install_error_handlers(app)\n    app.include_router", "    app.include_router"),
+]
+## run.py
+import subprocess, sys, shutil, os, json, time
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(__file__))
+from mutants import MUTANTS
+API = Path(sys.argv[1]); Q = sys.argv[2]; only = sys.argv[3:] 
+def run(cmd, timeout=300):
+    for d in (API/"src").rglob("__pycache__"): shutil.rmtree(d, ignore_errors=True)
+    r = subprocess.run(cmd, cwd=API, capture_output=True, text=True, timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    return r.returncode, (r.stdout.strip().splitlines() or [""])[-1]
+IMPL = ["uv","run","pytest","tests/unit","-q","-p","no:cacheprovider","--no-cov","-x","-W","ignore"]
+MINE = ["uv","run","pytest",Q+"/test_qa_health_offline.py",Q+"/test_qa_request_id.py",Q+"/test_qa_error_model.py",Q+"/test_qa_app_factory.py","-c","pyproject.toml","--rootdir",Q,"-q","-p","no:cacheprovider","--no-cov","-x","-W","ignore"]
+res = {}
+for mid, f, old, new in MUTANTS:
+    if only and mid not in only: continue
+    p = API / f; orig = p.read_text()
+    if old not in orig:
+        res[mid] = "NOT-APPLIED"; print(mid, "NOT-APPLIED", flush=True); continue
+    p.write_text(orig.replace(old, new, 1))
+    try:
+        ci, li = run(IMPL); cm, lm = run(MINE)
+    finally:
+        p.write_text(orig)
+    res[mid] = {"impl_killed": ci != 0, "qa_killed": cm != 0, "impl": li[:90], "qa": lm[:90]}
+    print(mid, res[mid], flush=True)
+print(json.dumps(res))
+## run2.py
+import subprocess, sys, shutil, os, json
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(__file__))
+from mutants import MUTANTS
+API = Path(sys.argv[1]); Q = sys.argv[2]; only = sys.argv[3:]
+FILES = ["test_qa_health_offline.py","test_qa_request_id.py","test_qa_error_model.py","test_qa_app_factory.py","test_qa_sockets.py","test_qa_real_stack.py","test_qa_http_server.py"]
+CMD = ["uv","run","pytest",*[f"{Q}/{f}" for f in FILES],"-c","pyproject.toml","--rootdir",Q,"-q","-p","no:cacheprovider","--no-cov","-x","-W","ignore"]
+res = {}
+for mid, f, old, new in MUTANTS:
+    if mid not in only: continue
+    p = API / f; orig = p.read_text(); assert old in orig, mid
+    p.write_text(orig.replace(old, new, 1))
+    try:
+        for d in (API/"src").rglob("__pycache__"): shutil.rmtree(d, ignore_errors=True)
+        r = subprocess.run(CMD, cwd=API, capture_output=True, text=True, timeout=500, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        lines = [l for l in r.stdout.splitlines() if l.strip() and not l.startswith("{")]
+        failed = [l for l in lines if l.startswith("FAILED")]
+        res[mid] = {"killed": r.returncode != 0, "first_failure": (failed[0].split("::")[-1][:90] if failed else ""), "summary": lines[-1][:80] if lines else ""}
+    finally:
+        p.write_text(orig)
+    print(mid, res[mid], flush=True)

@@ -1,0 +1,8 @@
+BASELINE (0, '82 passed in 27.73s')
+A08 guard without lower() KILLED test_reserved_action_lookalikes_are_refused_not_stored[AUDIT.RETENTION.PURGE]
+A09 guard without btrim() KILLED test_reserved_action_lookalikes_are_refused_not_stored[ audit.retention.purge]
+A15 guard btrim of spaces only KILLED test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\n]
+A11 email CHECK reverted to length>0 KILLED test_email_check_rejects_empty_and_whitespace_only[ ]
+A12 downgrade without LOCK KILLED test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log]
+A13 downgrade lock does not block writers KILLED test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log]
+D03 any value starting with 1 opts in KILLED test_downgrade_proceeds_with_the_explicit_opt_in

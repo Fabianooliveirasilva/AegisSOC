@@ -1,0 +1,44 @@
+# real recipe, project aegissoc-qa7, commit 0505c07; part 1 = real7.py (single signal), part 2 = real7b.py (pytest phase, repeated signals, up/env doubles, failing teardown), part 3 = concurrent re-run (the failing-teardown run's 'concurrent' line is void: an orphan sleep still held the lock)
+## part 1
+SIGINT-start0: sig=[<Signals.SIGINT: 2>] rc=-2 t=0.3s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGINT-start1: sig=[<Signals.SIGINT: 2>] rc=-2 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGINT-up_secrets: sig=[<Signals.SIGINT: 2>] rc=-2 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGINT-up_mid: sig=[<Signals.SIGINT: 2>] rc=-2 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGINT-env: sig=[<Signals.SIGINT: 2>] rc=-2 t=0.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGINT-pytest: sig=[<Signals.SIGINT: 2>] rc=0 t=0.1s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=True
+SIGINT-teardown: sig=[<Signals.SIGINT: 2>] rc=-2 t=0.2s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=True
+SIGTERM-start0: sig=[<Signals.SIGTERM: 15>] rc=-15 t=0.3s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGTERM-start1: sig=[<Signals.SIGTERM: 15>] rc=-15 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGTERM-up_secrets: sig=[<Signals.SIGTERM: 15>] rc=-15 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGTERM-up_mid: sig=[<Signals.SIGTERM: 15>] rc=-15 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGTERM-env: sig=[<Signals.SIGTERM: 15>] rc=-15 t=0.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGTERM-pytest: sig=[<Signals.SIGTERM: 15>] rc=0 t=0.1s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=True
+SIGTERM-teardown: sig=[<Signals.SIGTERM: 15>] rc=-15 t=0.3s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=True
+SIGHUP-start0: sig=[<Signals.SIGHUP: 1>] rc=-1 t=0.3s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGHUP-start1: sig=[<Signals.SIGHUP: 1>] rc=-1 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGHUP-up_secrets: sig=[<Signals.SIGHUP: 1>] rc=-1 t=10.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGHUP-up_mid: sig=[<Signals.SIGHUP: 1>] rc=-1 t=10.4s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGHUP-env: sig=[<Signals.SIGHUP: 1>] rc=-1 t=0.5s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=False
+SIGHUP-pytest: sig=[<Signals.SIGHUP: 1>] rc=0 t=0.1s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=True
+SIGHUP-teardown: sig=[<Signals.SIGHUP: 1>] rc=-1 t=0.2s left=[] settle=0.0s lock_free=True lockheld_msg=False hint=False OK_msg=True
+## part 2
+pytest-INT[trigger_found=True]: rc=-2 total_after_signal=10.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+pytest-TERM[trigger_found=True]: rc=-15 total_after_signal=10.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+pytest-HUP[trigger_found=True]: rc=-1 total_after_signal=10.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+teardown-4xINT[trigger_found=True]: rc=-2 total_after_signal=1.6s left=[] lock_free=True lockheld_msg=False hint=False OK=True stopping_count=1
+teardown-4xTERM[trigger_found=True]: rc=-15 total_after_signal=1.6s left=[] lock_free=True lockheld_msg=False hint=False OK=True stopping_count=1
+teardown-4xHUP[trigger_found=True]: rc=-1 total_after_signal=1.6s left=[] lock_free=True lockheld_msg=False hint=False OK=True stopping_count=1
+teardown-mixed[trigger_found=True]: rc=-2 total_after_signal=1.6s left=[] lock_free=True lockheld_msg=False hint=False OK=True stopping_count=1
+signal-during-pytest-then-repeat-in-teardown[trigger_found=True]: rc=-15 total_after_signal=10.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+up-double-INT[trigger_found=True]: rc=-2 total_after_signal=10.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+up-triple-TERM-HUP-INT[trigger_found=True]: rc=-2 total_after_signal=10.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+env-double-INT[trigger_found=True]: rc=-2 total_after_signal=0.5s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+make-pid-only-TERM-during-up[trigger_found=True]: rc=-15 total_after_signal=5.4s left=[] lock_free=True lockheld_msg=False hint=False OK=False stopping_count=1
+stack up by 'other run': True
+failing-teardown: rc=2 dt=40.1s lockheld_msg=True hint=True stack_still_up=True secretsdir=True
+cleanup left: ['b439bc68c85c', 'f848feddefe2', 'cef8a2c91b40', 'aegissoc-qa7_pg_data', 'aegissoc-qa7_redis_data', 'secretsdir']
+concurrent: A rc=2; B rc=2 dt=26.1s B_lockheld_msg=True A_stack_survived=False A_secretsdir=False
+cleanup left: []
+## part 3 (concurrent: A=make test-db-up, B=cycle 3 s later)
+concurrent: A rc=0; B rc=2 dt=3.5s B_lockheld_msg=True A_stack_survived=False A_secretsdir=False
+cleanup left: []

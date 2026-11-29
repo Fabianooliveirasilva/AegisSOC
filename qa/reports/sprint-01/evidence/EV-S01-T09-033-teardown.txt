@@ -1,0 +1,25 @@
+# Evidence ID: EV-S01-T09-033
+# Requirement(s): SR-18
+# Test case(s): -
+# Commit: 9d620b744a9e1aeb9116609185495eaa1032bb71
+# UTC (artefact written): 2026-11-28T00:00:24Z
+# Environment: Linux 6.8.0-149-generic; Docker 29.1.3; Compose 2.40.3; uv 0.13.7; Python 3.12.16; uvicorn 0.54.0; Starlette 1.10.0; FastAPI 0.165.0; structlog 26.1.0; pytest 9.2.0; make 4.3. Scratch copy qa19/repo (git ls-files -co export; only change: compose project renamed to aegissoc-qa19 in the Makefile), private XDG_RUNTIME_DIR (mode 700), disposable stack aegissoc-qa19 where a database is named.
+# Command: docker ps -a / volume ls / network ls filtered on aegissoc-qa19; ls xdg; pgrep
+# Exit status: 0
+# Result: no qa19 containers, volumes, networks, secrets dir or server processes (only the empty lock file)
+# Produced by: QA Engineer agent
+
+$ docker ps -a --filter label=com.docker.compose.project=aegissoc-qa19 --format {{.Names}}
+(end, rc=0)
+$ docker volume ls --filter name=aegissoc-qa19 --format {{.Name}}
+(end, rc=0)
+$ docker network ls --filter name=aegissoc-qa19 --format {{.Name}}
+(end, rc=0)
+$ ls -A xdg
+.aegissoc-qa19.lock
+(end, rc=0)
+$ pgrep -af [q]a_s1t09_app
+no server processes
+$ docker ps -a (all projects, read-only listing)
+aegissoc-qa10-postgres-1  Exited (0) 2 days ago
+aegissoc-qa10-redis-1  Exited (0) 2 days ago

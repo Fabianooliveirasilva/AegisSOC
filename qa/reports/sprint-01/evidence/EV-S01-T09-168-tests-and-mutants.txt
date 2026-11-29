@@ -1,0 +1,39 @@
+# EV-S01-T09-168
+
+| Field | Value |
+|---|---|
+| ID | EV-S01-T09-168 |
+| Task | S1-T09 security re-verification after the fix round |
+| Code under review | 93c7fe6084386de5a322f4289a95a4851502ce41 (HEAD 5f5364a adds evidence only; apps/ identical) |
+| Date (UTC) | 2026-11-29 |
+| Producer | security-reviewer agent |
+| Environment | Python 3.12.16, uvicorn 0.54.0, Starlette 1.10.0, FastAPI 0.165.0, structlog 26.1.0, websockets 17.4; private tree copy (git ls-files -co --exclude-standard) under the scratchpad subdirectory sec22, private venv (uv sync --frozen --offline). No Docker stack (no DB needed); the copy's Makefile is unmodified and was not used |
+| Content | Tests on the copy (served-app integration, unit without tooling, tooling) and 10 mutants of the fixes, each run against tests/integration/test_served_app.py tests/unit/core tests/unit/test_main_wiring.py with -x; source restored afterwards (diff -q clean) |
+| Placeholders | In query strings the marker is written token=<SYNTHMARK-tag> and the RFC 6455 sample Sec-WebSocket-Key (in drive.py) as <rfc6455-sample-key>, so that Gitleaks generic-api-key does not flag synthetic values; the SHA-256 of drive.py is of the unmodified file. <scratch> = scratchpad/sec22, <home> = user home, <api> = copy apps/api, <venv> = copy venv, <probes> = probe dir, <port> = random free port, <uuidv7> = request id, <ts> = timestamp. Markers are built at run time ("SYN"+"THMARK") |
+
+```
+$ uv run --frozen --no-sync pytest -q tests/integration/test_served_app.py ; tests/unit --ignore=tests/unit/tooling ; tests/unit/tooling
+........                                                                 [100%]
+8 passed in 8.25s
+exit=0
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+534 passed, 1 warning in 8.45s
+exit=0
+................................................                         [100%]
+48 passed in 11.48s
+exit=0
+
+### mutants (a mutant is killed when the run reports "1 failed")
+M1-access-takeover: 1 failed, 1 passed, 1 warning in 3.01s
+M2-lifespan-msg: 1 failed, 7 passed, 1 warning in 8.27s
+M3-lifespan-excinfo: 1 failed, 482 passed, 1 warning in 9.86s
+M4-no-unraisable: 1 failed, 279 passed, 1 warning in 8.87s
+M5-no-threadhook: 1 failed, 280 passed, 1 warning in 9.65s
+M6-no-capture: 1 failed, 284 passed, 2 warnings in 9.96s
+M7-no-loop-handler: 1 failed, 491 passed, 1 warning in 9.57s
+M8-zone: 1 failed, 105 passed, 1 warning in 8.83s
+M9-asyncio-msg: 1 failed, 283 passed, 1 warning in 9.57s
+M10-control-flow-logged: 1 failed, 484 passed, 1 warning in 13.53s
+```

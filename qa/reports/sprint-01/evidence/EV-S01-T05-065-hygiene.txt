@@ -1,0 +1,47 @@
+# 065
+# hygiene: req-marker coverage, offline-suite repeats, pre-commit hooks, make scan (gitleaks), teardown of aegissoc-qa15
+# HEAD=e351396 + uncommitted S1-T05 tree (re-validation 1), 2026-11-26 UTC
+## req markers
+REQCHECK {'with': 182} {'AC-PLAT-09': 84, 'AC-PLAT-10': 94, 'TC-PLAT-08': 6, 'TC-PLAT-07': 21, 'SR-18': 1, 'SR-35': 15}
+## offline files x6 (158 tests each)
+158 passed in 38.17s
+158 passed in 38.35s
+158 passed in 38.23s
+158 passed in 38.13s
+158 passed in 38.12s
+158 passed in 38.14s
+## pre-commit on qa/api/health_s1t05 (run 3 of 3, stable)
+ruff check...............................................................Passed
+ruff format..............................................................Passed
+check yaml...........................................(no files to check)Skipped
+fix end of files.........................................................Passed
+prettier.............................................(no files to check)Skipped
+Detect hardcoded secrets.................................................Passed
+## make scan
+docker run --rm --network none -v "/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m3:02AM[0m [32mINF[0m [1mscanned ~7371989 bytes (7.37 MB) in 3.08s[0m
+[90m3:02AM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13
+exit=0
+## teardown
+ Volume aegissoc-qa15_pg_data  Removed
+ Volume aegissoc-qa15_redis_data  Removed
+ Network aegissoc-qa15_app_net  Removed
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/r15/xdg/aegissoc-qa15-secrets
+containers: 0
+volumes: 0
+networks: 0
+## teardown after the last extra stack (peak-only run)
+networks: 0
+containers: 0
+volumes: 0
+networks: 0
+secrets dirs: 0
+## make scan after all evidence and the note were written
+# first attempt: exit 2, "leaks found: 14", all generic-api-key false positives on UUID request ids printed in
+# warning log lines inside EV-S01-T05-062; ids replaced by <uuid> in that file (no secret involved).
+# second attempt (2026-11-26T03:05Z), exit 0:
+docker run --rm --network none -v "/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+[90m3:04AM[0m [32mINF[0m [1mscanned ~7696753 bytes (7.70 MB) in 3.17s[0m
+[90m3:04AM[0m [32mINF[0m [1mno leaks found[0m
+scan: Semgrep and Trivy stages are available after S1-T13

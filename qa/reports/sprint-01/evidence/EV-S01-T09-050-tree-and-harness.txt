@@ -1,0 +1,116 @@
+# EV-S01-T09-050 tree, source identity, QA file hashes, tool versions (QA re-verification)
+# start UTC 2026-11-29T02:37:01Z
+# code under test: 93c7fe6084386de5a322f4289a95a4851502ce41; private paths replaced by placeholders
+
+$ git rev-parse HEAD
+5f5364a959e24583aaf6dad48039ee19bc0245a8
+rc=0
+
+$ git log --format=%H %cI %s 79f34bc..HEAD
+5f5364a959e24583aaf6dad48039ee19bc0245a8 2026-11-28T23:16:19-03:00 test(qa): S1-T09 fix-wave implementer evidence (EV-S01-T09-044..047)
+93c7fe6084386de5a322f4289a95a4851502ce41 2026-11-28T23:13:25-03:00 test(core): assert the installed exception hooks by identity (S1-T09-SEC-03, SR-18)
+a1ceb4bbce7713baf8e2fe61e91090d2a1847417 2026-11-28T23:12:48-03:00 fix(core): keep lifespan_failed type-only without configure_logging (S1-T09-SEC-02, SR-18)
+4c010950620a8fcf76c71ccc06c1ae30ca5425c4 2026-11-28T23:05:33-03:00 test(qa): S1-T09 fix-round implementer evidence (EV-S01-T09-040..043)
+e54ae4f14d41fca945fa005dca8470e34a68d26b 2026-11-28T23:01:14-03:00 test(core): cover the lifespan phase without a failure message (S1-T09-SEC-02, SR-18)
+c01dce71c88552932250e83dfcc55e2cde5937c4 2026-11-28T22:59:58-03:00 fix(core): name the failing setting in settings_invalid (SR-18)
+54ab8891512c1ccea1965b3352e71aa4abcd3e56 2026-11-28T22:58:53-03:00 fix(core): refuse an IPv6 zone id in a trusted proxy CIDR (QA-S1T09-001, SR-41)
+ce1bbe1e04ecaae2d8207c1d39191ace3f451295 2026-11-28T22:58:18-03:00 fix(core): log foreign exception channels type-only (S1-T09-SEC-03, QA-S1T09-003, SR-18)
+a76b61b5d9b15de3c80a1d28002f4b7276a49c0a 2026-11-28T22:54:52-03:00 fix(core): type-only lifespan failure text and log (S1-T09-SEC-02, SR-18)
+b89fbaea6bb06105f095b22d363e69e99c26b08a 2026-11-28T22:53:11-03:00 fix(core): honour uvicorn --no-access-log (S1-T09-SEC-01, SR-18)
+rc=0
+
+$ git diff --stat 93c7fe6 HEAD
+ .../EV-S01-T09-044-served-app-fix-wave.txt         |  82 +++++++
+ .../sprint-01/evidence/EV-S01-T09-045-gates.txt    |  96 ++++++++
+ .../evidence/EV-S01-T09-046-scan-bandit.txt        |  50 +++++
+ .../EV-S01-T09-047-dev21-migration-cycle.txt       | 248 +++++++++++++++++++++
+ 4 files changed, 476 insertions(+)
+rc=0
+
+$ git diff --stat 79f34bc 93c7fe6 -- apps
+ apps/api/src/aegissoc/core/config.py             |  29 ++-
+ apps/api/src/aegissoc/core/logging.py            |  93 ++++++++-
+ apps/api/src/aegissoc/main.py                    |  58 +++++-
+ apps/api/tests/integration/served_app_factory.py |  22 +++
+ apps/api/tests/integration/test_served_app.py    |  72 +++++--
+ apps/api/tests/unit/conftest.py                  |  10 +
+ apps/api/tests/unit/core/test_core_config.py     |  36 ++++
+ apps/api/tests/unit/core/test_core_logging.py    | 234 +++++++++++++++++++++-
+ apps/api/tests/unit/test_main_wiring.py          | 239 ++++++++++++++++++++++-
+ 9 files changed, 767 insertions(+), 26 deletions(-)
+rc=0
+
+# private tree copy: git ls-files -co --exclude-standard -z | tar; only edit: sed -i 's/aegissoc-test/aegissoc-qa22/g' Makefile
+
+$ diff -rq <qa22>/ref/apps <qa22>/tree/apps -x .venv -x __pycache__ -x node_modules -x .pytest_cache -x .ruff_cache -x .mypy_cache -x .import_linter_cache -x .coverage
+rc=0
+# <qa22>/ref is: git archive 93c7fe6 | tar -x
+
+$ grep -c aegissoc-qa22 Makefile
+7
+rc=0
+
+$ sha256sum qa/api/security_middleware_s1t09/README.md qa/api/security_middleware_s1t09/conftest.py qa/api/security_middleware_s1t09/qa_s1t09_app.py qa/api/security_middleware_s1t09/qa_s1t09_fix_app.py qa/api/security_middleware_s1t09/test_qa_body_limit.py qa/api/security_middleware_s1t09/test_qa_config_cidrs.py qa/api/security_middleware_s1t09/test_qa_fix_round.py qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py qa/api/security_middleware_s1t09/test_qa_served.py qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py
+b15c9c421a46fd9d014f560cb4bc2c320d862bc0b60f1009ca06ea1c8b7bd3d2  qa/api/security_middleware_s1t09/README.md
+5a6bf88b17ffd88b6fa00765fb254936e825e4d4d75d7c0a445034a0337b92c3  qa/api/security_middleware_s1t09/conftest.py
+03758be63e19b62f4326f4f3cf34a7a6417e639c8055ca28d7b9009245dfcc8f  qa/api/security_middleware_s1t09/qa_s1t09_app.py
+eac1c27e22b5ff86cbe7d67af2993e2c62126373e9d98d25d59ac13cea1dd3fd  qa/api/security_middleware_s1t09/qa_s1t09_fix_app.py
+6f4262e67d945cb3f1e3f3ccd5525415f7b5e9b08bbcc65b2572ef5e3a5cbbe1  qa/api/security_middleware_s1t09/test_qa_body_limit.py
+d619500a40d5c08e1905b75d1c48eb4864a2f1803b91d9bc42f339a909f29a0d  qa/api/security_middleware_s1t09/test_qa_config_cidrs.py
+f75e05272cfa16687ad37122d1bb92e3b6cf1a656bb5d262cccba438c7941e14  qa/api/security_middleware_s1t09/test_qa_fix_round.py
+d7ac987d364778f028c225fbfe9d6f8869560f1560143eedbe15ad7f39814ec2  qa/api/security_middleware_s1t09/test_qa_headers_guard_wiring.py
+656482883f54f5d638dafb7ad2f5fafe6f54480d4508f42c3fbb7200abea4b5b  qa/api/security_middleware_s1t09/test_qa_sec12_realdb.py
+7b0fe254dc7c3890c8c116af2d546f5bc0f722b77c07a44129861bd67ef035fb  qa/api/security_middleware_s1t09/test_qa_served.py
+f7b6a02d9c4344e042c402a3b3715c12094c8ce13a585c26dadb60174c72bc67  qa/api/security_middleware_s1t09/test_qa_trusted_proxy.py
+rc=0
+
+$ uv --version
+uv 0.13.7 (x86_64-unknown-linux-gnu)
+rc=0
+
+$ uv run python --version
+Python 3.12.16
+rc=0
+
+$ uv run pytest --version
+pytest 9.2.0
+rc=0
+
+$ uv run uvicorn --version
+Running uvicorn 0.54.0 with CPython 3.12.16 on Linux
+rc=0
+
+$ uv run ruff --version
+ruff 0.17.6
+rc=0
+
+$ uv run mypy --version
+mypy 2.4.1 (compiled: yes)
+rc=0
+
+$ uv run bandit --version
+bandit 1.9.4
+  python version = 3.12.16 (main, Oct 26 2026, 14:08:45) [Clang 23.1.3 ]
+rc=0
+
+$ docker version --format {{.Server.Version}}
+29.1.3
+rc=0
+
+$ docker compose version
+Docker Compose version 2.40.3+ds1-0ubuntu1~22.04.1
+rc=0
+
+$ make --version
+GNU Make 4.3
+Compilado para x86_64-pc-linux-gnu
+Copyright (C) 1988-2020 Free Software Foundation, Inc.
+Licença GPLv3+: GNU GPL versão 3 ou posterior <http://gnu.org/licenses/gpl.html>
+Isto é um aplicativo livre: você pode alterá-lo e redistribui-lo livremente.
+NÃO HÁ GARANTIAS, exceto o que for permitido por lei.
+rc=0
+
+$ uname -sr
+Linux 6.8.0-149-generic
+rc=0
+# producer: QA Engineer agent; end UTC 2026-11-29T02:37:02Z

@@ -1,0 +1,124 @@
+# Lock marker and fd 9 probes (fake docker/uv): P1 baseline, P1b -j4, P2 forged marker x12, P3 forged fd 9 x8, P4 forged fd 9 without holder, P5 SEC-20 SIGKILL, P6 SEC-21 detached child, P7 other XDG (fake), P8 lock unlink, P9 marker=0
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+  == env: make 4.3, flock de util-linux 2.37.2, kernel 6.8.0-149-generic, sh=/usr/bin/dash
+  == copy: /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/wt Área ; XDG_RUNTIME_DIR: /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b
+  
+  ### P1 baseline cycle (path with space + non-ASCII in CURDIR and XDG)
+  rc=0
+  test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  1795651393.000 docker[26127] fd9=closed compose -p aegissoc-sec11 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans
+  1795651393.013 docker[26152] fd9=closed compose -p aegissoc-sec11 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml up -d --wait --wait-timeout 120
+  1795651393.019 docker[26160] fd9=closed compose -p aegissoc-sec11 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q postgres
+  1795651393.021 docker[26164] fd9=closed compose -p aegissoc-sec11 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml ps -q redis
+  1795651393.024 docker[26168] fd9=closed inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid0123
+  1795651393.026 docker[26172] fd9=closed inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid0123
+  1795651393.040 uv[26191] fd9=closed run pytest tests/integration -v --no-cov -p no:cacheprovider
+  1795651393.049 docker[26203] fd9=closed compose -p aegissoc-sec11 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans
+  lock free after cycle: yes
+  
+  ### P1b same with make -j4 (jobserver fds present)
+  rc=0
+  test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  8
+  0
+  
+  ### P2 forged marker while a cycle holds the lock (cycle in pytest)
+  P2 test-db-down/env rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-down/cmdline rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-down/makeflags rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-up/env rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-up/cmdline rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-up/makeflags rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-env/env rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-env/cmdline rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-env/makeflags rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-migrate-cycle/env rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-migrate-cycle/cmdline rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  P2 test-db-migrate-cycle/makeflags rc=2 docker_calls=0 msg=AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock
+  
+  ### P3 forged fd 9 while the cycle holds the lock
+  holder pid(s) with fd9 on lock: 26345 (/bin/sh -c set -eu; rt="${XDG_RUNTIME_DIR:-}"; if [ -z "$rt"
+  trap 'rc=$?; trap - EXIT; trap "" INT TERM HUP; \
+    down() { setsid -w make --no-print-directory -C "/tmp/clau
+    down || down || { echo "test-db-migrate-cycle: teardown fa
+  trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' H
+  make --no-print-directory -C "/tmp/claude-1000/-home-fabiano
+  vars="$(make --no-print-directory -s -C "/tmp/claude-1000/-h
+  for k in AEGIS_TEST_PG_HOST AEGIS_TEST_PG_PORT AEGIS_TEST_PG
+    v="$(printf '%s\n' "$vars" | sed -n "s/^$k=//p")"; \
+    if [ -z "$v" ]; then echo "test-db-migrate-cycle: $k missi
+    export "$k=$v"; \
+  done; \
+  export AEGIS_REQUIRE_DB=1; \
+  rc=0; out="$(cd -- "/tmp/claude-1000/-home-fabiano--rea-de-T
+  printf '%s\n' "$out"; \
+  [ "$rc" -eq 0 ] || { echo "test-db-migrate-cycle: pytest exi
+  last="$(printf '%s\n' "$out" | tail -n 1)"; \
+  case "$last" in \
+    *" passed"*) ;; \
+    *) echo "test-db-migrate-cycle: no passed tests in the sum
+  esac; \
+  case "$last" in \
+    *skipped*|*failed*|*error*|*deselected*) echo "test-db-mig
+  esac; \
+  echo "test-db-migrate-cycle: OK ($last)" )
+  P3 fd9=w:lock rc=2 docker_calls=0 refused=1
+  P3 fd9=r:lock rc=2 docker_calls=0 refused=1
+  P3 fd9=rw:lock rc=2 docker_calls=0 refused=1
+  P3 fd9=w:symlink rc=2 docker_calls=0 refused=1
+  P3 fd9=r:hardlink rc=2 docker_calls=0 refused=1
+  P3 fd9=r:procfd rc=2 docker_calls=0 refused=1
+  P3 fd9=w:procfd rc=2 docker_calls=0 refused=1
+  P3 shared-lock attempt rc=2 docker_calls=0 test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry refused=1
+  victim rc=0 ; test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  victim docker calls: 7 (expect 4: pre-clean down, up, 2x ps; +2 inspect; +1 teardown down)
+  7
+  
+  ### P4 forged fd 9 with NO holder: the forger really takes the lock
+  P4 normal run during forger's down: rc=2 docker_calls=0 lock held
+  P4 forger rc=0 docker_calls=1
+  
+  ### P5 SEC-20 SIGKILL of the cycle group during a slow teardown
+  killed group 27600 at 1795651409.347
+  P5 run B immediately: rc=2 docker_calls=0 lock held
+  P5 run C waiting: rc=0 test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  A teardown end: 1795651414.313 DOWN-END
+  C first docker call: 1795651414.323
+  
+  ### P6 SEC-21 detached pytest descendant (8 s) does not keep the lock
+  P6 A rc=0
+  27968 sh -c sleep 8
+  27973 sleep 8
+  P6 B right after A: rc=0 test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  1795651414.433 uv[27964] fd9=closed run pytest tests/integration -v --no-cov -p no:cacheprovider
+  
+  ### P7 lock scope: a run with a DIFFERENT XDG_RUNTIME_DIR, same compose project
+  P7 other-XDG test-db-down during victim pytest: rc=0
+  1795651414.653 docker[28191] fd9=closed compose -p aegissoc-sec11 -f infrastructure/compose/compose.yaml -f infrastructure/compose/compose.test.yaml down --volumes --remove-orphans
+  victim rc=0
+  
+  ### P8 lock file replaced (rm) during a cycle
+  P8 normal down after rm: rc=0 docker_calls=1
+  victim rc=2
+  make[1]: *** [Makefile:104: test-db-down] Erro 1
+  test-db-migrate-cycle: teardown failed; run make test-db-down
+  make: *** [Makefile:149: test-db-migrate-cycle] Erro 1
+  victim teardown down calls: 1
+  .
+  ..
+  .aegissoc-sec11.lock
+  cleanup rc=0
+  
+  ### P9 user AEGIS_CYCLE_LOCK=0 / MAKEFLAGS on the cycle
+  P9 cmdline=0 rc=0 test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  P9 makeflags=0 rc=0 test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  P9 env=0 rc=0 test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdg Ç b/aegissoc-sec11-secrets
+  
+  == end; leftovers in XDG:
+  .
+  ..
+  .aegissoc-sec11.lock
+
+  NOTE: the two 'pgrep' lines at the end matched the QA agent's own shell (project aegissoc-qa11, scratchpad ex11), not a process of mine; they are removed from this copy. No probe process of mine was left.

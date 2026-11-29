@@ -1,0 +1,1199 @@
+# EV-S01-T09-150 Tree under test, versions, file hashes, copy-vs-tree diff, probe scripts (security review S1-T09, 2026-11-27)
+HEAD: 9d620b744a9e1aeb9116609185495eaa1032bb71 (branch feat/S1-T09-security-middleware); range a2e75b7..9d620b7
+working tree: only docs/sprints/SPRINT_01.md modified (uncommitted); apps/api identical to HEAD: yes
+dependency files unchanged a2e75b7..9d620b7: yes
+versions: python 3.12.16 uvicorn 0.54.0 starlette 1.10.0 fastapi 0.165.0 structlog 26.1.0 h11 0.16.0 httptools 0.9.0 websockets 17.4 asyncpg 0.32.0
+python-multipart installed: no (ModuleNotFoundError)
+--- SHA-256 of the changed source files (working tree = copy)
+a2f9d9aa2008ac387408a931fce935473dd45fb1d976fd09d38fcc766e2b51e3  apps/api/src/aegissoc/core/config.py
+8b068bc9bb94cf46fec8f3ae0e7fc6f07185dcf472ece6dced8b14330789bb06  apps/api/src/aegissoc/core/trusted_proxy.py
+18ffb42d604dbdebb825bbe3eac970e56419977c4cc001b638c3a195e154c49a  apps/api/src/aegissoc/core/body_limit.py
+82ee7be9f77897102283e5b9737f33c5eba9d2e1afa78a040b7350d67ddda07c  apps/api/src/aegissoc/core/security_headers.py
+3842a11c22bed5b9dae184d5f725717edd7eb00e1681fd8eb3c6f5f527d3db2e  apps/api/src/aegissoc/core/error_guard.py
+fc2c15a322db3c7effed4883d366f4c977f686b1d7c65c71de914efc2ae3e033  apps/api/src/aegissoc/core/logging.py
+ee4deeae7fc9e943aaad7caafe102a383fc92b762b9d52b3420e847821b2d40c  apps/api/src/aegissoc/core/errors.py
+9a079a85d858099340b5df0fdfc73c4c75579a2b45266debb6fb9be530ab03e7  apps/api/src/aegissoc/main.py
+5f70a37293c6b0ee08be45b5321eaa7151ae34bc85710359b9ff8257b21fa6dd  docs/DEPLOYMENT.md
+--- copy-vs-tree: apps/api/src byte-identical: yes
+--- Makefile diff (the only change in the copy)
+11c11
+< override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+---
+> override TEST_COMPOSE := docker compose -p aegissoc-sec19 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+--- environment: compose project aegissoc-sec19, private XDG_RUNTIME_DIR (mode 700); disposable Postgres 16 + Redis 7.4 (test overlay), migrated to head (alembic current: 0001 (head)); ports chosen by binding 127.0.0.1:0
+
+=== harness.py sha256=d277793f1b030adf587b8bcde693b567b3fd55b30f6bb3d171271b42ce78d22e
+"""Security-review harness (S1-T09): real uvicorn subprocess, raw-socket HTTP. Not product code."""
+
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+S = Path(__file__).resolve().parent.parent
+API = S / "copy" / "apps" / "api"
+PY = str(API / ".venv" / "bin" / "python")
+TOOLS = str(S / "tools")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Server:
+    def __init__(self, target: str, extra_args=(), env=None, name="srv", host="127.0.0.1"):
+        self.port = free_port()
+        self.host = host
+        self.name = name
+        self.out = S / "out" / f"{name}.stdout"
+        self.err = S / "out" / f"{name}.stderr"
+        base = {
+            "PATH": os.environ["PATH"],
+            "HOME": os.environ.get("HOME", "/tmp"),
+            "AEGIS_ENV": "ci",
+            "PYTHONPATH": TOOLS,
+        }
+        base.update(env or {})
+        self.cmd = [
+            PY, "-I", "-m", "uvicorn", target, "--factory", "--host", host,
+            "--port", str(self.port), "--lifespan", "on", *extra_args,
+        ]
+        # -I drops PYTHONPATH; add tools via --app-dir instead
+        self.cmd += ["--app-dir", TOOLS]
+        self.env = base
+
+    def __enter__(self):
+        self.fo = open(self.out, "wb")
+        self.fe = open(self.err, "wb")
+        self.p = subprocess.Popen(self.cmd, cwd=str(API), env=self.env, stdout=self.fo, stderr=self.fe)
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if self.p.poll() is not None:
+                return self
+            try:
+                with socket.create_connection((self.host, self.port), timeout=0.2):
+                    return self
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("server did not start")
+
+    def stop(self):
+        if self.p.poll() is None:
+            self.p.send_signal(signal.SIGTERM)
+            try:
+                self.p.wait(10)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+                self.p.wait()
+        self.fo.close()
+        self.fe.close()
+        return self.p.returncode
+
+    def __exit__(self, *a):
+        self.stop()
+
+    def logs(self):
+        return self.out.read_text(errors="replace"), self.err.read_text(errors="replace")
+
+
+def raw(port, data: bytes, host="127.0.0.1", timeout=3.0, read_until_close=True, src=None):
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
+    if src:
+        s.bind((src, 0))
+    s.settimeout(timeout)
+    s.connect((host, port))
+    s.sendall(data)
+    chunks = []
+    try:
+        while True:
+            c = s.recv(65536)
+            if not c:
+                break
+            chunks.append(c)
+            if not read_until_close and b"\r\n\r\n" in b"".join(chunks):
+                break
+    except socket.timeout:
+        chunks.append(b"<<timeout>>")
+    except ConnectionResetError:
+        chunks.append(b"<<reset>>")
+    s.close()
+    return b"".join(chunks)
+
+
+def get(port, path, headers=(), host="127.0.0.1", src=None):
+    h = "".join(f"{k}: {v}\r\n" for k, v in headers)
+    req = f"GET {path} HTTP/1.1\r\nHost: x\r\n{h}Connection: close\r\n\r\n".encode("latin-1")
+    return raw(port, req, host=host, src=src)
+
+
+def head_of(resp: bytes) -> str:
+    return resp.split(b"\r\n\r\n", 1)[0].decode("latin-1")
+
+
+def body_of(resp: bytes) -> bytes:
+    return resp.split(b"\r\n\r\n", 1)[1] if b"\r\n\r\n" in resp else b""
+
+
+def markers(text: str) -> list[str]:
+    import re
+    return sorted(set(re.findall(r"SYNTHMARK[-A-Za-z0-9_]*", text)))
+
+
+if __name__ == "__main__":
+    print(free_port(), file=sys.stderr)
+
+=== probe_factory.py sha256=3d3e99e578e996d5a3d60bcbbead380ef7767afb6ba8cf3060507a02f72ce9b4
+"""Security-review probe factory (S1-T09). NOT product code. Synthetic markers only.
+
+Serves the real create_served_app() plus probe routes, so every leak path is exercised
+through the production middleware stack and logging configuration under real uvicorn.
+"""
+
+import asyncio
+import gc
+import logging
+import os
+import warnings
+
+from fastapi import FastAPI, Request, WebSocket
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from aegissoc.main import create_served_app
+
+M = "SYNTH" + "MARK"  # built at runtime so source lines in tracebacks never contain it
+
+
+class Strict(BaseModel):
+    n: int
+
+
+class _Unraisable:
+    def __del__(self) -> None:
+        raise RuntimeError(M + "-unraisable")
+
+
+def _add_routes(app: FastAPI) -> FastAPI:
+    @app.get("/p/client")
+    async def client(request: Request) -> dict[str, object]:
+        return {
+            "host": request.client.host if request.client else None,
+            "port": request.client.port if request.client else None,
+            "scheme": request.url.scheme,
+            "xff_seen": request.headers.get("x-forwarded-for"),
+            "xfp_seen": request.headers.get("x-forwarded-proto"),
+            "forwarded_seen": request.headers.get("forwarded"),
+            "real_ip_seen": request.headers.get("x-real-ip"),
+            "url": str(request.url),
+        }
+
+    @app.get("/p/boom")
+    async def boom() -> None:
+        raise RuntimeError(M + "-boom")
+
+    @app.get("/p/chain")
+    async def chain() -> None:
+        try:
+            raise KeyError(M + "-inner")
+        except KeyError as exc:
+            raise ValueError(M + "-outer") from exc
+
+    @app.get("/p/pyd")
+    async def pyd() -> None:
+        Strict.model_validate({"n": M + "-pydinput"})
+
+    @app.get("/p/stream")
+    async def stream() -> StreamingResponse:
+        async def gen():  # type: ignore[no-untyped-def]
+            yield b"first-chunk\n"
+            raise RuntimeError(M + "-stream")
+
+        return StreamingResponse(gen(), media_type="text/plain")
+
+    @app.get("/p/stdlib")
+    async def stdlib() -> dict[str, bool]:
+        lg = logging.getLogger("thirdparty.lib")
+        lg.error("connect failed for %s", M + "-stdlibarg")
+        try:
+            raise OSError(M + "-stdlibexc")
+        except OSError:
+            lg.exception("wrapped")
+        lg.warning("extra", extra={"password": M + "-extra"})
+        return {"ok": True}
+
+    @app.get("/p/task")
+    async def task() -> dict[str, bool]:
+        async def fail() -> None:
+            raise RuntimeError(M + "-task")
+
+        t = asyncio.get_running_loop().create_task(fail())
+        await asyncio.sleep(0.01)
+        del t
+        gc.collect()
+        return {"ok": True}
+
+    @app.get("/p/unraisable")
+    async def unraisable() -> dict[str, bool]:
+        _Unraisable()
+        gc.collect()
+        return {"ok": True}
+
+    @app.get("/p/warn")
+    async def warn() -> dict[str, bool]:
+        warnings.warn(M + "-warn", RuntimeWarning, stacklevel=1)
+        return {"ok": True}
+
+    @app.post("/p/echo")
+    async def echo(request: Request) -> dict[str, int]:
+        return {"length": len(await request.body())}
+
+    @app.post("/p/json")
+    async def json_body(body: Strict) -> dict[str, int]:
+        return {"n": body.n}
+
+    @app.post("/p/streambody")
+    async def streambody(request: Request) -> dict[str, int]:
+        n = 0
+        async for chunk in request.stream():
+            n += len(chunk)
+        return {"length": n}
+
+    @app.post("/p/swallow")
+    async def swallow(request: Request) -> dict[str, object]:
+        # A handler that catches everything (a future-code hazard, not product code).
+        try:
+            body = await request.body()
+        except Exception as exc:  # noqa: BLE001
+            return {"swallowed": type(exc).__name__}
+        return {"length": len(body)}
+
+    @app.get("/p/nocontent", status_code=204)
+    async def nocontent() -> None:
+        return None
+
+    @app.get("/p/headers")
+    async def hdrs() -> StreamingResponse:
+        return StreamingResponse(
+            iter([b"x"]),
+            headers={"Cache-Control": "public, max-age=999", "X-Content-Type-Options": "off"},
+        )
+
+    @app.get("/p/cancel")
+    async def cancel() -> None:
+        raise asyncio.CancelledError()
+
+    @app.get("/p/db")
+    async def db() -> None:
+        import asyncpg
+
+        conn = await asyncpg.connect(
+            host=os.environ["PROBE_PG_HOST"],
+            user="aegis_app",
+            password=open(os.environ["PROBE_PG_PW_FILE"]).read().strip(),
+            database="aegissoc",
+        )
+        try:
+            await conn.execute(
+                "INSERT INTO users (id, username, display_name, password_hash, role,"
+                " password_changed_at) VALUES (gen_random_uuid(), 'SYNTH' || 'MARK-bad user!',"
+                " 'x', 'SYNTH' || 'MARK-hash', 'viewer', now())"
+            )
+        finally:
+            await conn.close()
+
+    @app.get("/p/dbsa")
+    async def dbsa() -> None:
+        from sqlalchemy import text
+
+        from aegissoc.core.config import Settings
+        from aegissoc.core.db import build_engine
+
+        engine = build_engine(Settings())
+        try:
+            async with engine.begin() as c:
+                await c.execute(
+                    text(
+                        "INSERT INTO users (id, username, display_name, password_hash, role,"
+                        " password_changed_at) VALUES (gen_random_uuid(), :u, 'x', :h,"
+                        " 'viewer', now())"
+                    ),
+                    {"u": M + "-bad user!", "h": M + "-sahash"},
+                )
+        finally:
+            await engine.dispose()
+
+    @app.websocket("/p/ws")
+    async def ws(websocket: WebSocket) -> None:
+        await websocket.accept()
+        raise RuntimeError(M + "-ws")
+
+    return app
+
+
+def build() -> FastAPI:
+    return _add_routes(create_served_app())
+
+
+def build_lifespan_fail() -> FastAPI:
+    """Real served app whose lifespan startup fails with a marker (simulates any startup
+    error, e.g. a future DB check in the lifespan)."""
+    app = create_served_app()
+    inner = app.router.lifespan_context
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def failing(a):  # type: ignore[no-untyped-def]
+        async with inner(a):
+            try:
+                raise KeyError(M + "-lifespan-inner")
+            except KeyError as exc:
+                raise RuntimeError(M + "-lifespan") from exc
+            yield
+
+    app.router.lifespan_context = failing
+    return _add_routes(app)
+
+
+def build_shutdown_fail() -> FastAPI:
+    app = create_served_app()
+    inner = app.router.lifespan_context
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def failing(a):  # type: ignore[no-untyped-def]
+        async with inner(a):
+            yield
+            raise RuntimeError(M + "-shutdown")
+
+    app.router.lifespan_context = failing
+    return _add_routes(app)
+
+=== leak.py sha256=fdd291ba94d6949c3821e00053bab4bdc4199583b0a687e9e33311aedc924660
+"""Leak probes under real uvicorn (S1-T09 review). Usage: leak.py <envfile> [extra uvicorn args...]"""
+
+import json
+import sys
+import time
+
+from harness import Server, body_of, get, head_of, markers, raw
+
+envfile = sys.argv[1]
+extra = sys.argv[2:]
+kv = dict(
+    line.split("=", 1) for line in open(envfile).read().splitlines() if line and not line.startswith("#")
+)
+env = {
+    "PROBE_PG_HOST": kv["AEGIS_TEST_PG_HOST"],
+    "PROBE_PG_PW_FILE": kv["AEGIS_TEST_PG_APP_PASSWORD_FILE"],
+    "AEGIS_DATABASE_URL": f"postgresql+asyncpg://aegis_app@{kv['AEGIS_TEST_PG_HOST']}:5432/aegissoc",
+    "AEGIS_DATABASE_PASSWORD_FILE": kv["AEGIS_TEST_PG_APP_PASSWORD_FILE"],
+}
+
+routes = ["/p/boom", "/p/chain", "/p/pyd", "/p/stream", "/p/stdlib", "/p/task", "/p/unraisable",
+          "/p/warn", "/p/cancel", "/p/db", "/p/dbsa", "/p/boom?token=SYNTHMARK-query",
+          "/p/SYNTHMARK-path%0a%22fake%22"]
+with Server("probe_factory:build", extra_args=extra, env=env, name="leak" + ("-".join(extra) or "")) as srv:
+    for r in routes:
+        resp = get(srv.port, r, headers=[("X-Forwarded-For", "203.0.113.9")])
+        h = head_of(resp)
+        status = h.split("\r\n")[0]
+        hdrs = [l.split(":")[0].lower() for l in h.split("\r\n")[1:]]
+        b = body_of(resp)
+        print(f"{r:40s} {status:30s} rid={'x-request-id' in hdrs} cc={'cache-control' in hdrs} "
+              f"nosniff={'x-content-type-options' in hdrs} body_markers={markers(b.decode('latin-1'))} "
+              f"body={b[:160]!r}")
+    # websocket
+    import base64, os
+    key = base64.b64encode(os.urandom(16)).decode()
+    ws = raw(srv.port, (f"GET /p/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode(), timeout=2)
+    print(f"{'/p/ws':40s} {head_of(ws).splitlines()[0] if ws else '<none>'}")
+    time.sleep(0.5)
+rc = srv.p.returncode
+out, err = srv.logs()
+print("exit", rc)
+print("stdout lines", len(out.splitlines()), "stderr lines", len(err.splitlines()))
+print("markers in stdout:", markers(out))
+print("markers in stderr:", markers(err))
+nonjson = [l for l in out.splitlines() if l.strip() and not l.startswith("{")]
+print("non-JSON stdout lines:", len(nonjson))
+for l in nonjson[:20]:
+    print("  NJ|", l[:300])
+print("--- stdout lines containing a marker or 'Traceback' ---")
+for l in out.splitlines():
+    if "SYNTHMARK" in l or "Traceback" in l or "DETAIL" in l or "Failing row" in l:
+        print("  O|", l[:900])
+print("--- stderr (all) ---")
+for l in err.splitlines():
+    print("  E|", l[:400])
+print("--- stdout: all event names ---")
+for l in out.splitlines():
+    try:
+        d = json.loads(l)
+        print("  ev|", d.get("logger"), "|", str(d.get("event"))[:160], "|", {k: d[k] for k in d if k in ("error_type", "path", "response_started", "exception")} and {k: (str(d[k])[-120:]) for k in d if k in ("error_type", "path", "response_started", "exception")})
+    except Exception:
+        pass
+
+=== lifespan.py sha256=b200220bb7351e28c43eed96cd68a69520ad0f8ed2e22b366694e5c6b2fe07e1
+"""Lifespan / factory-load failure probes under real uvicorn (S1-T09 review)."""
+
+import json
+import time
+
+from harness import Server, get, markers
+
+M = "SYNTH" + "MARK"
+cases = [
+    ("startup-fail", "probe_factory:build_lifespan_fail", {}),
+    ("shutdown-fail", "probe_factory:build_shutdown_fail", {}),
+    # create_app without settings (not the production target): Settings() runs in the lifespan
+    ("create_app-nosettings-badsecret", "aegissoc.main:create_app",
+     {"AEGIS_ENV": "local", "AEGIS_DATABASE_PASSWORD_FILE": f"/nonexistent/{M}-path"}),
+    # production target, bad settings at factory load
+    ("served-bad-cidr", "aegissoc.main:create_served_app", {"AEGIS_TRUSTED_PROXY_CIDRS": f"10.0.0.0/8,{M}"}),
+    ("served-bad-secretpath", "aegissoc.main:create_served_app",
+     {"AEGIS_ENV": "local", "AEGIS_DATABASE_PASSWORD_FILE": f"/nonexistent/{M}-path"}),
+    ("served-bad-url", "aegissoc.main:create_served_app",
+     {"AEGIS_DATABASE_URL": f"postgresql+asyncpg://aegis_app:{M}-pw@h:5432/d"}),
+    ("served-extra-env", "aegissoc.main:create_served_app", {"AEGIS_SYNTHMARK_EXTRA": f"{M}-val"}),
+    ("served-mapped-cidr", "aegissoc.main:create_served_app", {"AEGIS_TRUSTED_PROXY_CIDRS": "::ffff:10.0.0.0/104"}),
+    ("served-zero-prefix", "aegissoc.main:create_served_app", {"AEGIS_TRUSTED_PROXY_CIDRS": "0.0.0.0/0"}),
+    ("served-ok-cidrs", "aegissoc.main:create_served_app", {"AEGIS_TRUSTED_PROXY_CIDRS": "172.20.0.0/16, 10.0.0.5 ,fd00::/8"}),
+]
+for name, target, env in cases:
+    srv = Server(target, extra_args=["--no-proxy-headers"], env=env, name="ls-" + name)
+    srv.__enter__()
+    if srv.p.poll() is None:
+        time.sleep(0.5)
+        try:
+            r = get(srv.port, "/api/v1/health/live")
+            print(f"[{name}] live -> {r.split(b'\r\n',1)[0]!r}")
+        except OSError as e:
+            print(f"[{name}] live -> {type(e).__name__}")
+    rc = srv.stop()
+    out, err = srv.logs()
+    nonjson = [l for l in out.splitlines() if l.strip() and not l.startswith("{")]
+    print(f"[{name}] exit={rc} stdout={len(out.splitlines())} stderr={len(err.splitlines())} "
+          f"non-json-stdout={len(nonjson)} markers_out={markers(out)} markers_err={markers(err)}")
+    for l in out.splitlines():
+        try:
+            d = json.loads(l)
+        except ValueError:
+            print("   NJ|", l[:300])
+            continue
+        if d.get("level") in ("error", "warning", "critical") or "settings" in str(d.get("event")):
+            ev = str(d.get("event"))
+            print("   O|", d.get("logger"), "|", ev[:120].replace("\n", "\\n"),
+                  ("... [event len %d, tail: %r]" % (len(ev), ev[-160:])) if len(ev) > 120 else "",
+                  "| errors=" + json.dumps(d["errors"]) if "errors" in d else "",
+                  "| exception-tail=" + repr(d["exception"][-80:]) if "exception" in d else "")
+    for l in err.splitlines()[:12]:
+        print("   E|", l[:300])
+
+=== proxy.py sha256=6010f16ade25e496b7c0713d217bf654b670c6aaf7347732d92fc6e9e9eaeb69
+"""XFF/XFP spoofing probes under real uvicorn (S1-T09 review). Peers emulated by source
+address on loopback: 127.0.0.2 = "edge" (trusted), 127.0.0.3 = attacker (untrusted)."""
+
+import json
+import time
+
+from harness import Server, body_of, get, head_of
+
+EDGE, ATT = "127.0.0.2", "127.0.0.3"
+M = "SYNTH" + "MARK"
+
+
+def probe(port, src, headers, host="127.0.0.1"):
+    r = get(port, "/p/client", headers=headers, host=host, src=src)
+    try:
+        d = json.loads(body_of(r))
+    except ValueError:
+        return head_of(r).splitlines()[0] if r else "<no response>"
+    return f"client={d['host']}:{d['port']} scheme={d['scheme']} seen(xff={d['xff_seen']!r}, xfp={d['xfp_seen']!r}, fwd={d['forwarded_seen']!r}, xri={d['real_ip_seen']!r})"
+
+
+def run(title, extra, env, cases, host="127.0.0.1"):
+    print(f"\n=== {title}  uvicorn args={extra} env={env}")
+    with Server("probe_factory:build", extra_args=extra, env=env, name="px-" + title, host=host) as srv:
+        time.sleep(0.3)
+        for label, src, hdrs in cases:
+            print(f"  [{label}] peer={src} hdrs={hdrs!r}\n      -> {probe(srv.port, src, hdrs, host='127.0.0.1')}")
+        time.sleep(0.3)
+    out, err = srv.logs()
+    acc = [json.loads(l) for l in out.splitlines() if l.startswith("{") and '"uvicorn.access"' in l]
+    ign = [json.loads(l) for l in out.splitlines() if l.startswith("{") and "proxy_header_ignored" in l]
+    print("  access lines (client as logged):", [a["event"].split(" - ")[0] for a in acc])
+    print("  proxy_header_ignored:", [{k: v for k, v in i.items() if k in ("reason", "hops")} for i in ign])
+    print("  marker in logs:", M in out or M in err, " stderr lines:", len(err.splitlines()))
+
+
+basic = [
+    ("attacker XFF", ATT, [("X-Forwarded-For", "198.51.100.7"), ("X-Forwarded-Proto", "https")]),
+    ("attacker Forwarded/X-Real-IP", ATT, [("Forwarded", "for=198.51.100.8;proto=https"), ("X-Real-IP", "198.51.100.9")]),
+    ("edge XFF", EDGE, [("X-Forwarded-For", "198.51.100.7"), ("X-Forwarded-Proto", "https")]),
+]
+# 1. Why --no-proxy-headers matters: uvicorn's own ProxyHeadersMiddleware, no app trust at all
+run("default-proxy-headers_no-app-trust", [], {}, basic)
+run("default-proxy-headers_FORWARDED_ALLOW_IPS=*", [], {"FORWARDED_ALLOW_IPS": "*"}, basic)
+run("default-proxy-headers_app-trusts-edge", [], {"AEGIS_TRUSTED_PROXY_CIDRS": EDGE, "FORWARDED_ALLOW_IPS": "*"}, basic)
+run("no-proxy-headers_FORWARDED_ALLOW_IPS=*_no-app-trust", ["--no-proxy-headers"], {"FORWARDED_ALLOW_IPS": "*"}, basic)
+
+# 2. The app's walk, production flags, edge trusted
+walk = [
+    ("edge appends to attacker junk", EDGE, [("X-Forwarded-For", f"{M}, 1.2.3.4:80, [::1], ,10.0.0.1, 198.51.100.7")]),
+    ("attacker spoof left of real hop", EDGE, [("X-Forwarded-For", "127.0.0.2, 198.51.100.66, 198.51.100.7")]),
+    ("attacker claims edge IP only", EDGE, [("X-Forwarded-For", "127.0.0.2")]),
+    ("trusted hops then client", EDGE, [("X-Forwarded-For", "198.51.100.7, 127.0.0.2, 127.0.0.2")]),
+    ("invalid rightmost", EDGE, [("X-Forwarded-For", f"198.51.100.7, {M}")]),
+    ("empty rightmost", EDGE, [("X-Forwarded-For", "198.51.100.7,")]),
+    ("port form", EDGE, [("X-Forwarded-For", "198.51.100.7:4444")]),
+    ("bracket v6", EDGE, [("X-Forwarded-For", "[2001:db8::1]")]),
+    ("zone id", EDGE, [("X-Forwarded-For", f"fe80::1%{M}")]),
+    ("v4-mapped", EDGE, [("X-Forwarded-For", "::ffff:198.51.100.7")]),
+    ("v4-mapped of edge", EDGE, [("X-Forwarded-For", "198.51.100.7, ::ffff:127.0.0.2")]),
+    ("leading zeros", EDGE, [("X-Forwarded-For", "198.051.100.007")]),
+    ("unknown", EDGE, [("X-Forwarded-For", "unknown")]),
+    ("tab/space padding", EDGE, [("X-Forwarded-For", " \t198.51.100.7\t ")]),
+    ("two XFF lines", EDGE, [("X-Forwarded-For", "198.51.100.1"), ("X-Forwarded-For", "198.51.100.2")]),
+    ("32 valid untrusted hops", EDGE, [("X-Forwarded-For", ",".join(["198.51.100.1"] * 32))]),
+    ("33 trusted hops", EDGE, [("X-Forwarded-For", ",".join(["127.0.0.2"] * 33))]),
+    ("32 trusted hops", EDGE, [("X-Forwarded-For", ",".join(["127.0.0.2"] * 32))]),
+    ("5000 hops (big header)", EDGE, [("X-Forwarded-For", ",".join(["198.51.100.1"] * 5000))]),
+    ("latin-1 bytes", EDGE, [("X-Forwarded-For", "198.51.100.7\xe9")]),
+    ("XFP HTTPS upper", EDGE, [("X-Forwarded-Proto", " HTTPS ")]),
+    ("XFP list", EDGE, [("X-Forwarded-Proto", "https, http")]),
+    ("XFP two lines", EDGE, [("X-Forwarded-Proto", "https"), ("X-Forwarded-Proto", "https")]),
+    ("XFP javascript", EDGE, [("X-Forwarded-Proto", "javascript")]),
+    ("XFP from attacker", ATT, [("X-Forwarded-Proto", "https")]),
+    ("XFP ok but XFF invalid", EDGE, [("X-Forwarded-For", "nope"), ("X-Forwarded-Proto", "https")]),
+    ("header-name case/underscore", ATT, [("x-forwarded-for", "198.51.100.7"), ("X_Forwarded_For", "198.51.100.8")]),
+    ("edge underscore variant", EDGE, [("X_Forwarded_For", "198.51.100.8")]),
+]
+run("prod-flags_edge-trusted", ["--no-proxy-headers"], {"AEGIS_TRUSTED_PROXY_CIDRS": f"{EDGE}/32"}, walk)
+
+# 3. IPv6 loopback peer (asyncio sets IPV6_V6ONLY on "::", so v4-mapped peers do not occur with uvicorn)
+import harness
+def probe6(port, src, headers, host="::1"):
+    return probe(port, src, headers, host="::1")
+print("\n=== v6 peer ::1 trusted")
+with Server("probe_factory:build", extra_args=["--no-proxy-headers"], env={"AEGIS_TRUSTED_PROXY_CIDRS": "::1/128"}, name="px-v6", host="::1") as srv:
+    for label, hdrs in [("v6 edge, v4 client", [("X-Forwarded-For", "198.51.100.7")]),
+                        ("v6 edge, v6 client", [("X-Forwarded-For", "2001:db8::7")]),
+                        ("v6 edge, mapped loopback claims", [("X-Forwarded-For", "198.51.100.7, ::ffff:127.0.0.1")])]:
+        print(f"  [{label}] -> {probe6(srv.port, None, hdrs)}")
+
+=== body.py sha256=152b621ffe8fa7bdaaf49e70f9c0275f75ff401bb51cd1b5399bff26952a739f
+"""Body-limit bypass probes under real uvicorn (S1-T09 review). Usage: body.py [--http h11|httptools]"""
+
+import json
+import socket
+import sys
+import time
+
+from harness import Server, body_of, head_of
+
+LIMIT = 1_048_576
+extra = ["--no-proxy-headers", *sys.argv[1:]]
+
+
+def conn(port, timeout=5):
+    s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    return s
+
+
+def recv_response(s, timeout=5):
+    s.settimeout(timeout)
+    buf = b""
+    try:
+        while b"\r\n\r\n" not in buf:
+            c = s.recv(65536)
+            if not c:
+                return buf or b"<closed>"
+            buf += c
+        h, rest = buf.split(b"\r\n\r\n", 1)
+        hl = h.decode("latin-1").lower()
+        if "content-length:" in hl:
+            n = int(hl.split("content-length:")[1].split("\r\n")[0])
+            while len(rest) < n:
+                c = s.recv(65536)
+                if not c:
+                    break
+                rest += c
+            return h + b"\r\n\r\n" + rest[:n]
+        if "transfer-encoding: chunked" in hl:
+            while not rest.endswith(b"0\r\n\r\n"):
+                c = s.recv(65536)
+                if not c:
+                    break
+                rest += c
+        return h + b"\r\n\r\n" + rest
+    except socket.timeout:
+        return buf + b"<<timeout>>"
+    except ConnectionResetError:
+        return buf + b"<<reset>>"
+
+
+def summary(resp):
+    if not resp or resp.startswith(b"<"):
+        return repr(resp[:60])
+    h = head_of(resp)
+    lines = h.split("\r\n")
+    names = {l.split(":")[0].lower(): l.split(":", 1)[1].strip() for l in lines[1:] if ":" in l}
+    b = body_of(resp)
+    slug = ""
+    try:
+        slug = json.loads(b).get("type", "").rsplit("/", 1)[-1] if b.startswith(b"{") else ""
+        if not slug:
+            slug = json.loads(b)
+    except ValueError:
+        pass
+    return (f"{lines[0]} ct={names.get('content-type')} rid={'x-request-id' in names} "
+            f"cc={names.get('cache-control')} nosniff={names.get('x-content-type-options')} "
+            f"conn={names.get('connection')} body={slug or b[:80]!r}")
+
+
+def still_alive(s):
+    try:
+        s.sendall(b"GET /p/client HTTP/1.1\r\nHost: x\r\n\r\n")
+        r = recv_response(s, timeout=3)
+        return summary(r)
+    except OSError as e:
+        return f"{type(e).__name__}"
+
+
+def chunked(n, size=65536):
+    out = b""
+    left = n
+    while left:
+        k = min(size, left)
+        out += f"{k:x}\r\n".encode() + b"a" * k + b"\r\n"
+        left -= k
+    return out + b"0\r\n\r\n"
+
+
+with Server("probe_factory:build", extra_args=extra, env={}, name="body" + "".join(sys.argv[1:])) as srv:
+    P = srv.port
+    print("server args", extra)
+    for path in ["/p/echo", "/p/json", "/p/streambody", "/p/swallow", "/api/v1/health/live"]:
+        for n in (LIMIT, LIMIT + 1):
+            # Content-Length declared
+            s = conn(P)
+            s.sendall(f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {n}\r\n\r\n".encode())
+            t0 = time.time()
+            if n > LIMIT:
+                r = recv_response(s, timeout=3)  # before any body byte is sent
+                print(f"CL={n:8d} {path:22s} (no body sent) {time.time()-t0:5.2f}s -> {summary(r)}")
+                print(f"     keep-alive follow-up without sending the body -> {still_alive(s)}")
+            else:
+                s.sendall(b"a" * n)
+                r = recv_response(s)
+                print(f"CL={n:8d} {path:22s} -> {summary(r)}")
+            s.close()
+            # chunked
+            s = conn(P)
+            s.sendall(f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n".encode())
+            try:
+                s.sendall(chunked(n))
+            except OSError as e:
+                print("   send error", type(e).__name__)
+            r = recv_response(s)
+            print(f"TE n={n:8d} {path:22s} -> {summary(r)}")
+            print(f"     keep-alive follow-up -> {still_alive(s)}")
+            s.close()
+
+    # Expect: 100-continue
+    for n in (10, LIMIT + 1):
+        s = conn(P)
+        s.sendall(f"POST /p/echo HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\nExpect: 100-continue\r\n\r\n".encode())
+        s.settimeout(2)
+        try:
+            first = s.recv(65536)
+        except socket.timeout:
+            first = b"<<timeout>>"
+        print(f"Expect 100-continue CL={n}: first bytes -> {first.split(b'\r\n')[0]!r}")
+        if first.startswith(b"HTTP/1.1 100"):
+            s.sendall(b"a" * n)
+            print("     after body ->", summary(recv_response(s)))
+        else:
+            print("     ->", summary(first))
+        s.close()
+
+    # Smuggling check: CL over limit, 413 sent, then the declared body (which looks like a request) is sent
+    s = conn(P)
+    n = LIMIT + 100
+    s.sendall(f"POST /p/echo HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n".encode())
+    r1 = recv_response(s, timeout=3)
+    inner = b"GET /p/client?smuggled=1 HTTP/1.1\r\nHost: x\r\n\r\n"
+    try:
+        s.sendall(inner + b"a" * (n - len(inner)))
+        s.sendall(b"GET /p/client?second=1 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+    except OSError as e:
+        print("   smuggle send error:", type(e).__name__)
+    rest = b""
+    s.settimeout(3)
+    try:
+        while True:
+            c = s.recv(65536)
+            if not c:
+                break
+            rest += c
+    except (socket.timeout, ConnectionResetError) as e:
+        rest += f"<<{type(e).__name__}>>".encode()
+    print(f"Smuggle probe: first -> {summary(r1)}; afterwards {rest.count(b'HTTP/1.1 ')} more responses, "
+          f"smuggled path answered: {b'smuggled' in rest}; tail={rest[-60:]!r}")
+    s.close()
+
+    # Content-Length variants
+    for cl_lines in (["Content-Length: -1"], ["Content-Length: +1048577"], ["Content-Length: 1_048_577"],
+                     ["Content-Length: 5", "Content-Length: 1048577"], ["Content-Length: 1048577", "Content-Length: 5"],
+                     ["Content-Length: 01048577"], ["Content-Length: 5", "Transfer-Encoding: chunked"]):
+        s = conn(P)
+        hdr = "\r\n".join(cl_lines)
+        s.sendall(f"POST /p/echo HTTP/1.1\r\nHost: x\r\n{hdr}\r\n\r\n".encode() + b"aaaaa")
+        print(f"CL variant {cl_lines} -> {summary(recv_response(s, timeout=3))}")
+        s.close()
+
+    # Lying Content-Length: CL small, body huge -> app only sees CL bytes
+    s = conn(P)
+    s.sendall(b"POST /p/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\n" + b"a" * (2 * LIMIT))
+    print("CL=10 with 2 MiB sent ->", summary(recv_response(s)))
+    s.close()
+
+    # Slow body: CL 100, 10 bytes then silence; how long does uvicorn wait?
+    s = conn(P, timeout=20)
+    s.sendall(b"POST /p/echo HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n" + b"a" * 10)
+    t0 = time.time()
+    r = recv_response(s, timeout=12)
+    print(f"Slow body (10/100 bytes, then idle): after {time.time()-t0:.1f}s -> {summary(r) if not r.endswith(b'>>') else r[-20:]!r}")
+    s.close()
+
+    # Chunked, slowly growing past the limit in tiny chunks
+    s = conn(P)
+    s.sendall(b"POST /p/echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n")
+    sent = 0
+    try:
+        while sent <= LIMIT + 10:
+            s.sendall(b"400\r\n" + b"b" * 1024 + b"\r\n")
+            sent += 1024
+    except OSError as e:
+        print("   tiny-chunk send stopped:", type(e).__name__, "after", sent)
+    print(f"Chunked 1 KiB chunks to {sent} bytes ->", summary(recv_response(s)))
+    s.close()
+
+    # bodyless and normal responses carry headers
+    for path in ["/p/nocontent", "/p/headers", "/nope", "/api/v1/health/live"]:
+        s = conn(P)
+        s.sendall(f"GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".encode())
+        r = recv_response(s)
+        print(f"GET {path:22s} -> {summary(r)} raw-headers={[l for l in head_of(r).split(chr(13)+chr(10)) if l.lower().startswith(('cache-control','x-content-type'))]}")
+        s.close()
+    s = conn(P)
+    s.sendall(b"HEAD /api/v1/health/live HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+    print("HEAD live ->", summary(recv_response(s)))
+    s.close()
+    s = conn(P)
+    s.sendall(b"OPTIONS /api/v1/health/live HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+    print("OPTIONS live ->", summary(recv_response(s)))
+    s.close()
+    time.sleep(0.3)
+
+out, err = srv.logs()
+print("exit", srv.p.returncode, "stderr lines", len(err.splitlines()))
+evs = {}
+for l in out.splitlines():
+    try:
+        d = json.loads(l)
+    except ValueError:
+        print("NJ|", l[:200]); continue
+    k = (d.get("logger"), str(d.get("event")).split(" - ")[-1][:60] if d.get("logger") == "uvicorn.access" else str(d.get("event"))[:60])
+    evs[k] = evs.get(k, 0) + 1
+for k, v in sorted(evs.items(), key=lambda x: str(x)):
+    print(f"  log x{v}: {k}")
+for l in err.splitlines()[:10]:
+    print("E|", l[:200])
+
+=== guard.py sha256=36c7fac210f85eab22ac0ab596b10a5b30b00de80654ca3e785115eb2a67a013
+"""In-process probes of the real middleware stack (S1-T09 review): cancellation, double start,
+guard-generated 500 headers, lifespan message passthrough. Not product code."""
+
+import asyncio
+import io
+import json
+
+from fastapi import Request
+from fastapi.responses import StreamingResponse
+
+from aegissoc.core.error_guard import UnhandledErrorGuard
+from aegissoc.core.logging import configure_logging
+from aegissoc.main import create_app
+from aegissoc.observability.health import HealthChecks
+
+M = "SYNTH" + "MARK"
+buf = io.StringIO()
+configure_logging(stream=buf)
+
+
+def scope(path, method="GET", headers=()):
+    return {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method,
+            "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
+            "root_path": "", "headers": list(headers), "client": ("127.0.0.1", 1), "server": ("x", 80)}
+
+
+async def call(app, sc, body=b"", disconnect_after=False, send_raises_after=None):
+    sent = []
+    msgs = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def receive():
+        if msgs:
+            return msgs.pop(0)
+        await asyncio.sleep(3600)
+
+    async def send(m):
+        if send_raises_after is not None and len(sent) >= send_raises_after:
+            raise OSError("client gone")
+        sent.append(m)
+
+    exc = None
+    try:
+        await app(sc, receive, send)
+    except BaseException as e:  # noqa: BLE001
+        exc = e
+    return sent, exc
+
+
+def starts(sent):
+    return [m for m in sent if m["type"] == "http.response.start"]
+
+
+def hdrs(m):
+    return {k.decode(): v.decode() for k, v in m.get("headers", [])}
+
+
+async def main():
+    app = create_app(health_checks=HealthChecks({}))
+
+    @app.get("/cancel")
+    async def cancel():
+        raise asyncio.CancelledError()
+
+    @app.get("/slow")
+    async def slow():
+        await asyncio.sleep(10)
+
+    @app.get("/stream")
+    async def stream():
+        async def gen():
+            yield b"a"
+            raise RuntimeError(M + "-stream")
+        return StreamingResponse(gen())
+
+    @app.get("/streamcancel")
+    async def streamcancel():
+        async def gen():
+            yield b"a"
+            raise asyncio.CancelledError()
+        return StreamingResponse(gen())
+
+    @app.get("/boom")
+    async def boom():
+        raise RuntimeError(M + "-boom")
+
+    @app.get("/eg")
+    async def eg():
+        raise BaseExceptionGroup("g", [asyncio.CancelledError()])
+
+    @app.get("/eg2")
+    async def eg2():
+        raise ExceptionGroup("g", [ValueError(M + "-eg")])
+
+    # 1 CancelledError raised by a handler
+    sent, exc = await call(app, scope("/cancel"))
+    print("1 handler raises CancelledError: escaped =", type(exc).__name__, "| starts =", [s["status"] for s in starts(sent)])
+
+    # 2 real task cancellation in a handler
+    t = asyncio.create_task(call(app, scope("/slow")))
+    await asyncio.sleep(0.05)
+    t.cancel()
+    try:
+        await t
+        r = t.result(); print("2 real cancellation: CancelledError reached the caller through the stack:", type(r[1]).__name__, "| starts =", len(starts(r[0])))
+    except asyncio.CancelledError:
+        print("2 real cancellation: task cancelled = True (guard did not swallow it)")
+
+    # 3 failure after response start (stream)
+    sent, exc = await call(app, scope("/stream"))
+    print("3 mid-stream failure: escaped =", type(exc).__name__ if exc else None, "| starts =", [s["status"] for s in starts(sent)],
+          "| last body more_body =", [m.get("more_body") for m in sent if m["type"] == "http.response.body"])
+
+    # 3b cancellation mid-stream
+    sent, exc = await call(app, scope("/streamcancel"))
+    print("3b mid-stream CancelledError: escaped =", type(exc).__name__ if exc else None, "| starts =", len(starts(sent)))
+
+    # 4 send raises after the start (client gone)
+    sent, exc = await call(app, scope("/boom"), send_raises_after=1)
+    print("4 send raises after start on a 500: escaped =", type(exc).__name__ if exc else None, "| starts =", len(starts(sent)))
+    sent, exc = await call(app, scope("/boom"), send_raises_after=0)
+    print("4b send raises at the first start: escaped =", type(exc).__name__ if exc else None, "| starts =", len(starts(sent)))
+
+    # 5 groups
+    sent, exc = await call(app, scope("/eg"))
+    print("5 BaseExceptionGroup(CancelledError): escaped =", type(exc).__name__ if exc else None)
+    sent, exc = await call(app, scope("/eg2"))
+    print("5b ExceptionGroup(ValueError): escaped =", type(exc).__name__ if exc else None, "| starts =", [s["status"] for s in starts(sent)])
+
+    # 6 guard's own 500: the app's 500 handler itself fails, so ServerErrorMiddleware never sends
+    from starlette.middleware.errors import ServerErrorMiddleware  # noqa: F401
+
+    app2 = create_app(health_checks=HealthChecks({}))
+
+    async def broken_handler(request: Request, exc: Exception):
+        raise KeyError(M + "-handler")
+
+    app2.add_exception_handler(Exception, broken_handler)
+
+    @app2.get("/boom")
+    async def boom2():
+        raise RuntimeError(M + "-boom2")
+
+    sent, exc = await call(app2, scope("/boom", headers=[(b"x-request-id", b"abcdefgh-1234")]))
+    st = starts(sent)
+    print("6 guard-rendered 500: escaped =", type(exc).__name__ if exc else None, "| starts =", [s["status"] for s in st],
+          "| headers =", {k: v for k, v in hdrs(st[0]).items()} if st else None,
+          "| body =", [m.get("body", b"")[:200] for m in sent if m["type"] == "http.response.body"])
+
+    # 7 guard directly: inner app sends start then raises -> no second start
+    async def inner(sc, rc, sd):
+        await sd({"type": "http.response.start", "status": 200, "headers": []})
+        raise RuntimeError(M + "-inner")
+
+    sent, exc = await call(UnhandledErrorGuard(inner), scope("/x"))
+    print("7 guard, start then raise: escaped =", type(exc).__name__ if exc else None, "| starts =", len(starts(sent)))
+
+    # 8 lifespan scope passes through untouched: the failed message keeps the traceback text
+    app3 = create_app(health_checks=HealthChecks({}))
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def ls(a):
+        raise RuntimeError(M + "-lifespan")
+        yield
+
+    app3.router.lifespan_context = ls
+    out = []
+    q = [{"type": "lifespan.startup"}]
+
+    async def lrecv():
+        return q.pop(0) if q else (await asyncio.sleep(3600))
+
+    async def lsend(m):
+        out.append(m)
+
+    try:
+        await app3({"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}}, lrecv, lsend)
+    except BaseException as e:  # noqa: BLE001
+        print("8 lifespan app raised:", type(e).__name__)
+    print("8 lifespan message to server:", [(m["type"], (M in m.get("message", "")), len(m.get("message", ""))) for m in out])
+
+    await asyncio.sleep(0)
+    logs = buf.getvalue()
+    print("\nlog lines:", len(logs.splitlines()), "| marker in log buffer:", M in logs)
+    for line in logs.splitlines():
+        d = json.loads(line)
+        print("  log|", d.get("event"), d.get("error_type"), d.get("path"), d.get("response_started"))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+
+=== guard2.py sha256=a03c7462502608ef15ebc0e1c95e68077d277fe928255dfd48a3c8409f4b474d
+"""Real task cancellation while a response is streaming (S1-T09 review)."""
+import asyncio
+from fastapi.responses import StreamingResponse
+from aegissoc.core.logging import configure_logging
+from aegissoc.main import create_app
+from aegissoc.observability.health import HealthChecks
+from guard import scope
+configure_logging()
+
+async def main():
+    app = create_app(health_checks=HealthChecks({}))
+
+    @app.get("/slowstream")
+    async def slowstream():
+        async def gen():
+            yield b"a"
+            await asyncio.sleep(10)
+            yield b"b"
+        return StreamingResponse(gen())
+
+    sent = []
+    async def receive():
+        await asyncio.sleep(3600)
+    async def send(m):
+        sent.append(m)
+    t = asyncio.create_task(app(scope("/slowstream"), receive, send))
+    await asyncio.sleep(0.1)
+    t.cancel()
+    try:
+        await t
+        print("2b cancel mid-stream: task finished normally (cancellation swallowed!)", [m["type"] for m in sent])
+    except asyncio.CancelledError:
+        print("2b cancel mid-stream: CancelledError propagated; messages:", [m["type"] for m in sent])
+asyncio.run(main())
+
+=== wsquery.py sha256=67f3b091820f492aac958d78e5e64830b3d885f1de7e9a4a09fe27d197fb3605
+"""Query strings in uvicorn lines that --no-access-log does not silence (S1-T09 review)."""
+
+import base64
+import json
+import os
+import time
+
+from harness import Server, get, head_of, markers, raw
+
+M = "SYNTH" + "MARK"
+
+
+def ws(port, path):
+    key = base64.b64encode(os.urandom(16)).decode()
+    r = raw(port, (f"GET {path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode(), timeout=2)
+    return head_of(r).splitlines()[0] if r else "<none>"
+
+
+for extra in (["--no-proxy-headers"], ["--no-proxy-headers", "--no-access-log"],
+              ["--no-proxy-headers", "--no-access-log", "--ws", "none"]):
+    with Server("probe_factory:build", extra_args=extra, env={}, name="wsq" + "".join(extra)) as srv:
+        a = ws(srv.port, f"/p/ws?token={M}-wsroute")
+        b = ws(srv.port, f"/nows?token={M}-wsmissing")
+        c = head_of(get(srv.port, f"/api/v1/health/live?token={M}-http")).splitlines()[0]
+        time.sleep(0.5)
+    out, err = srv.logs()
+    print(f"\n=== uvicorn {extra}")
+    print(f"  ws existing route -> {a}; ws missing route -> {b}; http -> {c}")
+    print("  markers in stdout:", markers(out), "stderr:", markers(err))
+    for l in out.splitlines():
+        if M in l:
+            d = json.loads(l)
+            print("   |", d.get("logger"), d.get("level"), "|", d.get("event"))
+
+=== redact.py sha256=675dda797a32a5da3d4a95f85736701134c9c7cadc62fcbc0e210011917f2ac2
+"""structlog redaction under real uvicorn with the production factory (S1-T05-SEC-02 re-check)."""
+import json, time
+from harness import Server, get, markers
+import harness
+harness.TOOLS = harness.TOOLS  # probe routes come from the project's own test factory below
+srv = Server("served_app_factory:build", extra_args=["--no-proxy-headers"], name="redact")
+srv.cmd[srv.cmd.index("--app-dir") + 1] = str(harness.API / "tests" / "integration")
+with srv:
+    print(get(srv.port, "/__test/log").split(b"\r\n")[0])
+    time.sleep(0.3)
+out, err = srv.logs()
+lines = out.splitlines()
+print("stdout lines", len(lines), "all JSON:", all(l.startswith("{") and json.loads(l) is not None for l in lines if l.strip()), "stderr lines", len(err.splitlines()))
+print("markers stdout:", markers(out), "stderr:", markers(err))
+for l in lines:
+    if "synthetic login attempt" in l:
+        print(" |", l)
+
+=== control.py sha256=976bb16958ce26c257e7ea07927c609f2191b7844ca78828fb3088a4ad3cea77
+"""Control run (S1-T09 review): the app at a2e75b7 (before S1-T09) under real uvicorn, same
+probes as the fixed tree, to show the carried findings reproduce without the fix.
+Usage: control.py <envfile> <control-src> <copy-api-dir>. Not product code."""
+
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+envfile, control_src, api = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+here = Path(__file__).resolve().parent
+out_dir = here.parent / "out"
+kv = dict(l.split("=", 1) for l in open(envfile).read().splitlines() if l and not l.startswith("#"))
+FACTORY = '''
+from fastapi import FastAPI
+from pydantic import BaseModel
+from aegissoc.core.logging import get_logger
+from aegissoc.main import create_app
+from aegissoc.observability.health import HealthChecks
+M = "SYNTH" + "MARK"
+class Strict(BaseModel):
+    n: int
+def build() -> FastAPI:
+    app = create_app(health_checks=HealthChecks({}))
+    @app.get("/p/boom")
+    async def boom():
+        raise RuntimeError(M + "-boom")
+    @app.get("/p/pyd")
+    async def pyd():
+        Strict.model_validate({"n": M + "-pydinput"})
+    @app.get("/p/log")
+    async def log():
+        get_logger("x").warning("attempt", password=M + "-pw")
+        return {}
+    @app.get("/p/dbsa")
+    async def dbsa():
+        from sqlalchemy import text
+        from aegissoc.core.config import Settings
+        from aegissoc.core.db import build_engine
+        engine = build_engine(Settings())
+        try:
+            async with engine.begin() as c:
+                await c.execute(text("INSERT INTO users (id, username, display_name, password_hash, role,"
+                    " password_changed_at) VALUES (gen_random_uuid(), :u, 'x', :h, 'viewer', now())"),
+                    {"u": M + "-bad user!", "h": M + "-sahash"})
+        finally:
+            await engine.dispose()
+    return app
+'''
+(here / "control_factory.py").write_text(FACTORY)
+
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/tmp"), "AEGIS_ENV": "ci",
+       "PYTHONPATH": f"{control_src}:{here}",
+       "AEGIS_DATABASE_URL": f"postgresql+asyncpg://aegis_app@{kv['AEGIS_TEST_PG_HOST']}:5432/aegissoc",
+       "AEGIS_DATABASE_PASSWORD_FILE": kv["AEGIS_TEST_PG_APP_PASSWORD_FILE"]}
+fo, fe = open(out_dir / "control.stdout", "wb"), open(out_dir / "control.stderr", "wb")
+p = subprocess.Popen([str(api / ".venv/bin/python"), "-m", "uvicorn", "control_factory:build", "--factory",
+                      "--port", str(port), "--no-proxy-headers", "--lifespan", "on"],
+                     cwd=str(here), env=env, stdout=fo, stderr=fe)
+for _ in range(100):
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+        break
+    except OSError:
+        time.sleep(0.1)
+for r in ["/p/boom", "/p/pyd", "/p/log", "/p/dbsa", "/p/boom?token=SYNTHMARK-query"]:
+    try:
+        code = urllib.request.urlopen(f"http://127.0.0.1:{port}{r}").status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    print(r, code)
+time.sleep(0.5)
+p.send_signal(signal.SIGTERM)
+p.wait(10)
+fo.close(); fe.close()
+o = (out_dir / "control.stdout").read_text(errors="replace")
+e = (out_dir / "control.stderr").read_text(errors="replace")
+print("control imports aegissoc from:", control_src, "(PYTHONPATH precedes the editable install)")
+print("stdout lines", len(o.splitlines()), "stderr lines", len(e.splitlines()))
+for m in ["boom", "pydinput", "pw", "sahash", "bad user", "query"]:
+    print(f"  SYNTHMARK-{m}: stdout={o.count('SYNTHMARK-' + m)} stderr={e.count('SYNTHMARK-' + m)}")
+print("  'Failing row contains' in stderr:", e.count("Failing row contains"))
+for l in (o + e).splitlines():
+    if re.search(r"SYNTHMARK-(sahash|pw|pydinput)|Failing row|^RuntimeError", l):
+        print("   |", l[:260])

@@ -1,0 +1,8 @@
+# a7614f4 2026-11-22T21:41:53Z fresh disposable DB (make test-db-up), PG 16.16
+$ uv run pytest <repo>/qa/api/db_s1t04 -c pyproject.toml --rootdir <qa> -p no:cacheprovider -q --no-cov --junitxml=qa-db-s1t04-junit.xml -rA(summary x/XFAIL)
+xORDER function ['commit', 'response.start']
+=========================== short test summary info ============================
+XFAIL ../../../../../../../../home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/qa/api/db_s1t04/test_qa_db_py.py::test_commit_happens_before_the_response_is_sent - QA-S1T04-008: commit runs after the response is sent (FastAPI 0.165 default
+XFAIL ../../../../../../../../home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/qa/api/db_s1t04/test_qa_immutability.py::test_app_cannot_choose_audit_ids - QA-S1T04-003: OVERRIDING SYSTEM VALUE lets aegis_app pick ids
+223 passed, 2 xfailed in 44.91s
+exit 0

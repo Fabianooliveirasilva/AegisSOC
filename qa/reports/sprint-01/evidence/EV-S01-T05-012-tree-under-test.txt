@@ -1,0 +1,24 @@
+# tree under test: HEAD e3513968b8cbcc1c11f2eba1bfbfab6829350574 + uncommitted S1-T05 working tree, sha256 at 2026-11-26T02:00:01Z
+ M apps/api/src/aegissoc/core/errors.py
+ M apps/api/src/aegissoc/main.py
+ M apps/api/src/aegissoc/observability/health.py
+ M apps/api/tests/unit/core/test_core_errors.py
+ M docs/DECISIONS.md
+ M docs/sprints/SPRINT_01.md
+?? apps/api/tests/integration/test_health.py
+?? apps/api/tests/unit/observability/
+0f6d591c20200f8ad9286b8dce404176c3fe139e378abc1e5c494cfdb70b56ca  apps/api/src/aegissoc/core/errors.py
+edf5c858b467056c3e4bee45bef26cf6657ea70d581c2335b59ce0084686e76c  apps/api/src/aegissoc/main.py
+94bdb9e803fa8b5be2bfbb517e9f8dfabd903c3a36709ee02de1c029a7dec5ba  apps/api/src/aegissoc/observability/health.py
+f17971071a55a4d0493f8bcc92fab56ca678a4197a2252e02cacd322ad2d5e45  apps/api/tests/unit/core/test_core_errors.py
+5ff56d5f3d47ef1db22f78e13e7c6d428120fadce7d35e4eab57c8939a574598  apps/api/tests/integration/test_health.py
+3edb7719c66d6af315a0a4cc2fca300e4127d8761855fa0a6d08b1a57a512cdd  apps/api/tests/unit/observability/test_observability_health.py
+# scratch copy equality (Makefile/compose/test_health differ by the project-name sed only):
+same apps/api/src/aegissoc/core/errors.py
+same apps/api/src/aegissoc/main.py
+same apps/api/src/aegissoc/observability/health.py
+ apps/api/src/aegissoc/core/errors.py          |  40 +++++-
+ apps/api/src/aegissoc/main.py                 |  43 ++++++-
+ apps/api/src/aegissoc/observability/health.py | 178 +++++++++++++++++++++++++-
+ apps/api/tests/unit/core/test_core_errors.py  |  65 ++++++++++
+ 4 files changed, 321 insertions(+), 5 deletions(-)

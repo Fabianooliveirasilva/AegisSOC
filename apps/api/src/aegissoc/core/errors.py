@@ -7,9 +7,12 @@
   value (Pydantic's ``input``/``ctx`` are dropped), so secrets sent in a bad request are
   not reflected (SR-18).
 - A 500 never includes a stack trace, exception message or class name. The server log gets
-  the exception class and the request id, not the message.
+  the exception class and the request id, not the message. ``core.error_guard`` stops
+  Starlette's re-raise from reaching the server's traceback logging, and ``configure_logging``
+  keeps the message out of the application log (SR-18).
 """
 
+from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from fastapi import FastAPI, Request
@@ -124,6 +127,7 @@ def _problem_response(
     detail: str,
     errors: list[FieldError] | None = None,
     headers: dict[str, str] | None = None,
+    extensions: Mapping[str, object] | None = None,
 ) -> JSONResponse:
     request_id = _request_id(request)
     problem = ProblemDetail(
@@ -135,13 +139,40 @@ def _problem_response(
         request_id=request_id,
         errors=errors,
     )
-    response_headers = {**(headers or {}), "X-Request-ID": request_id}
+    body: dict[str, Any] = problem.model_dump(exclude_none=True)
+    if extensions:
+        # RFC 9457 extension members. They are merged after validation and may never replace
+        # a standard member; a collision is a programming error, so fail loudly.
+        reserved = sorted(set(extensions) & set(ProblemDetail.model_fields))
+        if reserved:
+            raise ValueError(f"extension members collide with standard members: {reserved}")
+        body.update(extensions)
+    # Framing headers are ours alone, whatever their case: a caller-supplied Content-Type would
+    # change how a browser renders the body, and a second X-Request-ID would be ambiguous.
+    response_headers = _without_owned(headers)
+    response_headers["X-Request-ID"] = request_id
     return JSONResponse(
-        problem.model_dump(exclude_none=True),
+        body,
         status_code=status,
         media_type=PROBLEM_MEDIA_TYPE,
         headers=response_headers,
     )
+
+
+_OWNED_HEADERS = frozenset({"content-type", "content-length", "x-request-id"})
+
+
+def _is_owned(name: str) -> bool:
+    return name.strip().lower() in _OWNED_HEADERS
+
+
+def _without_owned(headers: Mapping[str, str] | None) -> dict[str, str]:
+    """Caller headers minus the framing headers we own.
+
+    A name is judged after ``strip().lower()``, so `` Content-Type`` cannot slip through. A name
+    with surrounding whitespace is not a valid header name at all and is dropped as well.
+    """
+    return {k: v for k, v in (headers or {}).items() if not _is_owned(k) and k == k.strip()}
 
 
 def _slug_and_title(status: int) -> tuple[str, str]:
@@ -151,15 +182,72 @@ def _slug_and_title(status: int) -> tuple[str, str]:
     return _STATUS_PROBLEMS[400] if status < 500 else _STATUS_PROBLEMS[500]
 
 
+def problem_response(
+    request: Request,
+    *,
+    status: int,
+    detail: str | None = None,
+    extensions: Mapping[str, object] | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    """Build a problem+json response from a route (same shape and headers as the handlers).
+
+    ``type`` and ``title`` come from ``status`` (API_SPECIFICATION section 1.3), ``detail``
+    defaults to the title, ``request_id`` and ``X-Request-ID`` come from the request.
+    ``extensions`` adds RFC 9457 extension members; a key equal to a standard member
+    (``type``, ``title``, ``status``, ``detail``, ``instance``, ``request_id``, ``errors``)
+    raises ``ValueError``. Callers must not put secrets or exception text in either field.
+
+    ``status`` must be 400-599 and ``headers`` must not contain ``Content-Type``,
+    ``Content-Length`` or ``X-Request-ID`` (any case); otherwise ``ValueError``. (The exception
+    handlers drop such headers silently instead, since ``HTTPException`` headers come from
+    arbitrary code.)
+    """
+    if not 400 <= status <= 599:
+        raise ValueError("problem_response is for 4xx/5xx statuses only")
+    owned = sorted(k for k in (headers or {}) if _is_owned(k))
+    if owned:
+        raise ValueError(f"headers {owned} are set by the error model and cannot be overridden")
+    slug, title = _slug_and_title(status)
+    return _problem_response(
+        request,
+        status=status,
+        slug=slug,
+        title=title,
+        detail=detail or title,
+        headers=headers,
+        extensions=extensions,
+    )
+
+
 _BODYLESS_STATUSES = frozenset({204, 205, 304})
 
 
 async def _handle_http_exception(request: Request, exc: Exception) -> Response:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
-    if exc.status_code in _BODYLESS_STATUSES or exc.status_code < 200:
-        # These statuses must not carry a body, so no problem document.
-        headers = {**(exc.headers or {}), "X-Request-ID": _request_id(request)}
+    if exc.status_code < 200:
+        # An HTTPException can never produce a final 1xx response (a 1xx is interim; the server
+        # would send a malformed or hanging reply). It is a programming error: generic 500.
+        _log.error(
+            "http_exception_invalid_status",
+            status=exc.status_code,
+            path=request.url.path,
+            request_id=_request_id(request),
+        )
+        slug, title = _STATUS_PROBLEMS[500]
+        return _problem_response(
+            request,
+            status=500,
+            slug=slug,
+            title=title,
+            detail="An internal error occurred.",
+        )
+    if exc.status_code in _BODYLESS_STATUSES:
+        # These statuses must not carry a body, so no problem document. Same header filter as
+        # the problem path: the request id and framing headers are ours.
+        headers = _without_owned(exc.headers)
+        headers["X-Request-ID"] = _request_id(request)
         return Response(status_code=exc.status_code, headers=headers)
     slug, title = _slug_and_title(exc.status_code)
     detail = exc.detail if isinstance(exc.detail, str) and exc.detail else title

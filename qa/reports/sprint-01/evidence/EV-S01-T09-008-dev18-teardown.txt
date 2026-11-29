@@ -1,0 +1,9 @@
+$ docker ps -a / volume ls / network ls filtered on dev18
+2026-11-27T22:49:06Z
+HEAD 35496073304a1650c1ac9775b765ef282b540c68
+containers:
+volumes:
+networks:
+(empty lists above = gone)
+xdg dir contents:
+.aegissoc-dev18.lock

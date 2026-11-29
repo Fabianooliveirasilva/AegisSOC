@@ -1,0 +1,19 @@
+# Gitleaks on the diff range, the branch and a clean export
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+# Gitleaks v8.30.1 (pinned digest), --network none, repo mounted read-only. 2026-11-26T00:05:41Z
+$ gitleaks git /repo --log-opts=504116f..413fea6 --redact --no-banner
+12:05AM INF 2 commits scanned.
+12:05AM INF scanned ~19149 bytes (19.15 KB) in 61.1ms
+12:05AM INF no leaks found
+exit=0
+$ gitleaks git /repo --log-opts=main..413fea6 --redact --no-banner
+12:05AM INF 16 commits scanned.
+12:05AM INF scanned ~136737 bytes (136.74 KB) in 111ms
+12:05AM INF no leaks found
+exit=0
+$ gitleaks dir /src (clean git archive 413fea6) --redact
+12:05AM INF scanned ~1601231 bytes (1.60 MB) in 579ms
+12:05AM INF no leaks found
+exit=0

@@ -1,0 +1,12 @@
+# EV-S01-T05-038 P8: structlog output without configure_logging (what the uvicorn-run app does today) vs with it
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+$ python -I -c "get_logger(...).error(event, path=<newline payload>, password=<marker>)"  (default config)
+2026-11-25 22:31:13 [error    ] unhandled_exception            [probe] password=SYNTHETIC-MARKER path='/a\n2026-11-25 [error    ] forged_line'
+
+$ same after configure_logging()
+{"logger_name": "probe", "path": "/a\n2026-11-25 [error    ] forged_line", "event": "unhandled_exception", "level": "error", "timestamp": "2026-11-26T01:31:13.505701Z"}
+
+$ grep -rn configure_logging src
+src/aegissoc/core/logging.py:127:def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None:
+src/aegissoc/core/logging.py:152:    logger would ignore a later ``configure_logging()`` (and skip redaction).

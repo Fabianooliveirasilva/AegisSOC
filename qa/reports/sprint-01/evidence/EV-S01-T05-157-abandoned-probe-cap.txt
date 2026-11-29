@@ -1,0 +1,20 @@
+# EV-S01-T05-157 Abandoned-probe cap, fds and aclose bounds (real HealthChecks / ReadinessResources in-process)
+# Security re-verification 2 of S1-T05 (2026-11-26), HEAD e351396 + uncommitted S1-T05 change (fix round 2), review copy in session scratchpad (<scratchpad>/sec16), compose project aegissoc-sec16, private XDG_RUNTIME_DIR, real uvicorn 0.54.0 on 127.0.0.1. Synthetic data only.
+# Repeated identical warning lines are collapsed with counts; the summary lines are verbatim.
+
+A non-cooperative check: 30 rounds x 200 callers (1/4 cancelled): worst round 1003 ms, max abandoned 1, abandoned now 1, tasks alive 2, fds 7
+A: max concurrent invocations of the stuck check = 1 (cap: 1)
+A: after 3.2 s the stuck probe finished: abandoned 0, running 0
+A: next round -> {'stuck': 'fail', 'ok': 'ok'}
+B: baseline fds 7 result {'postgres': 'ok', 'redis': 'ok'}
+B paused Postgres, real asyncpg probe: 40 rounds x 100 callers (1/4 cancelled): worst round 806 ms, max abandoned 0, abandoned now 0, tasks alive 1, fds 8
+B: sockets to :5432 from this pid now: 0
+B: aclose() with a probe in flight on a frozen peer took 2 ms; run() caller got cancelled
+B: 1 s after aclose: fds 7, tasks alive 1
+C: aclose(0.5) with the inflight round on a non-cooperative probe took 0 ms, abandoned 1
+C: caller of the cancelled round got CancelledError
+
+--- warning lines emitted (collapsed)
+     40 check=postgres error_class=TimeoutError
+     29 check=stuck error_class=ProbeStuck
+      2 check=stuck error_class=TimeoutError

@@ -1,0 +1,1341 @@
+........................................................................ [  9%]
+.........FFFFFFF.FFFFF.................................................. [ 18%]
+........................................................................ [ 27%]
+........................................................................ [ 37%]
+.........................................................FFFFFFFFFFFFFFF [ 46%]
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF............................ [ 55%]
+........................................................................ [ 64%]
+........................................................................ [ 74%]
+........................................................................ [ 83%]
+........................................................................ [ 92%]
+.........................................................                [100%]
+=================================== FAILURES ===================================
+_____________ test_lock_failure_does_not_tear_down_and_is_reported _____________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc19da0>
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_lock_failure_does_not_tear_down_and_is_reported(cyc) -> None:
+        rc, _, err, log, left = cyc(FAKE_UP_RC="1", FAKE_UP_MESSAGE=LOCK_LINE)
+        assert rc != 0
+        assert "DOWNDONE" not in log and "test-db-down" not in log
+>       assert SKIP_MSG in err
+E       AssertionError: assert 'another run holds the lock; not tearing its stack down' in 'test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp\nmake: *** [Makefile:140: test-db-migrate-cycle] Error 1\n'
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:73: AssertionError
+____________ test_other_failure_still_tears_down_and_relays_stderr _____________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc41620>
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_other_failure_still_tears_down_and_relays_stderr(cyc) -> None:
+        rc, _, err, log, left = cyc(FAKE_UP_RC="1", FAKE_UP_MESSAGE="compose: boom")
+>       assert rc != 0 and log.count("DOWNDONE") == 1
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:81: AssertionError
+_ test_near_miss_messages_do_not_suppress_teardown[compose: failed to run container] _
+
+cyc = <function cyc.<locals>.run at 0x764a0cc41940>
+msg = 'compose: failed to run container'
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("msg", [
+        "compose: failed to run container",
+        "another make test-db-* run is in progress",  # near miss: no '(lock held)'
+        "test-db: lock held",
+        "the run is in progress (not locked)",
+    ])
+    def test_near_miss_messages_do_not_suppress_teardown(cyc, msg: str) -> None:
+        rc, _, err, log, _ = cyc(FAKE_UP_RC="1", FAKE_UP_MESSAGE=msg)
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and SKIP_MSG not in err
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:94: AssertionError
+_ test_near_miss_messages_do_not_suppress_teardown[another make test-db-* run is in progress] _
+
+cyc = <function cyc.<locals>.run at 0x764a0cc416c0>
+msg = 'another make test-db-* run is in progress'
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("msg", [
+        "compose: failed to run container",
+        "another make test-db-* run is in progress",  # near miss: no '(lock held)'
+        "test-db: lock held",
+        "the run is in progress (not locked)",
+    ])
+    def test_near_miss_messages_do_not_suppress_teardown(cyc, msg: str) -> None:
+        rc, _, err, log, _ = cyc(FAKE_UP_RC="1", FAKE_UP_MESSAGE=msg)
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and SKIP_MSG not in err
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:94: AssertionError
+_____ test_near_miss_messages_do_not_suppress_teardown[test-db: lock held] _____
+
+cyc = <function cyc.<locals>.run at 0x764a0cc42020>, msg = 'test-db: lock held'
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("msg", [
+        "compose: failed to run container",
+        "another make test-db-* run is in progress",  # near miss: no '(lock held)'
+        "test-db: lock held",
+        "the run is in progress (not locked)",
+    ])
+    def test_near_miss_messages_do_not_suppress_teardown(cyc, msg: str) -> None:
+        rc, _, err, log, _ = cyc(FAKE_UP_RC="1", FAKE_UP_MESSAGE=msg)
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and SKIP_MSG not in err
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:94: AssertionError
+_ test_near_miss_messages_do_not_suppress_teardown[the run is in progress (not locked)] _
+
+cyc = <function cyc.<locals>.run at 0x764a0cc414e0>
+msg = 'the run is in progress (not locked)'
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("msg", [
+        "compose: failed to run container",
+        "another make test-db-* run is in progress",  # near miss: no '(lock held)'
+        "test-db: lock held",
+        "the run is in progress (not locked)",
+    ])
+    def test_near_miss_messages_do_not_suppress_teardown(cyc, msg: str) -> None:
+        rc, _, err, log, _ = cyc(FAKE_UP_RC="1", FAKE_UP_MESSAGE=msg)
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and SKIP_MSG not in err
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:94: AssertionError
+_____________ test_lock_text_on_stdout_does_not_suppress_teardown ______________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc428e0>
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_lock_text_on_stdout_does_not_suppress_teardown(cyc) -> None:
+        """Only stderr is scanned: lock wording on stdout (e.g. a log line) must not skip the teardown."""
+        rc, _, err, log, _ = cyc(FAKE_UP_RC="1", FAKE_UP_STDOUT=LOCK_LINE, FAKE_UP_MESSAGE="compose: boom")
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and SKIP_MSG not in err
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:101: AssertionError
+_________ test_signal_during_up_tears_down_and_leaves_no_temp_file[2] __________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc42700>, sig = <Signals.SIGINT: 2>
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_signal_during_up_tears_down_and_leaves_no_temp_file(cyc, sig: int) -> None:
+        rc, _, _, log, left = cyc(sig=sig, FAKE_UP_SLEEP="3", FAKE_UP_RC="0")
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and "UV " not in log
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:115: AssertionError
+_________ test_signal_during_up_tears_down_and_leaves_no_temp_file[15] _________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc42520>, sig = <Signals.SIGTERM: 15>
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_signal_during_up_tears_down_and_leaves_no_temp_file(cyc, sig: int) -> None:
+        rc, _, _, log, left = cyc(sig=sig, FAKE_UP_SLEEP="3", FAKE_UP_RC="0")
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and "UV " not in log
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:115: AssertionError
+_________ test_signal_during_up_tears_down_and_leaves_no_temp_file[1] __________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc41da0>, sig = <Signals.SIGHUP: 1>
+
+    @pytest.mark.req("AC-PLAT-08")
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_signal_during_up_tears_down_and_leaves_no_temp_file(cyc, sig: int) -> None:
+        rc, _, _, log, left = cyc(sig=sig, FAKE_UP_SLEEP="3", FAKE_UP_RC="0")
+>       assert rc != 0 and log.count("DOWNDONE") == 1 and "UV " not in log
+E       AssertionError: assert (2 != 0 and 0 == 1)
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:115: AssertionError
+_____ test_signal_during_up_that_already_printed_lock_text_is_not_skipped ______
+
+cyc = <function cyc.<locals>.run at 0x764a0cc42ca0>
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_signal_during_up_that_already_printed_lock_text_is_not_skipped(cyc) -> None:
+        """A signal kills the cycle before the failure is classified, so the skip flag is never set."""
+        rc, _, err, log, left = cyc(sig=signal.SIGTERM, FAKE_UP_SLEEP="3", FAKE_UP_RC="1", FAKE_UP_MESSAGE=LOCK_LINE)
+        assert rc != 0 and left == []
+>       assert log.count("DOWNDONE") == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = <built-in method count of str object at 0x136df28>('DOWNDONE')
+E        +    where <built-in method count of str object at 0x136df28> = ''.count
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:124: AssertionError
+_____________ test_mktemp_failure_fails_before_anything_is_started _____________
+
+cyc = <function cyc.<locals>.run at 0x764a0cc42a20>
+tmp_path = PosixPath('/tmp/pytest-of-fabiano/pytest-1/test_mktemp_failure_fails_befo0')
+
+    @pytest.mark.req("AC-PLAT-08")
+    def test_mktemp_failure_fails_before_anything_is_started(cyc, tmp_path: Path) -> None:
+        rc, _, err, log, _ = cyc(TMPDIR=str(tmp_path / "does-not-exist"))
+        assert rc != 0 and "test-db-up" not in log and "test-db-down" not in log
+>       assert "mktemp" in err
+E       AssertionError: assert 'mktemp' in 'test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp\nmake: *** [Makefile:140: test-db-migrate-cycle] Error 1\n'
+
+../../qa/api/db_s1t04/test_qa_cycle_lockskip.py:131: AssertionError
+_______________________________ test_happy_path ________________________________
+
+rig = <function rig.<locals>.run at 0x764a0c95f380>
+
+    def test_happy_path(rig) -> None:
+        r = rig()
+>       assert r["rc"] == 0, r["out"]
+E       AssertionError: make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp
+E         make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:118: AssertionError
+_____ test_cleanup_trap_is_armed_before_up_so_a_failing_up_still_runs_down _____
+
+rig = <function rig.<locals>.run at 0x764a0c9a51c0>
+
+    def test_cleanup_trap_is_armed_before_up_so_a_failing_up_still_runs_down(rig) -> None:
+        r = rig(up_rc=3)
+>       assert r["rc"] != 0 and r["down"] == 1 and not r["uv"]
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:132: AssertionError
+__________ test_missing_required_variable_aborts[AEGIS_TEST_PG_HOST] ___________
+
+rig = <function rig.<locals>.run at 0x764a0c9a4cc0>
+missing = 'AEGIS_TEST_PG_HOST'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_missing_required_variable_aborts(rig, missing: str) -> None:
+        text = "\n".join(line for line in ENV_OK.splitlines() if not line.startswith(missing + "="))
+        r = rig(env_text=text)
+        assert r["rc"] != 0 and not r["uv"], r["out"]
+>       assert f"{missing} missing from test-db-env output" in r["out"]
+E       assert 'AEGIS_TEST_PG_HOST missing from test-db-env output' in "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\ntest-db: XDG_RUNTIME_DIR is not set; r...le:140: test-db-migrate-cycle] Error 1\nmake: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\n"
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:140: AssertionError
+__________ test_missing_required_variable_aborts[AEGIS_TEST_PG_PORT] ___________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6480>
+missing = 'AEGIS_TEST_PG_PORT'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_missing_required_variable_aborts(rig, missing: str) -> None:
+        text = "\n".join(line for line in ENV_OK.splitlines() if not line.startswith(missing + "="))
+        r = rig(env_text=text)
+        assert r["rc"] != 0 and not r["uv"], r["out"]
+>       assert f"{missing} missing from test-db-env output" in r["out"]
+E       assert 'AEGIS_TEST_PG_PORT missing from test-db-env output' in "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\ntest-db: XDG_RUNTIME_DIR is not set; r...le:140: test-db-migrate-cycle] Error 1\nmake: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\n"
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:140: AssertionError
+___________ test_missing_required_variable_aborts[AEGIS_TEST_PG_DB] ____________
+
+rig = <function rig.<locals>.run at 0x764a0c9a5620>
+missing = 'AEGIS_TEST_PG_DB'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_missing_required_variable_aborts(rig, missing: str) -> None:
+        text = "\n".join(line for line in ENV_OK.splitlines() if not line.startswith(missing + "="))
+        r = rig(env_text=text)
+        assert r["rc"] != 0 and not r["uv"], r["out"]
+>       assert f"{missing} missing from test-db-env output" in r["out"]
+E       assert 'AEGIS_TEST_PG_DB missing from test-db-env output' in "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\ntest-db: XDG_RUNTIME_DIR is not set; r...le:140: test-db-migrate-cycle] Error 1\nmake: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\n"
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:140: AssertionError
+___ test_missing_required_variable_aborts[AEGIS_TEST_PG_OWNER_PASSWORD_FILE] ___
+
+rig = <function rig.<locals>.run at 0x764a0c9a5a80>
+missing = 'AEGIS_TEST_PG_OWNER_PASSWORD_FILE'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_missing_required_variable_aborts(rig, missing: str) -> None:
+        text = "\n".join(line for line in ENV_OK.splitlines() if not line.startswith(missing + "="))
+        r = rig(env_text=text)
+        assert r["rc"] != 0 and not r["uv"], r["out"]
+>       assert f"{missing} missing from test-db-env output" in r["out"]
+E       assert 'AEGIS_TEST_PG_OWNER_PASSWORD_FILE missing from test-db-env output' in "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\ntest-db: XDG_RUNTIME_DIR is not set; r...le:140: test-db-migrate-cycle] Error 1\nmake: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\n"
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:140: AssertionError
+____ test_missing_required_variable_aborts[AEGIS_TEST_PG_APP_PASSWORD_FILE] ____
+
+rig = <function rig.<locals>.run at 0x764a0c9a5ee0>
+missing = 'AEGIS_TEST_PG_APP_PASSWORD_FILE'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_missing_required_variable_aborts(rig, missing: str) -> None:
+        text = "\n".join(line for line in ENV_OK.splitlines() if not line.startswith(missing + "="))
+        r = rig(env_text=text)
+        assert r["rc"] != 0 and not r["uv"], r["out"]
+>       assert f"{missing} missing from test-db-env output" in r["out"]
+E       assert 'AEGIS_TEST_PG_APP_PASSWORD_FILE missing from test-db-env output' in "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\ntest-db: XDG_RUNTIME_DIR is not set; r...le:140: test-db-migrate-cycle] Error 1\nmake: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'\n"
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:140: AssertionError
+_________________ test_empty_value_aborts[AEGIS_TEST_PG_HOST] __________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6020>
+missing = 'AEGIS_TEST_PG_HOST'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_empty_value_aborts(rig, missing: str) -> None:
+        text = ENV_OK.replace(f"{missing}=", f"{missing}=", 1)
+        lines = [(f"{missing}=" if line.startswith(missing + "=") else line) for line in text.splitlines()]
+        r = rig(env_text="\n".join(lines))
+>       assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
+E       assert (2 != 0 and not False and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:149: AssertionError
+_________________ test_empty_value_aborts[AEGIS_TEST_PG_PORT] __________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a62a0>
+missing = 'AEGIS_TEST_PG_PORT'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_empty_value_aborts(rig, missing: str) -> None:
+        text = ENV_OK.replace(f"{missing}=", f"{missing}=", 1)
+        lines = [(f"{missing}=" if line.startswith(missing + "=") else line) for line in text.splitlines()]
+        r = rig(env_text="\n".join(lines))
+>       assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
+E       assert (2 != 0 and not False and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:149: AssertionError
+__________________ test_empty_value_aborts[AEGIS_TEST_PG_DB] ___________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a65c0>
+missing = 'AEGIS_TEST_PG_DB'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_empty_value_aborts(rig, missing: str) -> None:
+        text = ENV_OK.replace(f"{missing}=", f"{missing}=", 1)
+        lines = [(f"{missing}=" if line.startswith(missing + "=") else line) for line in text.splitlines()]
+        r = rig(env_text="\n".join(lines))
+>       assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
+E       assert (2 != 0 and not False and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:149: AssertionError
+__________ test_empty_value_aborts[AEGIS_TEST_PG_OWNER_PASSWORD_FILE] __________
+
+rig = <function rig.<locals>.run at 0x764a0c9a51c0>
+missing = 'AEGIS_TEST_PG_OWNER_PASSWORD_FILE'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_empty_value_aborts(rig, missing: str) -> None:
+        text = ENV_OK.replace(f"{missing}=", f"{missing}=", 1)
+        lines = [(f"{missing}=" if line.startswith(missing + "=") else line) for line in text.splitlines()]
+        r = rig(env_text="\n".join(lines))
+>       assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
+E       assert (2 != 0 and not False and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:149: AssertionError
+___________ test_empty_value_aborts[AEGIS_TEST_PG_APP_PASSWORD_FILE] ___________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6c00>
+missing = 'AEGIS_TEST_PG_APP_PASSWORD_FILE'
+
+    @pytest.mark.parametrize("missing", VARS)
+    def test_empty_value_aborts(rig, missing: str) -> None:
+        text = ENV_OK.replace(f"{missing}=", f"{missing}=", 1)
+        lines = [(f"{missing}=" if line.startswith(missing + "=") else line) for line in text.splitlines()]
+        r = rig(env_text="\n".join(lines))
+>       assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
+E       assert (2 != 0 and not False and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:149: AssertionError
+_____________________ test_empty_test_db_env_output_aborts _____________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a5260>
+
+    def test_empty_test_db_env_output_aborts(rig) -> None:
+        r = rig(env_text="")
+>       assert r["rc"] != 0 and not r["uv"] and r["down"] == 1
+E       assert (2 != 0 and not False and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:154: AssertionError
+_____________ test_value_with_a_space_is_passed_intact_not_dropped _____________
+
+rig = <function rig.<locals>.run at 0x764a0c9a7380>
+
+    def test_value_with_a_space_is_passed_intact_not_dropped(rig) -> None:
+        text = ENV_OK.replace("/run/user/1000/aegissoc-test-secrets/postgres_owner_password", "/run/user/1000/my dir/pg owner")
+        r = rig(env_text=text)
+>       assert r["rc"] == 0, r["out"]
+E       AssertionError: make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp
+E         make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:160: AssertionError
+________________________ test_no_eval_of_hostile_values ________________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a7880>
+tmp_path = PosixPath('/tmp/pytest-of-fabiano/pytest-1/test_no_eval_of_hostile_values0')
+
+    def test_no_eval_of_hostile_values(rig, tmp_path: Path) -> None:
+        marker = tmp_path / "pwned"
+        text = ENV_OK.replace("172.18.0.2", f"$(touch {marker});`touch {marker}`;touch {marker}")
+        r = rig(env_text=text)
+        assert not marker.exists()
+>       assert r["rc"] == 0  # the value is passed verbatim to the (fake) test run, never evaluated
+        ^^^^^^^^^^^^^^^^^^^
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:169: AssertionError
+______ test_duplicate_variable_lines_take_the_joined_value_and_still_run _______
+
+rig = <function rig.<locals>.run at 0x764a0c9a7ce0>
+
+    def test_duplicate_variable_lines_take_the_joined_value_and_still_run(rig) -> None:
+        """Characterisation: two lines for one name join with a newline (sed prints both); the run is
+        given a two-line value. Not exploitable (no eval) but the gate would then fail on connect."""
+        r = rig(env_text=ENV_OK + "AEGIS_TEST_PG_HOST=203.0.113.9\n")
+>       assert r["rc"] == 0 and "AEGIS_TEST_PG_HOST=172.18.0.2" in r["seen"]
+E       assert (2 == 0)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:177: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[============ no tests ran in 0.01s ============-5] _
+
+rig = <function rig.<locals>.run at 0x764a0c92a2a0>
+out = '============ no tests ran in 0.01s ============', rc = 5
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[============ no tests ran in 0.01s ============-0] _
+
+rig = <function rig.<locals>.run at 0x764a0c95e200>
+out = '============ no tests ran in 0.01s ============', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_____ test_vacuous_or_degraded_summaries_fail[== 48 skipped in 1.00s ==-0] _____
+
+rig = <function rig.<locals>.run at 0x764a0ca81da0>
+out = '== 48 skipped in 1.00s ==', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 skipped in 1.00s ==-0] _
+
+rig = <function rig.<locals>.run at 0x764a0ca81b20>
+out = '== 11 passed, 1 skipped in 1.00s ==', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 deselected in 1.00s ==-0] _
+
+rig = <function rig.<locals>.run at 0x764a0ca825c0>
+out = '== 11 passed, 1 deselected in 1.00s ==', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 xfailed in 1.00s ==-0] _
+
+rig = <function rig.<locals>.run at 0x764a0c929760>
+out = '== 11 passed, 1 xfailed in 1.00s ==', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 error in 1.00s ==-0] _
+
+rig = <function rig.<locals>.run at 0x764a0ca818a0>
+out = '== 11 passed, 1 error in 1.00s ==', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 failed in 1.00s ==-0] _
+
+rig = <function rig.<locals>.run at 0x764a0cb1fa60>
+out = '== 11 passed, 1 failed in 1.00s ==', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 1 failed, 11 passed in 1.00s ==-1] _
+
+rig = <function rig.<locals>.run at 0x764a0ca81440>
+out = '== 1 failed, 11 passed in 1.00s ==', rc = 1
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_____ test_vacuous_or_degraded_summaries_fail[== 12 passed in 1.00s ==-1] ______
+
+rig = <function rig.<locals>.run at 0x764a0ca113a0>
+out = '== 12 passed in 1.00s ==', rc = 1
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_____ test_vacuous_or_degraded_summaries_fail[== 12 passed in 1.00s ==-5] ______
+
+rig = <function rig.<locals>.run at 0x764a0cb1ff60>
+out = '== 12 passed in 1.00s ==', rc = 5
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_________________ test_vacuous_or_degraded_summaries_fail[-0] __________________
+
+rig = <function rig.<locals>.run at 0x764a0cb1f060>, out = '', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_________ test_vacuous_or_degraded_summaries_fail[collected 0 items-0] _________
+
+rig = <function rig.<locals>.run at 0x764a0cb1ff60>, out = 'collected 0 items'
+rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+_ test_vacuous_or_degraded_summaries_fail[== 12 passed in 1.00s ==\ntrailing line-0] _
+
+rig = <function rig.<locals>.run at 0x764a0ca81f80>
+out = '== 12 passed in 1.00s ==\ntrailing line', rc = 0
+
+    @pytest.mark.parametrize(
+        ("out", "rc"),
+        [
+            ("============ no tests ran in 0.01s ============", 5),
+            ("============ no tests ran in 0.01s ============", 0),
+            ("== 48 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 skipped in 1.00s ==", 0),
+            ("== 11 passed, 1 deselected in 1.00s ==", 0),
+            ("== 11 passed, 1 xfailed in 1.00s ==", 0),
+            ("== 11 passed, 1 error in 1.00s ==", 0),
+            ("== 11 passed, 1 failed in 1.00s ==", 0),
+            ("== 1 failed, 11 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 1),
+            ("== 12 passed in 1.00s ==", 5),
+            ("", 0),
+            ("collected 0 items", 0),
+            ("== 12 passed in 1.00s ==\ntrailing line", 0),
+        ],
+    )
+    def test_vacuous_or_degraded_summaries_fail(rig, out: str, rc: int) -> None:
+        r = rig(out=out, rc=rc)
+        assert r["rc"] != 0, (out, rc, r["out"])
+>       assert r["down"] == 1
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:202: AssertionError
+______________ test_good_summaries_pass[== 12 passed in 1.00s ==] ______________
+
+rig = <function rig.<locals>.run at 0x764a0ca809a0>
+out = '== 12 passed in 1.00s =='
+
+    @pytest.mark.parametrize("out", ["== 12 passed in 1.00s ==", "12 passed in 1.00s", "== 12 passed, 3 warnings in 1.00s ==",
+                                     "== 12 passed, 1 xpassed in 1s =="])
+    def test_good_summaries_pass(rig, out: str) -> None:
+>       assert rig(out=out)["rc"] == 0
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:208: AssertionError
+_________________ test_good_summaries_pass[12 passed in 1.00s] _________________
+
+rig = <function rig.<locals>.run at 0x764a0c9287c0>, out = '12 passed in 1.00s'
+
+    @pytest.mark.parametrize("out", ["== 12 passed in 1.00s ==", "12 passed in 1.00s", "== 12 passed, 3 warnings in 1.00s ==",
+                                     "== 12 passed, 1 xpassed in 1s =="])
+    def test_good_summaries_pass(rig, out: str) -> None:
+>       assert rig(out=out)["rc"] == 0
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:208: AssertionError
+________ test_good_summaries_pass[== 12 passed, 3 warnings in 1.00s ==] ________
+
+rig = <function rig.<locals>.run at 0x764a0ca82020>
+out = '== 12 passed, 3 warnings in 1.00s =='
+
+    @pytest.mark.parametrize("out", ["== 12 passed in 1.00s ==", "12 passed in 1.00s", "== 12 passed, 3 warnings in 1.00s ==",
+                                     "== 12 passed, 1 xpassed in 1s =="])
+    def test_good_summaries_pass(rig, out: str) -> None:
+>       assert rig(out=out)["rc"] == 0
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:208: AssertionError
+__________ test_good_summaries_pass[== 12 passed, 1 xpassed in 1s ==] __________
+
+rig = <function rig.<locals>.run at 0x764a0ca81b20>
+out = '== 12 passed, 1 xpassed in 1s =='
+
+    @pytest.mark.parametrize("out", ["== 12 passed in 1.00s ==", "12 passed in 1.00s", "== 12 passed, 3 warnings in 1.00s ==",
+                                     "== 12 passed, 1 xpassed in 1s =="])
+    def test_good_summaries_pass(rig, out: str) -> None:
+>       assert rig(out=out)["rc"] == 0
+E       assert 2 == 0
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:208: AssertionError
+______________________ test_down_failure_fails_the_target ______________________
+
+rig = <function rig.<locals>.run at 0x764a0ca82520>
+
+    def test_down_failure_fails_the_target(rig) -> None:
+        """SEC-17 (0505c07): a failing teardown is retried once (2 runs), the hint is printed, status non-zero."""
+        r = rig(down_rc=1)
+>       assert r["rc"] != 0 and r["down"] == 2, r["log"]
+E       AssertionError: 
+E       assert (2 != 0 and 0 == 2)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:214: AssertionError
+__________ test_failing_down_three_times_is_not_retried_a_third_time ___________
+
+rig = <function rig.<locals>.run at 0x764a0ca81120>
+
+    def test_failing_down_three_times_is_not_retried_a_third_time(rig) -> None:
+        r = rig(down_rc=1)
+>       assert r["down"] == 2 and r["down_done"] == 2
+E       assert (0 == 2)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:220: AssertionError
+__________ test_down_failing_once_then_succeeding_is_a_clean_teardown __________
+
+rig = <function rig.<locals>.run at 0x764a0c9a4d60>
+
+    def test_down_failing_once_then_succeeding_is_a_clean_teardown(rig) -> None:
+        """The retry exists for a transient failure: first down fails, second works, no hint, target succeeds."""
+        r = rig(extra_env={"FAKE_DOWN_FAILS": "1"})
+>       assert r["down"] == 2 and r["rc"] == 0, (r["rc"], r["out"], r["log"])
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...0: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ", '')
+E       assert (0 == 2)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:226: AssertionError
+_____________________ test_successful_down_is_not_repeated _____________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a7ec0>
+
+    def test_successful_down_is_not_repeated(rig) -> None:
+        r = rig()
+>       assert r["down"] == 1 and "teardown failed" not in r["out"]
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:232: AssertionError
+_______ test_failed_pytest_plus_failing_down_still_prints_hint_and_fails _______
+
+rig = <function rig.<locals>.run at 0x764a0c9a6980>
+
+    def test_failed_pytest_plus_failing_down_still_prints_hint_and_fails(rig) -> None:
+        r = rig(out="== 1 failed in 1s ==", rc=1, down_rc=1)
+>       assert r["rc"] != 0 and r["down"] == 2 and "teardown failed; run make test-db-down" in r["out"]
+E       assert (2 != 0 and 0 == 2)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:237: AssertionError
+____________ test_teardown_waits_for_the_lock_but_up_and_env_do_not ____________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6700>
+
+    def test_teardown_waits_for_the_lock_but_up_and_env_do_not(rig) -> None:
+        """SEC-17: only the teardown gets AEGIS_TEST_LOCK_WAIT=20; up/env keep the non-blocking default, and a
+        caller's own value is not inherited by them (the recipe sets it per call, not exported)."""
+        r = rig()
+>       assert "UPWAIT=unset" in r["log"] and "ENVWAIT=unset" in r["log"], r["log"]
+E       AssertionError: 
+E       assert ('UPWAIT=unset' in '')
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:244: AssertionError
+______________ test_teardown_overrides_a_hostile_caller_lock_wait ______________
+
+rig = <function rig.<locals>.run at 0x764a0cb1e840>
+
+    def test_teardown_overrides_a_hostile_caller_lock_wait(rig) -> None:
+        r = rig(extra_env={"AEGIS_TEST_LOCK_WAIT": "0; touch /tmp/qa-pwn-$$"})
+>       assert "DOWNWAIT=20 " in r["log"] and "UPWAIT=0; touch" in r["log"], r["log"]  # inherited by up/env as data only
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 
+E       assert ('DOWNWAIT=20 ' in '')
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:250: AssertionError
+____________________ test_teardown_runs_in_its_own_session _____________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6160>
+
+    def test_teardown_runs_in_its_own_session(rig) -> None:
+        """setsid -w: the teardown is in a new session (not the recipe's), so a terminal Ctrl-C/HUP aimed at the
+        foreground group cannot reach it. Compare the logged SID with the session of the make that was started."""
+        r = rig()
+        sid = [ln.split("SID=")[1] for ln in r["log"].splitlines() if "DOWNWAIT" in ln]
+>       assert sid and sid[0] and int(sid[0]) != r["pid"], (sid, r["pid"])
+E       AssertionError: ([], 56893)
+E       assert ([])
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:259: AssertionError
+_______ test_teardown_session_survives_a_signal_to_the_original_session ________
+
+rig = <function rig.<locals>.run at 0x764a0c9a51c0>
+
+    def test_teardown_session_survives_a_signal_to_the_original_session(rig) -> None:
+        """killpg of the original group during the teardown does not touch the teardown (own session)."""
+        r = rig(sleep="2", sig=signal.SIGINT, nsig=5, gap=0.4, extra_env={"FAKE_DOWN_SLEEP": "4"})
+>       assert r["down"] == 1 and r["down_done"] == 1
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:265: AssertionError
+________________ test_pytest_failure_still_tears_down_and_fails ________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a7ba0>
+
+    def test_pytest_failure_still_tears_down_and_fails(rig) -> None:
+        r = rig(out="== 1 failed, 5 passed in 1s ==", rc=1)
+>       assert r["rc"] != 0 and r["down"] == 1
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:270: AssertionError
+_________________ test_signal_during_pytest_tears_down[2-130] __________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a58a0>, sig = <Signals.SIGINT: 2>
+code = 130
+
+    @pytest.mark.parametrize("sig,code", [(signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)])
+    def test_signal_during_pytest_tears_down(rig, sig: int, code: int) -> None:
+        """QA-S1T04-013 closed (8f4221f): INT/TERM/HUP traps run the teardown and exit 128+n."""
+        r = rig(sleep="3", sig=sig)
+        # make re-raises the signal on itself (rc -sig, seen by Popen) after reporting the recipe's 128+n
+>       assert r["rc"] in (code, -int(sig)) and f"Error {code}" in r["out"], (r["rc"], r["out"])
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...e:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ")
+E       assert (2 in (130, -2))
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:278: AssertionError
+_________________ test_signal_during_pytest_tears_down[15-143] _________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a59e0>, sig = <Signals.SIGTERM: 15>
+code = 143
+
+    @pytest.mark.parametrize("sig,code", [(signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)])
+    def test_signal_during_pytest_tears_down(rig, sig: int, code: int) -> None:
+        """QA-S1T04-013 closed (8f4221f): INT/TERM/HUP traps run the teardown and exit 128+n."""
+        r = rig(sleep="3", sig=sig)
+        # make re-raises the signal on itself (rc -sig, seen by Popen) after reporting the recipe's 128+n
+>       assert r["rc"] in (code, -int(sig)) and f"Error {code}" in r["out"], (r["rc"], r["out"])
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...e:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ")
+E       assert (2 in (143, -15))
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:278: AssertionError
+_________________ test_signal_during_pytest_tears_down[1-129] __________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a7b00>, sig = <Signals.SIGHUP: 1>
+code = 129
+
+    @pytest.mark.parametrize("sig,code", [(signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)])
+    def test_signal_during_pytest_tears_down(rig, sig: int, code: int) -> None:
+        """QA-S1T04-013 closed (8f4221f): INT/TERM/HUP traps run the teardown and exit 128+n."""
+        r = rig(sleep="3", sig=sig)
+        # make re-raises the signal on itself (rc -sig, seen by Popen) after reporting the recipe's 128+n
+>       assert r["rc"] in (code, -int(sig)) and f"Error {code}" in r["out"], (r["rc"], r["out"])
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...e:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ")
+E       assert (2 in (129, -1))
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:278: AssertionError
+_____________________ test_signal_during_up_tears_down[2] ______________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6de0>, sig = <Signals.SIGINT: 2>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_signal_during_up_tears_down(rig, sig: int) -> None:
+        """The EXIT trap is armed before test-db-up, so a signal while the stack is starting still tears down."""
+        r = rig(extra_env={"FAKE_UP_SLEEP": "3"}, sig=sig, wait_for="UPSLEEPING")
+>       assert r["rc"] != 0 and r["down_done"] == 1 and not r["uv"], r["out"]
+E       AssertionError: make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp
+E         make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:287: AssertionError
+_____________________ test_signal_during_up_tears_down[15] _____________________
+
+rig = <function rig.<locals>.run at 0x764a0c9a7060>, sig = <Signals.SIGTERM: 15>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_signal_during_up_tears_down(rig, sig: int) -> None:
+        """The EXIT trap is armed before test-db-up, so a signal while the stack is starting still tears down."""
+        r = rig(extra_env={"FAKE_UP_SLEEP": "3"}, sig=sig, wait_for="UPSLEEPING")
+>       assert r["rc"] != 0 and r["down_done"] == 1 and not r["uv"], r["out"]
+E       AssertionError: make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp
+E         make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:287: AssertionError
+_____________________ test_signal_during_up_tears_down[1] ______________________
+
+rig = <function rig.<locals>.run at 0x764a0c82c2c0>, sig = <Signals.SIGHUP: 1>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_signal_during_up_tears_down(rig, sig: int) -> None:
+        """The EXIT trap is armed before test-db-up, so a signal while the stack is starting still tears down."""
+        r = rig(extra_env={"FAKE_UP_SLEEP": "3"}, sig=sig, wait_for="UPSLEEPING")
+>       assert r["rc"] != 0 and r["down_done"] == 1 and not r["uv"], r["out"]
+E       AssertionError: make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp
+E         make: *** [Makefile:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:287: AssertionError
+_________________ test_signal_to_make_only_still_tears_down[2] _________________
+
+rig = <function rig.<locals>.run at 0x764a0c82c540>, sig = <Signals.SIGINT: 2>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
+    def test_signal_to_make_only_still_tears_down(rig, sig: int) -> None:
+        """Signal sent to the make PID only (not the process group): the shell finishes the foreground job, then
+        the trap runs. The target must still end non-zero with the teardown done (never leave the DB up)."""
+        r = rig(sleep="2", sig=sig, target="pid")
+>       assert r["rc"] != 0 and r["down_done"] == 1, (r["rc"], r["out"], r["log"])
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...0: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ", '')
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:295: AssertionError
+________________ test_signal_to_make_only_still_tears_down[15] _________________
+
+rig = <function rig.<locals>.run at 0x764a0c82c5e0>, sig = <Signals.SIGTERM: 15>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
+    def test_signal_to_make_only_still_tears_down(rig, sig: int) -> None:
+        """Signal sent to the make PID only (not the process group): the shell finishes the foreground job, then
+        the trap runs. The target must still end non-zero with the teardown done (never leave the DB up)."""
+        r = rig(sleep="2", sig=sig, target="pid")
+>       assert r["rc"] != 0 and r["down_done"] == 1, (r["rc"], r["out"], r["log"])
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...0: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ", '')
+E       assert (2 != 0 and 0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:295: AssertionError
+__________ test_repeated_signals_during_teardown_do_not_abandon_it[2] __________
+
+rig = <function rig.<locals>.run at 0x764a0c9a6160>, sig = <Signals.SIGINT: 2>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_repeated_signals_during_teardown_do_not_abandon_it(rig, sig: int) -> None:
+        """QA-S1T04-019 closed (79f8e1f): the EXIT handler runs `trap '' INT TERM HUP`, and an ignored disposition
+        is inherited by the nested make/shell, so 2 and 3 further signals while the teardown is running leave it
+        to finish. The target still ends non-zero (the first signal's code) and never reports success."""
+        code = {signal.SIGINT: 130, signal.SIGTERM: 143, signal.SIGHUP: 129}[sig]
+        r = rig(sleep="3", sig=sig, nsig=4, gap=0.8, extra_env={"FAKE_DOWN_SLEEP": "5"})
+>       assert r["down"] == 1 and r["down_done"] == 1, (r["down"], r["down_done"], r["out"], r["log"])
+E       AssertionError: (0, 0, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not...0: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ", '')
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:305: AssertionError
+_________ test_repeated_signals_during_teardown_do_not_abandon_it[15] __________
+
+rig = <function rig.<locals>.run at 0x764a0c82ccc0>, sig = <Signals.SIGTERM: 15>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_repeated_signals_during_teardown_do_not_abandon_it(rig, sig: int) -> None:
+        """QA-S1T04-019 closed (79f8e1f): the EXIT handler runs `trap '' INT TERM HUP`, and an ignored disposition
+        is inherited by the nested make/shell, so 2 and 3 further signals while the teardown is running leave it
+        to finish. The target still ends non-zero (the first signal's code) and never reports success."""
+        code = {signal.SIGINT: 130, signal.SIGTERM: 143, signal.SIGHUP: 129}[sig]
+        r = rig(sleep="3", sig=sig, nsig=4, gap=0.8, extra_env={"FAKE_DOWN_SLEEP": "5"})
+>       assert r["down"] == 1 and r["down_done"] == 1, (r["down"], r["down_done"], r["out"], r["log"])
+E       AssertionError: (0, 0, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not...0: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ", '')
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:305: AssertionError
+__________ test_repeated_signals_during_teardown_do_not_abandon_it[1] __________
+
+rig = <function rig.<locals>.run at 0x764a0c82d440>, sig = <Signals.SIGHUP: 1>
+
+    @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+    def test_repeated_signals_during_teardown_do_not_abandon_it(rig, sig: int) -> None:
+        """QA-S1T04-019 closed (79f8e1f): the EXIT handler runs `trap '' INT TERM HUP`, and an ignored disposition
+        is inherited by the nested make/shell, so 2 and 3 further signals while the teardown is running leave it
+        to finish. The target still ends non-zero (the first signal's code) and never reports success."""
+        code = {signal.SIGINT: 130, signal.SIGTERM: 143, signal.SIGHUP: 129}[sig]
+        r = rig(sleep="3", sig=sig, nsig=4, gap=0.8, extra_env={"FAKE_DOWN_SLEEP": "5"})
+>       assert r["down"] == 1 and r["down_done"] == 1, (r["down"], r["down_done"], r["out"], r["log"])
+E       AssertionError: (0, 0, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not...0: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ", '')
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:305: AssertionError
+_____________ test_mixed_signals_during_teardown_do_not_abandon_it _____________
+
+rig = <function rig.<locals>.run at 0x764a0c82c860>
+
+    def test_mixed_signals_during_teardown_do_not_abandon_it(rig) -> None:
+        r = rig(sleep="3", sig=signal.SIGINT, nsig=1, extra_env={"FAKE_DOWN_SLEEP": "5"})
+>       assert r["down_done"] == 1  # baseline of the harness
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 0 == 1
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:311: AssertionError
+____________ test_repeated_signals_to_make_pid_only_during_teardown ____________
+
+rig = <function rig.<locals>.run at 0x764a0c82da80>
+
+    def test_repeated_signals_to_make_pid_only_during_teardown(rig) -> None:
+        r = rig(sleep="2", sig=signal.SIGINT, target="pid", nsig=3, gap=0.8, extra_env={"FAKE_DOWN_SLEEP": "4"})
+>       assert r["down"] == 1 and r["down_done"] == 1 and r["rc"] != 0, (r["log"], r["out"])
+E       AssertionError: ('', "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not s...e:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ")
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:321: AssertionError
+_____________ test_repeated_signals_during_up_still_tear_down_once _____________
+
+rig = <function rig.<locals>.run at 0x764a0c82c4a0>
+
+    def test_repeated_signals_during_up_still_tear_down_once(rig) -> None:
+        """Signals while test-db-up is starting, then again once the teardown runs."""
+        r = rig(extra_env={"FAKE_UP_SLEEP": "3", "FAKE_DOWN_SLEEP": "4"}, sig=signal.SIGTERM, wait_for="UPSLEEPING",
+                nsig=3, gap=0.8)
+>       assert r["down"] == 1 and r["down_done"] == 1 and not r["uv"], (r["log"], r["out"])
+E       AssertionError: ('', "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not s...e:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ")
+E       assert (0 == 1)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:328: AssertionError
+___________ test_failing_down_after_a_signal_keeps_a_nonzero_status ____________
+
+rig = <function rig.<locals>.run at 0x764a0c82d3a0>
+
+    def test_failing_down_after_a_signal_keeps_a_nonzero_status(rig) -> None:
+        r = rig(sleep="3", sig=signal.SIGINT, nsig=2, gap=0.8, down_rc=1, extra_env={"FAKE_DOWN_SLEEP": "3"})
+>       assert r["rc"] != 0 and r["down_done"] == 2, (r["rc"], r["out"])  # SEC-17: retried once
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: (2, "make: Entering directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         test-db: XDG_RUNTIME_DIR is not se...e:140: test-db-migrate-cycle] Error 1
+E         make: Leaving directory '/home/fabiano/Área de Trabalho/FreeLancer/AegisSOC'
+E         ")
+E       assert (2 != 0 and 0 == 2)
+
+../../qa/api/db_s1t04/test_qa_makefile_cycle.py:333: AssertionError
+=========================== short test summary info ============================
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_lock_failure_does_not_tear_down_and_is_reported
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_other_failure_still_tears_down_and_relays_stderr
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_near_miss_messages_do_not_suppress_teardown[compose: failed to run container]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_near_miss_messages_do_not_suppress_teardown[another make test-db-* run is in progress]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_near_miss_messages_do_not_suppress_teardown[test-db: lock held]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_near_miss_messages_do_not_suppress_teardown[the run is in progress (not locked)]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_lock_text_on_stdout_does_not_suppress_teardown
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_signal_during_up_tears_down_and_leaves_no_temp_file[2]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_signal_during_up_tears_down_and_leaves_no_temp_file[15]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_signal_during_up_tears_down_and_leaves_no_temp_file[1]
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_signal_during_up_that_already_printed_lock_text_is_not_skipped
+FAILED ../../qa/api/db_s1t04/test_qa_cycle_lockskip.py::test_mktemp_failure_fails_before_anything_is_started
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_happy_path - Ass...
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_cleanup_trap_is_armed_before_up_so_a_failing_up_still_runs_down
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_missing_required_variable_aborts[AEGIS_TEST_PG_HOST]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_missing_required_variable_aborts[AEGIS_TEST_PG_PORT]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_missing_required_variable_aborts[AEGIS_TEST_PG_DB]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_missing_required_variable_aborts[AEGIS_TEST_PG_OWNER_PASSWORD_FILE]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_missing_required_variable_aborts[AEGIS_TEST_PG_APP_PASSWORD_FILE]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_empty_value_aborts[AEGIS_TEST_PG_HOST]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_empty_value_aborts[AEGIS_TEST_PG_PORT]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_empty_value_aborts[AEGIS_TEST_PG_DB]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_empty_value_aborts[AEGIS_TEST_PG_OWNER_PASSWORD_FILE]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_empty_value_aborts[AEGIS_TEST_PG_APP_PASSWORD_FILE]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_empty_test_db_env_output_aborts
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_value_with_a_space_is_passed_intact_not_dropped
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_no_eval_of_hostile_values
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_duplicate_variable_lines_take_the_joined_value_and_still_run
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[============ no tests ran in 0.01s ============-5]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[============ no tests ran in 0.01s ============-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 48 skipped in 1.00s ==-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 skipped in 1.00s ==-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 deselected in 1.00s ==-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 xfailed in 1.00s ==-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 error in 1.00s ==-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 11 passed, 1 failed in 1.00s ==-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 1 failed, 11 passed in 1.00s ==-1]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 12 passed in 1.00s ==-1]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 12 passed in 1.00s ==-5]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[collected 0 items-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_vacuous_or_degraded_summaries_fail[== 12 passed in 1.00s ==\ntrailing line-0]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_good_summaries_pass[== 12 passed in 1.00s ==]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_good_summaries_pass[12 passed in 1.00s]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_good_summaries_pass[== 12 passed, 3 warnings in 1.00s ==]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_good_summaries_pass[== 12 passed, 1 xpassed in 1s ==]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_down_failure_fails_the_target
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_failing_down_three_times_is_not_retried_a_third_time
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_down_failing_once_then_succeeding_is_a_clean_teardown
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_successful_down_is_not_repeated
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_failed_pytest_plus_failing_down_still_prints_hint_and_fails
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_waits_for_the_lock_but_up_and_env_do_not
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_overrides_a_hostile_caller_lock_wait
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_runs_in_its_own_session
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_teardown_session_survives_a_signal_to_the_original_session
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_pytest_failure_still_tears_down_and_fails
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_during_pytest_tears_down[2-130]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_during_pytest_tears_down[15-143]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_during_pytest_tears_down[1-129]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_during_up_tears_down[2]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_during_up_tears_down[15]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_during_up_tears_down[1]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_to_make_only_still_tears_down[2]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_signal_to_make_only_still_tears_down[15]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_repeated_signals_during_teardown_do_not_abandon_it[2]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_repeated_signals_during_teardown_do_not_abandon_it[15]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_repeated_signals_during_teardown_do_not_abandon_it[1]
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_mixed_signals_during_teardown_do_not_abandon_it
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_repeated_signals_to_make_pid_only_during_teardown
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_repeated_signals_during_up_still_tear_down_once
+FAILED ../../qa/api/db_s1t04/test_qa_makefile_cycle.py::test_failing_down_after_a_signal_keeps_a_nonzero_status
+71 failed, 706 passed in 387.69s (0:06:27)

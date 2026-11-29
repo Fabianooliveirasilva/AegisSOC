@@ -101,8 +101,11 @@ def test_request_id_is_bound_to_the_log_context_during_the_request() -> None:
     stream = io.StringIO()
     configure_logging(level="INFO", stream=stream)
     TestClient(_app()).get("/id", headers={"X-Request-ID": "client-id-12345"})
-    (record,) = [json.loads(line) for line in stream.getvalue().splitlines()]
+    # Stdlib records (httpx) now share the stream as JSON lines: select the app's record.
+    records = [json.loads(line) for line in stream.getvalue().splitlines()]
+    (record,) = [r for r in records if r["event"] == "inside handler"]
     assert record["request_id"] == "client-id-12345"
+    assert all(r["request_id"] == "client-id-12345" for r in records if "request_id" in r)
 
 
 @pytest.mark.req("AC-PLAT-10")

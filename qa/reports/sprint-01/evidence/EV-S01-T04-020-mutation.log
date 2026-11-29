@@ -1,0 +1,37 @@
+A01	impl=SURVIVED	qa=KILLED	action CHECK: drop $ anchor	[impl: 64 passed in 11.89s] [qa: 1 failed, 19 passed in 2.30s] 17s
+A02	impl=SURVIVED	qa=KILLED	action CHECK: drop ^ anchor	[impl: 64 passed in 11.92s] [qa: 1 failed, 22 passed in 2.47s] 17s
+A03	impl=SURVIVED	qa=KILLED	action CHECK: allow upper-case first char	[impl: 64 passed in 11.98s] [qa: 1 failed, 20 passed in 2.34s] 17s
+A04	impl=SURVIVED	qa=KILLED	action CHECK: dotted group optional (+ -> *)	[impl: 64 passed in 11.95s] [qa: 1 failed, 14 passed in 2.09s] 17s
+A05	impl=SURVIVED	qa=KILLED	action CHECK: length 1000	[impl: 64 passed in 11.96s] [qa: 1 failed, 65 passed in 4.46s] 19s
+A06	impl=SURVIVED	qa=KILLED	action CHECK: no length clause	[impl: 64 passed in 11.98s] [qa: 1 failed, 65 passed in 4.44s] 19s
+A07	impl=KILLED	qa=KILLED	action CHECK not created	[impl: 1 failed, 53 passed in 3.65s] [qa: 1 failed, 13 passed in 2.09s] 8s
+A08	impl=SURVIVED	qa=KILLED	guard: no lower()	[impl: 64 passed in 12.00s] [qa: 1 failed, 105 passed in 6.21s] 21s
+A09	impl=SURVIVED	qa=KILLED	guard: no btrim()	[impl: 64 passed in 11.96s] [qa: 1 failed, 107 passed in 6.29s] 21s
+A10	impl=KILLED	qa=KILLED	guard: now() instead of clock_timestamp()	[impl: 1 failed, 62 passed in 12.10s] [qa: 1 failed, 132 passed in 8.15s] 23s
+A11	impl=SURVIVED	qa=KILLED	email CHECK back to length>0	[impl: 64 passed in 12.07s] [qa: 1 failed, 145 passed in 10.14s] 25s
+A12	impl=SURVIVED	qa=KILLED	downgrade: no LOCK	[impl: 64 passed in 12.06s] [qa: 1 failed, 222 passed in 27.71s] 42s
+A13	impl=SURVIVED	qa=KILLED	downgrade: ACCESS SHARE lock (does not block writers)	[impl: 64 passed in 12.02s] [qa: 1 failed, 222 passed in 27.65s] 42s
+A14	impl=KILLED	qa=KILLED	downgrade: TEMP not restored	[impl: 1 failed, 53 passed in 4.66s] [qa: 1 failed, 221 passed in 21.58s] 29s
+A15	impl=SURVIVED	qa=KILLED	guard: btrim only spaces	[impl: 64 passed in 12.03s] [qa: 1 failed, 109 passed in 6.43s] 21s
+A16	impl=SURVIVED	qa=KILLED	action CHECK: unescaped dot	[impl: 64 passed in 12.08s] [qa: 1 failed, 15 passed in 2.13s] 17s
+A17	impl=KILLED	qa=KILLED	guard: owner no longer bypasses	[impl: 1 failed, 9 passed in 1.62s] [qa: 1 failed, 72 passed in 4.78s] 9s
+A18	INAPPLICABLE	guard: reserved action compare broken
+A19	impl=KILLED	qa=KILLED	guard: id no longer overridden	[impl: 1 failed, 37 passed in 2.77s] [qa: 1 failed, 81 passed in 5.17s] 10s
+C01	impl=KILLED	qa=KILLED	URL: '#' no longer rejected	[impl: 1 failed, 30 passed in 0.34s] [qa: 1 failed, 138 passed in 3.27s] 6s
+C02	impl=KILLED	qa=KILLED	URL: control chars no longer rejected	[impl: 1 failed, 32 passed in 0.36s] [qa: 1 failed, 76 passed in 2.36s] 5s
+C03	impl=KILLED	qa=KILLED	ssl allow disable	[impl: 1 failed, 33 passed in 0.36s] [qa: 1 failed, 25 passed in 1.71s] 4s
+C04	impl=KILLED	qa=KILLED	ssl allow prefer	[impl: 1 failed, 34 passed in 0.36s] [qa: 1 failed, 27 passed in 1.73s] 4s
+C05	impl=KILLED	qa=KILLED	URL: raw key check removed	[impl: 1 failed, 24 passed in 0.34s] [qa: 1 failed, 8 passed in 1.52s] 4s
+C06	impl=KILLED	qa=KILLED	URL: password check removed	[impl: 1 failed, 13 passed in 0.33s] [qa: 1 failed, 138 passed in 3.29s] 6s
+C07	impl=KILLED	qa=KILLED	allow sslmode=disable	[impl: 1 failed, 37 passed in 0.35s] [qa: 1 failed, 32 passed in 1.80s] 4s
+C08	impl=SURVIVED	qa=KILLED	redis allows ?x=1	[impl: 69 passed in 0.38s] [qa: 1 failed, 118 passed in 3.01s] 6s
+C09	impl=KILLED	qa=KILLED	URL: value allow-list removed	[impl: 1 failed, 33 passed in 0.36s] [qa: 1 failed, 25 passed in 1.72s] 4s
+C10	impl=SURVIVED	qa=SURVIVED	URL: tuple (duplicate key) values not rejected	[impl: 69 passed in 0.38s] [qa: 219 passed in 10.75s] 13s
+C11	impl=KILLED	qa=KILLED	hide_input_in_errors removed	[impl: 1 failed, 12 passed in 0.31s] [qa: 1 failed in 1.37s] 4s
+D01	impl=KILLED	qa=KILLED	hide_parameters removed	[impl: 1 failed, 6 passed in 0.50s] [qa: 1 failed, 3 passed, 24 deselected in 48.72s] 52s
+D02	impl=SURVIVED	qa=KILLED	idle timeout not set	[impl: 23 passed in 1.91s] [qa: 1 failed, 2 passed, 24 deselected in 16.60s] 21s
+D03	impl=KILLED	qa=KILLED	idle timeout 300 s	[impl: 1 failed, 6 passed in 0.47s] [qa: 1 failed, 2 passed, 24 deselected in 16.59s] 20s
+F01	impl=KILLED	qa=KILLED	no INT trap	[impl: 1 failed in 0.13s] [qa: 1 failed, 36 passed in 2.28s] 4s
+F02	impl=KILLED	qa=KILLED	no TERM trap	[impl: 1 failed, 1 passed in 0.24s] [qa: 1 failed, 37 passed in 2.41s] 4s
+F03	impl=KILLED	qa=KILLED	no HUP trap	[impl: 1 failed, 2 passed in 3.27s] [qa: 1 failed, 38 passed in 5.45s] 10s
+F04	impl=KILLED	qa=KILLED	EXIT trap not cleared (runs twice)	[impl: 1 failed, 2 passed in 3.27s] [qa: 1 failed, 38 passed in 5.43s] 10s

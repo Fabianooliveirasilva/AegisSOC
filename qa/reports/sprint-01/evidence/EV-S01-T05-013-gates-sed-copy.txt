@@ -1,0 +1,26 @@
+ + watchfiles==1.3.0
+ + websockets==17.4
+## ruff check .
+All checks passed!
+exit 0
+## ruff format --check .
+60 files already formatted
+exit 0
+## mypy
+Success: no issues found in 59 source files
+exit 0
+## lint-imports
+Only platform.auth touches platform.auth models and repository KEPT
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+exit 0
+## unit
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[0]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[1]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[60]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[9999]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_default_wait_fails_at_once_when_the_lock_is_held
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_a_wait_value_makes_the_guard_wait_for_the_lock
+10 failed, 423 passed, 1 warning in 12.93s

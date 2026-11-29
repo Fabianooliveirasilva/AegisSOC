@@ -1,0 +1,248 @@
+# command: (cd <copy>) AEGIS_TEST_PROJECT=aegissoc-dev20 XDG_RUNTIME_DIR=<scratchpad>/s1t09-fix/dev20/xdg make test-db-migrate-cycle
+# EV-S01-T09-043 migration cycle in a renamed tree copy and teardown proof (implementer, S1-T09 fix round)
+# date (UTC): 2026-11-29T02:03:38Z
+# HEAD: e54ae4f14d41fca945fa005dca8470e34a68d26b
+# git status --short (nothing between the two marker lines = clean):
+# ---- begin
+# ---- end
+# uv 0.13.7 (x86_64-unknown-linux-gnu)
+# uv run python --version: Python 3.12.16
+# uv run pytest --version: pytest 9.2.0
+# Docker version 29.1.3, build 29.1.3-0ubuntu3~22.04.2
+# Docker Compose version 2.40.3+ds1-0ubuntu1~22.04.1
+# copy made with: git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -xf - -C <copy>
+# only edit, in the copy's Makefile: sed -i 's/aegissoc-test/aegissoc-dev20/g' Makefile
+
+## tracked files of the copy that differ from the clean tree
+Makefile
+
+## diff -u Makefile <copy>/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -8,7 +8,7 @@
+ override COMPOSE_FILE := infrastructure/compose/compose.yaml
+ override COMPOSE      := docker compose -p aegissoc -f $(COMPOSE_FILE)
+ override TEST_COMPOSE_FILE := infrastructure/compose/compose.test.yaml
+-override TEST_COMPOSE := docker compose -p aegissoc-test -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
++override TEST_COMPOSE := docker compose -p aegissoc-dev20 -f $(COMPOSE_FILE) -f $(TEST_COMPOSE_FILE)
+ override TEST_SECRET_NAMES := postgres_superuser_password postgres_owner_password postgres_app_password redis_password
+ # Shell prologue for the test-db recipes (SEC-04): no /tmp fallback; the runtime
+ # dir must be a real directory owned by the current uid; file operations happen
+@@ -23,15 +23,15 @@
+ override TEST_GUARD := rt="$${XDG_RUNTIME_DIR:-}"; \
+   if [ -z "$$rt" ]; then echo 'test-db: XDG_RUNTIME_DIR is not set; refusing to fall back to /tmp' >&2; exit 1; fi; \
+   if [ ! -d "$$rt" ] || [ -L "$$rt" ] || [ ! -O "$$rt" ]; then echo 'test-db: XDG_RUNTIME_DIR must be a real directory owned by you' >&2; exit 1; fi; \
+-  cd -- "$$rt"; sn=aegissoc-test-secrets; sd="$$rt/$$sn"; \
++  cd -- "$$rt"; sn=aegissoc-dev20-secrets; sd="$$rt/$$sn"; \
+   if [ -L "$$sn" ] || { [ -e "$$sn" ] && { [ ! -d "$$sn" ] || [ ! -O "$$sn" ]; }; }; then echo "test-db: $$sn exists but is a symlink, not a directory or not owned by you; refusing" >&2; exit 1; fi; \
+   if [ "$${AEGIS_CYCLE_LOCK:-}" = 1 ]; then \
+-    if [ ! /proc/self/fd/9 -ef .aegissoc-test.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
++    if [ ! /proc/self/fd/9 -ef .aegissoc-dev20.lock ] || ! flock -n 9; then echo 'test-db: AEGIS_CYCLE_LOCK=1 is internal to make test-db-migrate-cycle and needs its held lock; unset it and retry' >&2; exit 1; fi; \
+   else \
+     lw="$${AEGIS_TEST_LOCK_WAIT:-0}"; \
+     bad="$$(LC_ALL=C; case "$$lw" in *[!0-9]*|?????*) echo bad;; esac)"; \
+     if [ -n "$$bad" ]; then echo 'test-db: AEGIS_TEST_LOCK_WAIT must be a whole number of seconds (0-9999)' >&2; exit 1; fi; \
+-    exec 9> .aegissoc-test.lock; \
++    exec 9> .aegissoc-dev20.lock; \
+     if ! flock -w "$$lw" 9; then echo 'test-db: another make test-db-* run is in progress (lock held); retry when it finishes' >&2; exit 1; fi; \
+   fi
+ override API_DIR      := apps/api
+@@ -84,7 +84,7 @@
+ 	$(COMPOSE) down
+ 
+ # ---- disposable test database (protocol section 6) ------------------------
+-# Project aegissoc-test, data on tmpfs, throwaway passwords in a private temp
++# Project aegissoc-dev20, data on tmpfs, throwaway passwords in a private temp
+ # dir (mode 700, outside the repo). Never touches the persistent project.
+ 
+ test-db-up: _need-compose ## Start disposable Postgres/Redis (tmpfs, throwaway passwords), wait healthy
+@@ -100,7 +100,7 @@
+ 	echo "test-db: throwaway secrets in $$sd (dir mode 700; files readable by the container UID, never printed)"; \
+ 	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) up -d --wait --wait-timeout 120 9>&-
+ 
+-test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-test only)
++test-db-down: _need-compose ## Stop disposable test DB and delete its throwaway secrets (project aegissoc-dev20 only)
+ 	@set -eu; $(TEST_GUARD); \
+ 	cd -- "$(CURDIR)"; AEGIS_TEST_SECRETS_DIR="$$sd" $(TEST_COMPOSE) down --volumes --remove-orphans 9>&-; \
+ 	cd -- "$$rt"; \
+@@ -123,7 +123,7 @@
+ 	[ -n "$$cid" ] && [ -n "$$rid" ] || { echo 'test-db-env: containers not running (run make test-db-up)' >&2; exit 1; }; \
+ 	pip="$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$$cid" 9>&-)"; \
+ 	rip="$$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$$rid" 9>&-)"; \
+-	echo "# disposable DB (project aegissoc-test); container IPs change on every up"; \
++	echo "# disposable DB (project aegissoc-dev20); container IPs change on every up"; \
+ 	echo "AEGIS_TEST_PG_HOST=$$pip"; echo "AEGIS_TEST_PG_PORT=5432"; echo "AEGIS_TEST_PG_DB=aegissoc"; \
+ 	echo "# migrations (DDL):"; echo "AEGIS_TEST_PG_OWNER_USER=aegis_owner"; echo "AEGIS_TEST_PG_OWNER_PASSWORD_FILE=$$sd/postgres_owner_password"; \
+ 	echo "# application (DML only):"; echo "AEGIS_TEST_PG_APP_USER=aegis_app"; echo "AEGIS_TEST_PG_APP_PASSWORD_FILE=$$sd/postgres_app_password"; \
+diff rc=1 (1 = differences)
+
+$ AEGIS_TEST_PROJECT=aegissoc-dev20 XDG_RUNTIME_DIR=<scratchpad>/s1t09-fix/dev20/xdg make test-db-migrate-cycle
+test-db: throwaway secrets in <scratchpad>/s1t09-fix/dev20/xdg/aegissoc-dev20-secrets (dir mode 700; files readable by the container UID, never printed)
+ Network aegissoc-dev20_app_net  Creating
+ Network aegissoc-dev20_app_net  Created
+ Volume aegissoc-dev20_redis_data  Creating
+ Volume aegissoc-dev20_redis_data  Created
+ Volume aegissoc-dev20_pg_data  Creating
+ Volume aegissoc-dev20_pg_data  Created
+ Container aegissoc-dev20-redis-1  Creating
+ Container aegissoc-dev20-postgres-1  Creating
+ Container aegissoc-dev20-redis-1  Created
+ Container aegissoc-dev20-postgres-1  Created
+ Container aegissoc-dev20-redis-1  Starting
+ Container aegissoc-dev20-postgres-1  Starting
+ Container aegissoc-dev20-postgres-1  Started
+ Container aegissoc-dev20-redis-1  Started
+ Container aegissoc-dev20-redis-1  Waiting
+ Container aegissoc-dev20-postgres-1  Waiting
+ Container aegissoc-dev20-redis-1  Healthy
+ Container aegissoc-dev20-postgres-1  Healthy
+Using CPython 3.12.16
+Creating virtual environment at: .venv
+   Building aegissoc @ file://<scratchpad>/s1t09-fix/dev20/tree/apps/api
+      Built aegissoc @ file://<scratchpad>/s1t09-fix/dev20/tree/apps/api
+Installed 80 packages in 48ms
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- <scratchpad>/s1t09-fix/dev20/tree/apps/api/.venv/bin/python
+rootdir: <scratchpad>/s1t09-fix/dev20/tree/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 93 items
+
+tests/integration/test_audit_immutability.py::test_app_can_select_and_insert_audit_rows PASSED [  1%]
+tests/integration/test_audit_immutability.py::test_app_cannot_update_delete_or_truncate_audit_log[UPDATE public.audit_log SET action = 'tampered.row'] PASSED [  2%]
+tests/integration/test_audit_immutability.py::test_app_cannot_update_delete_or_truncate_audit_log[DELETE FROM public.audit_log] PASSED [  3%]
+tests/integration/test_audit_immutability.py::test_app_cannot_update_delete_or_truncate_audit_log[TRUNCATE public.audit_log] PASSED [  4%]
+tests/integration/test_audit_immutability.py::test_triggers_block_a_non_owner_even_if_grants_were_wrong[UPDATE public.audit_log SET action = 'tampered.row'-UPDATE denied] PASSED [  5%]
+tests/integration/test_audit_immutability.py::test_triggers_block_a_non_owner_even_if_grants_were_wrong[DELETE FROM public.audit_log-DELETE denied] PASSED [  6%]
+tests/integration/test_audit_immutability.py::test_triggers_block_a_non_owner_even_if_grants_were_wrong[TRUNCATE public.audit_log-TRUNCATE denied] PASSED [  7%]
+tests/integration/test_audit_immutability.py::test_owner_direct_dml_is_permitted_by_design PASSED [  8%]
+tests/integration/test_audit_immutability.py::test_purge_refuses_a_cutoff_inside_the_90_day_floor PASSED [  9%]
+tests/integration/test_audit_immutability.py::test_purge_deletes_only_older_rows_and_writes_a_summary_row PASSED [ 10%]
+tests/integration/test_audit_immutability.py::test_purge_works_in_batches PASSED [ 11%]
+tests/integration/test_audit_immutability.py::test_purge_execute_is_limited_to_the_app_and_owner_roles PASSED [ 12%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE TABLE public.evil (id int)] PASSED [ 13%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE FUNCTION public.evil() RETURNS int LANGUAGE sql AS 'SELECT 1'] PASSED [ 15%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE SCHEMA evil] PASSED [ 16%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.users ADD COLUMN evil int] PASSED [ 17%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log ADD COLUMN evil int] PASSED [ 18%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP TABLE public.audit_log] PASSED [ 19%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP TABLE public.users] PASSED [ 20%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP FUNCTION public.aegis_purge_audit_before(timestamptz)] PASSED [ 21%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[DROP TRIGGER audit_log_immutable ON public.audit_log] PASSED [ 22%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[statement9] PASSED [ 23%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[statement10] PASSED [ 24%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[CREATE EXTENSION pgcrypto] PASSED [ 25%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log DISABLE TRIGGER audit_log_immutable] PASSED [ 26%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log DISABLE TRIGGER ALL] PASSED [ 27%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER TABLE public.audit_log OWNER TO aegis_app] PASSED [ 29%]
+tests/integration/test_audit_immutability.py::test_app_cannot_run_ddl_or_weaken_the_protection[ALTER FUNCTION public.aegis_purge_audit_before(timestamptz) SECURITY INVOKER] PASSED [ 30%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET session_replication_role = replica] PASSED [ 31%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET SESSION session_replication_role = 'replica'] PASSED [ 32%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET ROLE aegis_owner] PASSED [ 33%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET SESSION AUTHORIZATION aegis_owner] PASSED [ 34%]
+tests/integration/test_audit_immutability.py::test_app_cannot_change_replication_role_or_impersonate_the_owner[SET SESSION AUTHORIZATION postgres] PASSED [ 35%]
+tests/integration/test_audit_immutability.py::test_search_path_hijack_does_not_change_what_the_purge_does PASSED [ 36%]
+tests/integration/test_audit_immutability.py::test_app_cannot_grant_itself_more_privileges PASSED [ 37%]
+tests/integration/test_audit_immutability.py::test_statement_timeout_is_not_a_security_boundary PASSED [ 38%]
+tests/integration/test_audit_immutability.py::test_app_cannot_create_temp_objects_by_default PASSED [ 39%]
+tests/integration/test_audit_immutability.py::test_app_supplied_id_and_occurred_at_are_overridden PASSED [ 40%]
+tests/integration/test_audit_immutability.py::test_app_cannot_pre_claim_ids_or_break_later_inserts PASSED [ 41%]
+tests/integration/test_audit_immutability.py::test_app_cannot_write_the_reserved_purge_action PASSED [ 43%]
+tests/integration/test_audit_immutability.py::test_app_cannot_disable_or_drop_the_insert_guard PASSED [ 44%]
+tests/integration/test_audit_immutability.py::test_insert_guard_still_applies_when_replication_role_is_attempted PASSED [ 45%]
+tests/integration/test_audit_immutability.py::test_owner_inserts_keep_their_own_id_and_timestamp PASSED [ 46%]
+tests/integration/test_audit_immutability.py::test_purge_summary_row_is_not_backdated_by_a_long_transaction PASSED [ 47%]
+tests/integration/test_audit_immutability.py::test_action_check_accepts_valid_and_rejects_everything_else[app] PASSED [ 48%]
+tests/integration/test_audit_immutability.py::test_action_check_accepts_valid_and_rejects_everything_else[owner] PASSED [ 49%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[AUDIT.RETENTION.PURGE] PASSED [ 50%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[Audit.Retention.Purge] PASSED [ 51%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[ audit.retention.purge] PASSED [ 52%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\n] PASSED [ 53%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\taudit.retention.purge] PASSED [ 54%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[audit.retention.purge\r] PASSED [ 55%]
+tests/integration/test_audit_immutability.py::test_reserved_action_lookalikes_are_refused_not_stored[\r\n Audit.Retention.PURGE \t] PASSED [ 56%]
+tests/integration/test_db_session_and_models.py::test_engine_connects_as_the_app_role_with_a_15s_statement_timeout PASSED [ 58%]
+tests/integration/test_db_session_and_models.py::test_dependency_commits_on_success_and_rolls_back_on_error PASSED [ 59%]
+tests/integration/test_db_session_and_models.py::test_models_round_trip_and_database_checks_apply PASSED [ 60%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[ab-analyst-ck_users_username_format] PASSED [ 61%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-analyst-ck_users_username_format] PASSED [ 62%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[Upper.Case-analyst-ck_users_username_format] PASSED [ 63%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[bad name-analyst-ck_users_username_format] PASSED [ 64%]
+tests/integration/test_db_session_and_models.py::test_user_check_constraints[good.name-superuser-ck_users_role] PASSED [ 65%]
+tests/integration/test_db_session_and_models.py::test_username_and_email_are_unique_case_insensitively PASSED [ 66%]
+tests/integration/test_db_session_and_models.py::test_commit_happens_before_the_response_and_a_failing_commit_is_not_a_200 PASSED [ 67%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[] PASSED [ 68%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ ] PASSED [ 69%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\t] PASSED [ 70%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[\n] PASSED [ 72%]
+tests/integration/test_db_session_and_models.py::test_email_check_rejects_empty_and_whitespace_only[ \r\n\t ] PASSED [ 73%]
+tests/integration/test_db_session_and_models.py::test_email_check_accepts_null_and_a_real_address PASSED [ 74%]
+tests/integration/test_health.py::test_ready_and_live_are_200_when_the_stack_is_up PASSED [ 75%]
+tests/integration/test_health.py::test_postgres_unavailable_gives_503_within_2s_and_recovers_within_5s PASSED [ 76%]
+tests/integration/test_health.py::test_redis_stopped_gives_503_within_2s_and_restart_gives_200_within_5s PASSED [ 77%]
+tests/integration/test_health.py::test_responses_during_an_outage_contain_no_hostnames_or_versions PASSED [ 78%]
+tests/integration/test_health.py::test_refused_connections_fail_fast PASSED [ 79%]
+tests/integration/test_health.py::test_a_burst_of_ready_requests_keeps_backend_and_redis_connections_bounded PASSED [ 80%]
+tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[after_auth] PASSED [ 81%]
+tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[query_unanswered] PASSED [ 82%]
+tests/integration/test_health.py::test_a_peer_that_freezes_after_answering_does_not_delay_ready PASSED [ 83%]
+tests/integration/test_migration_cycle.py::test_upgrade_assert_downgrade_assert_upgrade_assert PASSED [ 84%]
+tests/integration/test_migration_cycle.py::test_models_match_the_migrated_schema PASSED [ 86%]
+tests/integration/test_migration_cycle.py::test_migration_refuses_to_run_without_the_owner_password PASSED [ 87%]
+tests/integration/test_migration_cycle.py::test_downgrade_refuses_when_tables_hold_rows_and_echoes_no_data PASSED [ 88%]
+tests/integration/test_migration_cycle.py::test_downgrade_proceeds_with_the_explicit_opt_in PASSED [ 89%]
+tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[audit_log] PASSED [ 90%]
+tests/integration/test_migration_cycle.py::test_downgrade_waits_for_an_inflight_writer_and_then_refuses[users] PASSED [ 91%]
+tests/integration/test_served_app.py::test_unhandled_error_leaves_no_trace_on_stdout_or_stderr PASSED [ 92%]
+tests/integration/test_served_app.py::test_app_log_lines_are_json_and_redacted PASSED [ 93%]
+tests/integration/test_served_app.py::test_no_access_log_flag_silences_the_access_log PASSED [ 94%]
+tests/integration/test_served_app.py::test_forwarded_for_from_untrusted_peer_is_ignored PASSED [ 95%]
+tests/integration/test_served_app.py::test_forwarded_for_from_trusted_peer_is_used PASSED [ 96%]
+tests/integration/test_served_app.py::test_body_over_limit_on_the_wire PASSED [ 97%]
+tests/integration/test_served_app.py::test_bad_proxy_config_exits_3_with_type_only_json_logs PASSED [ 98%]
+tests/integration/test_served_app.py::test_failed_startup_exits_non_zero_with_type_only_json_logs PASSED [100%]
+
+======================== 93 passed in 69.61s (0:01:09) =========================
+test-db-migrate-cycle: OK (======================== 93 passed in 69.61s (0:01:09) =========================)
+ Container aegissoc-dev20-redis-1  Stopping
+ Container aegissoc-dev20-postgres-1  Stopping
+ Container aegissoc-dev20-postgres-1  Stopped
+ Container aegissoc-dev20-postgres-1  Removing
+ Container aegissoc-dev20-redis-1  Stopped
+ Container aegissoc-dev20-redis-1  Removing
+ Container aegissoc-dev20-redis-1  Removed
+ Container aegissoc-dev20-postgres-1  Removed
+ Volume aegissoc-dev20_redis_data  Removing
+ Volume aegissoc-dev20_pg_data  Removing
+ Network aegissoc-dev20_app_net  Removing
+ Volume aegissoc-dev20_redis_data  Removed
+ Volume aegissoc-dev20_pg_data  Removed
+ Network aegissoc-dev20_app_net  Removed
+test-db: removed <scratchpad>/s1t09-fix/dev20/xdg/aegissoc-dev20-secrets
+rc=0
+
+## teardown proof
+# date (UTC): 2026-11-29T02:04:58Z
+$ docker ps -a --filter label=com.docker.compose.project=aegissoc-dev20
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+rc=0
+$ docker ps -a --filter name=aegissoc-dev20
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+rc=0
+$ docker volume ls --filter label=com.docker.compose.project=aegissoc-dev20
+DRIVER    VOLUME NAME
+rc=0
+$ docker volume ls --filter name=aegissoc-dev20
+DRIVER    VOLUME NAME
+rc=0
+$ docker network ls --filter label=com.docker.compose.project=aegissoc-dev20
+NETWORK ID   NAME      DRIVER    SCOPE
+rc=0
+$ docker network ls --filter name=aegissoc-dev20
+NETWORK ID   NAME      DRIVER    SCOPE
+rc=0
+$ ls -A <scratchpad>/s1t09-fix/dev20/xdg
+.aegissoc-dev20.lock
+$ pgrep -af '[s]erved_app_factory' || echo none
+none

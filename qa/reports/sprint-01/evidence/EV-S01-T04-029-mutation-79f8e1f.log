@@ -1,0 +1,18 @@
+S01	impl=KILLED	qa=KILLED	purge summary: now() instead of clock_timestamp()	[impl: 1 failed, 43 passed in 5.07s] [qa: 1 failed, 1 passed, 27 deselected in 2.59s] 10s
+S02	impl=KILLED	qa=KILLED	purge summary: NULL (not-null violation)	[impl: 1 failed, 9 passed in 1.64s] [qa: 1 failed, 27 deselected in 0.99s] 5s
+S03	impl=SURVIVED	qa=SURVIVED	purge summary: statement_timestamp()	[impl: 71 passed in 14.70s] [qa: 9 passed, 27 deselected in 7.04s] 24s
+S04	impl=SURVIVED	qa=SURVIVED	purge summary: unqualified clock_timestamp()	[impl: 71 passed in 14.52s] [qa: 9 passed, 27 deselected in 7.05s] 24s
+S05	impl=KILLED	qa=KILLED	purge summary: stamped 1 day in the past	[impl: 1 failed, 43 passed in 5.07s] [qa: 1 failed, 1 passed, 27 deselected in 2.54s] 10s
+S06	impl=KILLED	qa=KILLED	purge summary: stamped with the cutoff	[impl: 1 failed, 43 passed in 5.05s] [qa: 1 failed, 27 deselected in 1.00s] 8s
+V01	impl=KILLED	qa=KILLED	accept blank ssl (value check removed)	[impl: 1 failed, 69 passed in 0.47s] [qa: 1 failed, 86 passed in 2.57s] 5s
+V02	impl=KILLED	qa=KILLED	accept blank ssl (blank skipped)	[impl: 1 failed, 69 passed in 0.43s] [qa: 1 failed, 86 passed in 2.57s] 5s
+V03	impl=KILLED	qa=KILLED	raw pairs drop blanks	[impl: 1 failed, 24 passed in 0.35s] [qa: 1 failed, 8 passed in 1.61s] 4s
+V04	impl=KILLED	qa=KILLED	blank allowed explicitly	[impl: 1 failed, 69 passed in 0.42s] [qa: 1 failed, 86 passed in 2.53s] 5s
+V05	impl=SURVIVED	qa=SURVIVED	value stripped before check	[impl: 72 passed in 0.40s] [qa: 253 passed in 11.22s] 14s
+V06	impl=SURVIVED	qa=SURVIVED	value case-folded before check	[impl: 72 passed in 0.39s] [qa: 253 passed in 11.18s] 14s
+M01	impl=KILLED	qa=KILLED	remove the trap '' line	[impl: 1 failed, 2 passed in 3.29s] [qa: 1 failed, 44 passed in 9.50s] 15s
+M02	impl=KILLED	qa=KILLED	ignore INT only	[impl: 1 failed, 2 passed in 3.28s] [qa: 1 failed, 45 passed in 14.66s] 20s
+M03	impl=KILLED	qa=KILLED	ignore TERM HUP only	[impl: 1 failed, 2 passed in 3.27s] [qa: 1 failed, 44 passed in 9.53s] 15s
+M04	impl=KILLED	qa=KILLED	HUP not ignored	[impl: 1 failed, 2 passed in 3.28s] [qa: 1 failed, 46 passed in 19.77s] 25s
+M05	impl=KILLED	qa=KILLED	ignore signals after the teardown (too late)	[impl: 1 failed, 2 passed in 3.28s] [qa: 1 failed, 44 passed in 9.54s] 15s
+M06	impl=KILLED	qa=SURVIVED	EXIT not cleared	[impl: 1 failed, 2 passed in 3.28s] [qa: 51 passed in 50.99s] 56s

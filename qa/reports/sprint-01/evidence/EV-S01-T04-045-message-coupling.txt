@@ -1,0 +1,10 @@
+# message coupling, 2026-11-24T02:48:27Z, fake make, real recipe
+Error response from daemon: container log: test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+test-db-migrate-cycle: another run holds the lock; not tearing its stack down
+make: *** [Makefile:134: test-db-migrate-cycle] Erro 1
+rc=2
+teardown invoked: 0  (0 means a failed up that only quotes the guard text skips teardown)
+# locale: LC_ALL=C and pt_BR
+LC_ALL=C teardown count: 0
+LC_ALL=pt_BR.UTF-8 teardown count: 0
+LC_ALL=tr_TR.UTF-8 teardown count: 0

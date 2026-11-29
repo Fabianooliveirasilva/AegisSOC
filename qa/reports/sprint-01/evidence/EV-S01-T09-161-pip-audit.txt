@@ -1,0 +1,7 @@
+# EV-S01-T09-161 pip-audit 2.10.1 (copy venv) on 'uv export --frozen --no-hashes --no-emit-project' of apps/api (80 pinned packages); queries the public advisory service with package names and versions only
+# uv.lock sha256: 60e5f608415259858cb084c60163f95f804a204d0215f962bb3859dc16dc6679; pyproject.toml sha256: 3b8b5351e81dc4412153a5c61d4d8e30667ab9f51af7b46112373d8fb9fdd180
+# command: pip-audit --strict --progress-spinner off -r reqs.txt --disable-pip --no-deps
+WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies
+WARNING:pip_audit._cli:Consider using a tool like `pip-compile`: https://pip-tools.readthedocs.io/en/latest/#using-hashes
+No known vulnerabilities found
+rc=0

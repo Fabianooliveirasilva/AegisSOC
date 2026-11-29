@@ -1,0 +1,26 @@
+# EV-S01-T05-042 Unit tests of the changed files and integration test_health.py on aegissoc-sec14
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+# unit tests (changed files) on the review copy
+$ pytest tests/unit/observability tests/unit/core/test_core_errors.py tests/unit/core/test_request_id*.py -q
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/copy/apps/api/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+91 passed, 1 warning in 1.45s
+
+# integration test_health.py against my own stack aegissoc-sec14 (PROJECT constant renamed in the copy only)
+$ AEGIS_REQUIRE_DB=1 pytest tests/integration/test_health.py -v
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 5 items
+
+tests/integration/test_health.py::test_ready_and_live_are_200_when_the_stack_is_up PASSED [ 20%]
+tests/integration/test_health.py::test_postgres_unavailable_gives_503_within_2s_and_recovers_within_5s PASSED [ 40%]
+tests/integration/test_health.py::test_redis_stopped_gives_503_within_2s_and_restart_gives_200_within_5s PASSED [ 60%]
+tests/integration/test_health.py::test_responses_during_an_outage_contain_no_hostnames_or_versions PASSED [ 80%]
+tests/integration/test_health.py::test_refused_connections_fail_fast PASSED [100%]
+
+============================== 5 passed in 22.40s ==============================

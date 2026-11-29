@@ -1,0 +1,26 @@
+## baseline 2026-11-25T00:27:04Z
+containers=0 secretdirs=0
+## S1 concurrent: cycle A in background; B=up, C=second cycle, D=down, E=up with wait 3, while A holds the lock
+A stack up after 3s: containers=2 secretdirs=1
+B(up) rc=2
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:84: test-db-up] Erro 1
+after B: containers=2 secretdirs=1
+C(cycle) rc=2
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:140: test-db-migrate-cycle] Erro 1
+after C: containers=2 secretdirs=1
+D(down) rc=2
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:97: test-db-down] Erro 1
+after D: containers=2 secretdirs=1
+E(up, wait 3) rc=2
+test-db: another make test-db-* run is in progress (lock held); retry when it finishes
+make: *** [Makefile:84: test-db-up] Erro 1
+after E: containers=2 secretdirs=1
+A rc=0
+ Volume aegissoc-qa9_pg_data  Removed
+ Volume aegissoc-qa9_redis_data  Removed
+ Network aegissoc-qa9_app_net  Removed
+test-db: removed /run/user/1000/qa9rt/aegissoc-qa9-secrets
+after A: containers=0 secretdirs=0; lock free: yes

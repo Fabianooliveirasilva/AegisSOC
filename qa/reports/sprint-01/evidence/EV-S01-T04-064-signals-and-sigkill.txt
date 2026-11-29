@@ -1,0 +1,30 @@
+# EV-S01-T04-064-signals-and-sigkill — security-reviewer re-review of S1-T04 at 504116f; produced 2026-11-25T00:31:47Z
+# Method: clean git archive 504116f in the session scratchpad (<S>), project/secrets/lock renamed aegissoc-test -> aegissoc-sec504, own XDG_RUNTIME_DIR <S>/xdg (0700),
+# fake docker and uv on PATH (see EV-S01-T04-066). No real container, no real lock, no real secrets touched. <S> = /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/3500f5be-dc14-48ad-9c79-1fb74cc0ad97/scratchpad/r504
+
+# rc values are Python Popen return codes of the top-level make (-N = killed by signal N). downs counts compose down calls of run A (1 = pre-clean in test-db-up, 2 = EXIT teardown).
+[INT to group during pytest] A rc=-2 downs=2 downs_finished=2 secrets_left=False
+[TERM to group during pytest] A rc=-15 downs=2 downs_finished=2 secrets_left=False
+[HUP to group during compose up] A rc=-1 downs=2 downs_finished=2 secrets_left=False
+[INT to group during pytest + 3 INT during teardown, B tries during teardown] A rc=-2 downs=2 downs_finished=2 secrets_left=False; B during teardown rc=2 msg='test-db: another make test-db-* run is in progress (lock held); retry when it finishes'; B calls=0
+[SIGKILL during teardown] A rc=-9; B started 0.2 s later
+    1795566572.820629340 tag=A docker compose -p aegissoc-sec504 down --volumes --remove-orphans
+    1795566576.823084131 tag=A docker-down-finished
+    1795566576.837659539 tag=A docker compose -p aegissoc-sec504 up -d --wait --wait-timeout 120
+    1795566576.844275878 tag=A docker compose -p aegissoc-sec504 ps -q postgres
+    1795566576.847618773 tag=A docker compose -p aegissoc-sec504 ps -q redis
+    1795566576.851393759 tag=A docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid
+    1795566576.853333259 tag=A docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid
+    1795566576.869004785 tag=A uv run pytest tests/integration -v --no-cov -p no:cacheprovider
+    1795566576.901377249 tag=A docker compose -p aegissoc-sec504 down --volumes --remove-orphans
+    1795566577.156009761 tag=B docker compose -p aegissoc-sec504 down --volumes --remove-orphans
+    1795566577.157682541 tag=B docker-down-finished
+    1795566577.173846481 tag=B docker compose -p aegissoc-sec504 up -d --wait --wait-timeout 120
+    1795566578.181782255 tag=B docker compose -p aegissoc-sec504 ps -q postgres
+    1795566578.184963948 tag=B docker compose -p aegissoc-sec504 ps -q redis
+    1795566578.187113052 tag=B docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid
+    1795566578.189328801 tag=B docker inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}} cid
+    1795566578.203538182 tag=B uv run pytest tests/integration -v --no-cov -p no:cacheprovider
+    1795566580.903686707 tag=A docker-down-finished
+   secrets dir present while B is in pytest: False
+   B rc=0 last='test-db-migrate-cycle: OK (== 1 passed in 0.1s ==)'

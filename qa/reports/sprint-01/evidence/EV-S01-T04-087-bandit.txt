@@ -1,0 +1,51 @@
+# Bandit (src + changed test files), text
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+# Bandit bandit 1.9.4 on clean git archive 413fea6, apps/api. 2026-11-26T00:05:52Z
+$ bandit -c pyproject.toml -r src
+Run started:2026-11-26 00:05:52.738064+00:00
+
+Test results:
+	No issues identified.
+
+Code scanned:
+	Total lines of code: 1223
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 0
+		High: 0
+Files skipped (0):
+exit=0
+
+$ bandit -c pyproject.toml (changed test files, text summary)
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 182
+		Medium: 2
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 2
+		Medium: 1
+		High: 181
+Files skipped (0):
+
+$ grep -c nosec src
+0 #nosec in src
+
+## Non-Low or B106 results in the changed test files (JSON detail in -087-bandit.json)
+B608 MEDIUM ./tests/integration/test_audit_immutability.py 29
+B106 LOW ./tests/integration/test_db_session_and_models.py 47
+B608 MEDIUM ./tests/integration/test_migration_cycle.py 174

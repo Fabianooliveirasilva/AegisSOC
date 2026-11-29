@@ -1,0 +1,25 @@
+$ uv run ruff check .
+All checks passed!
+exit=0
+$ uv run ruff format --check .
+58 files already formatted
+exit=0
+$ uv run mypy
+Success: no issues found in 57 source files
+exit=0
+$ uv run lint-imports
+platform.auth layers (api > service > repository > models > schemas) KEPT
+platform.audit layers (api > service > models > schemas) KEPT
+Only platform.auth touches platform.auth models and repository KEPT
+Only platform.audit touches platform.audit models KEPT
+
+Contracts: 5 kept, 0 broken.
+exit=0
+$ uv run pytest tests/unit -q --junitxml=/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/ex11/apps/api/../../../unit-junit.xml
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[0]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[1]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[60]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_valid_wait_values_proceed_when_the_lock_is_free[9999]
+FAILED tests/unit/tooling/test_makefile_lock_wait.py::test_a_wait_value_makes_the_guard_wait_for_the_lock
+7 failed, 401 passed, 1 warning in 15.58s
+exit=1

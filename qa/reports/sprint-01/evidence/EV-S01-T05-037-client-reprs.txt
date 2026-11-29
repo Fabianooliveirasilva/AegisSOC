@@ -1,0 +1,12 @@
+# EV-S01-T05-037 P7: probe clients repr/str and driver tracebacks with wrong passwords (no secret, no host in tracebacks)
+# Security review S1-T05 (2026-11-25), HEAD e351396 + uncommitted S1-T05 diff, review copy in session scratchpad, compose project aegissoc-sec14, real uvicorn 0.54.0 on 127.0.0.1. Synthetic markers only.
+
+<sqlalchemy.ext.asyncio.engine.AsyncEngine object at 0x781c6c775d90>
+postgresql+asyncpg://aegis_app:***@172.20.0.3:5432/aegissoc
+postgresql+asyncpg://aegis_app:***@172.20.0.3:5432/aegissoc
+<redis.asyncio.client.Redis(<redis.asyncio.connection.ConnectionPool(<redis.asyncio.connection.Connection(password=<REDACTED>,socket_connect_timeout=1.0,socket_timeout=1.0,host=172.20.0.2,port=6379,db=0,maint_notifications_pool_handler=<redis.asyncio.maint_notifications.AsyncMaintNotificationsPoolHandler object at 0x781c6d75d790>,maint_notifications_config=MaintNotificationsConfig(enabled=auto, proactive_reconnect=True, relaxed_timeout=10, endpoint_type=None),orig_host_address=172.20.0.2,orig_socket_timeout=1.0,orig_socket_connect_timeout=1.0)>)>)>
+<redis.asyncio.connection.ConnectionPool(<redis.asyncio.connection.Connection(password=<REDACTED>,socket_connect_timeout=1.0,socket_timeout=1.0,host=172.20.0.2,port=6379,db=0,maint_notifications_pool_handler=<redis.asyncio.maint_notifications.AsyncMaintNotificationsPoolHandler object at 0x781c6d75d790>,maint_notifications_config=MaintNotificationsConfig(enabled=auto, proactive_reconnect=True, relaxed_timeout=10, endpoint_type=None),orig_host_address=172.20.0.2,orig_socket_timeout=1.0,orig_socket_connect_timeout=1.0)>)>
+<aegissoc.observability.health.ReadinessResources object at 0x781c6ef21e20>
+<aegissoc.observability.health.HealthChecks object at 0x781c6d3fa060>
+WRONG-PG marker in reprs/tracebacks: False | WRONG-REDIS marker: False
+host in traceback text: False

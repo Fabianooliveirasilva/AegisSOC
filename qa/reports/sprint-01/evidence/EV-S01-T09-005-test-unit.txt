@@ -1,0 +1,50 @@
+$ (cd /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC) make test-unit
+2026-11-27T22:47:13Z
+HEAD 35496073304a1650c1ac9775b765ef282b540c68
+
+cd apps/api && uv run pytest tests/unit
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api
+configfile: pyproject.toml
+plugins: cov-7.1.0, asyncio-1.5.0, platformdirs-4.14.8, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 540 items
+
+tests/unit/core/test_core_body_limit.py ........                         [  1%]
+tests/unit/core/test_core_clock.py ......                                [  2%]
+tests/unit/core/test_core_config.py .................................... [  9%]
+.............................................                            [ 17%]
+tests/unit/core/test_core_db.py .............                            [ 20%]
+tests/unit/core/test_core_error_guard.py .....                           [ 20%]
+tests/unit/core/test_core_errors.py .................................... [ 27%]
+.................................                                        [ 33%]
+tests/unit/core/test_core_ids.py ...                                     [ 34%]
+tests/unit/core/test_core_logging.py ................................... [ 40%]
+.......................................                                  [ 47%]
+tests/unit/core/test_core_pagination.py ................................ [ 53%]
+........................................................................ [ 67%]
+.............                                                            [ 69%]
+tests/unit/core/test_core_request_id.py ...............................  [ 75%]
+tests/unit/core/test_core_security_headers.py .....                      [ 76%]
+tests/unit/core/test_core_trusted_proxy.py ..........................    [ 81%]
+tests/unit/migrations/test_0001_platform.py ......                       [ 82%]
+tests/unit/observability/test_observability_health.py .................. [ 85%]
+............                                                             [ 87%]
+tests/unit/platform/test_models.py ....                                  [ 88%]
+tests/unit/test_integration_fail_closed.py ..                            [ 88%]
+tests/unit/test_main_wiring.py ........                                  [ 90%]
+tests/unit/test_skeleton.py ....                                         [ 91%]
+tests/unit/tooling/test_makefile_cycle_lock_marker.py .................. [ 94%]
+....                                                                     [ 95%]
+tests/unit/tooling/test_makefile_cycle_signals.py .....                  [ 96%]
+tests/unit/tooling/test_makefile_lock_wait.py .....................      [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /home/fabiano/Área de Trabalho/FreeLancer/AegisSOC/apps/api/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 540 passed, 1 warning in 19.60s ========================
+--- exit code: 0

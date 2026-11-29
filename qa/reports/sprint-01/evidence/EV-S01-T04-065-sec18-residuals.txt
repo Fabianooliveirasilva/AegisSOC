@@ -1,0 +1,17 @@
+# EV-S01-T04-065-sec18-residuals — security-reviewer re-review of S1-T04 at 504116f; produced 2026-11-25T00:31:47Z
+# Method: clean git archive 504116f in the session scratchpad (<S>), project/secrets/lock renamed aegissoc-test -> aegissoc-sec504, own XDG_RUNTIME_DIR <S>/xdg (0700),
+# fake docker and uv on PATH (see EV-S01-T04-066). No real container, no real lock, no real secrets touched. <S> = /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/3500f5be-dc14-48ad-9c79-1fb74cc0ad97/scratchpad/r504
+
+# The first R1 attempt in this file failed in the harness (env -i dropped W; 'kill: -' error, A rc=1 never ran make); the valid R1 result is the 'R1:' lines at the end (r1.py).
+### R1: A waits on the lock (AEGIS_TEST_LOCK_WAIT=30) during B's cycle, then one INT to A
+<S>/attack/r12.sh: linha 10: kill: -: argumentos devem ser IDs de trabalhos ou processo
+A rc=1 (after INT while waiting); A calls: 0
+B rc=0 last: test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trab
+### R2: A waits (AEGIS_TEST_LOCK_WAIT=30) during B's cycle, no signal
+A rc=0 last: test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trab
+B rc=0 last: test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trab
+line of B's final teardown end: 10; line of A's first call: 11 (A starts only after B finished: yes)
+### SEC-18 (2): make test-db-migrate-cycle AEGIS_TEST_LOCK_WAIT=0 — teardown no longer depends on any wait
+rc=0 downs=2 last: test-db: removed <S>/xdg/aegissoc-sec504-secrets
+R1: A rc=-2 (INT while waiting on the lock); A docker/uv calls: 0
+R1: B rc=0; B last line: 'test-db: removed <S>/xdg/aegissoc-sec504-secrets'

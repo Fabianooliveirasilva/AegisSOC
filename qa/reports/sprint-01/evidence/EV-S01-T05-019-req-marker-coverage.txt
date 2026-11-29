@@ -1,0 +1,2 @@
+REQCHECK {'with': 130} {'AC-PLAT-09': 64, 'AC-PLAT-10': 72, 'TC-PLAT-08': 6, 'TC-PLAT-07': 6, 'SR-18': 1}
+130 tests collected in 0.11s

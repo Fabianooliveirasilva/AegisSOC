@@ -1,0 +1,11 @@
+# EV-S01-T04-074 mutation check of the SEC-19/-20/-21 fix against tests/unit/tooling (worktree copy), 2026-11-25T01:44:53Z
+K0-old-makefile-504116f: KILLED | 22 failed, 26 passed in 8.70s
+K1-marker-trusted: KILLED | 20 failed, 28 passed in 11.61s
+K2-no-ef-check: KILLED | 1 failed, 47 passed in 11.48s
+K3-no-flock-check: KILLED | 1 failed, 47 passed in 11.47s
+K4-teardown-fd9-closed: KILLED | 2 failed, 46 passed in 23.53s
+K5-pytest-sees-fd9: KILLED | 1 failed, 47 passed in 11.48s
+K6-inspect-sees-fd9: KILLED | 1 failed, 47 passed in 11.50s
+K7-compose-ps-sees-fd9: KILLED | 1 failed, 47 passed in 11.48s
+K8-up-submake-fd9-closed: KILLED | 2 failed, 46 passed in 23.47s
+K9-env-submake-fd9-closed: KILLED | 2 failed, 46 passed in 23.48s

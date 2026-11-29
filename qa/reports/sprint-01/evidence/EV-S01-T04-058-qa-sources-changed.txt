@@ -1,0 +1,3 @@
+# QA test sources changed in re-validation 6 (sha256)
+21b687f2fa91efc534f908b69c7bdce0c42fc567c405057a59e5f6fc3c99c90a  qa/api/db_s1t04/test_qa_cycle_lockskip.py
+443e2c6f5e905c53cd5776631e25dcefe8783b73ebf288d51e4d5966b6cdc7a2  qa/api/db_s1t04/test_qa_makefile_cycle.py

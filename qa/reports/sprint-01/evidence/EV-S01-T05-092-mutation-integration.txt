@@ -1,0 +1,15 @@
+# 092
+# integration-level mutants of health.py (Postgres probe design) vs the implementer's frozen-peer integration tests (tests/integration/test_health.py -k 'frozen_postgres or freezes_after') on stack aegissoc-qa16; runner scratchpad qa16/mut_int.py
+2026-11-27T02:17:01Z
+I1 SQLAlchemy probe (pre-fix SEC-07 design) + asyncio.wait bound kept | KILLED | 1 failed, 2 passed, 6 deselected in 10.22s
+    FAILED tests/integration/test_health.py::test_a_peer_that_freezes_after_answering_does_not_delay_ready
+I2 probe never terminates the asyncpg connection | KILLED | 2 failed, 1 passed, 6 deselected in 21.08s
+    FAILED tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[after_auth]
+    FAILED tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[query_unanswered]
+I3 asyncpg connect/query step timeouts 60 s | SURVIVED | 3 passed, 6 deselected in 12.01s
+I4 SQLAlchemy probe AND asyncio.timeout awaiting (full pre-fix) | KILLED | 3 failed, 6 deselected in 11.34s
+    FAILED tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[after_auth]
+    FAILED tests/integration/test_health.py::test_a_frozen_postgres_peer_gives_503_within_2s_and_recovers[query_unanswered]
+    FAILED tests/integration/test_health.py::test_a_peer_that_freezes_after_answering_does_not_delay_ready
+2026-11-27T02:18:12Z
+source restored byte-identical

@@ -1,0 +1,18 @@
+# 096
+# unit suite (unmodified tree copy of HEAD+uncommitted) 3 runs, and req-marker collect of qa/api/health_s1t05 (strict markers)
+2026-11-27T02:24:11Z
+472 passed, 1 warning in 19.84s
+2026-11-27T02:24:31Z
+472 passed, 1 warning in 20.04s
+2026-11-27T02:24:52Z
+472 passed, 1 warning in 19.54s
+## unit coverage-gate run (default addopts)
+## collect
+
+218 tests collected in 0.11s
+test functions 100 with req marker 93 {'AC-PLAT-09': 47, 'TC-PLAT-07': 7, 'AC-PLAT-10': 30, 'TC-PLAT-08': 5, 'SR-35': 23, 'SR-18': 1}
+## req markers by selection (-m 'not req' must collect 0; -m req must collect all 218)
+
+no tests collected (218 deselected) in 0.05s
+
+218 tests collected in 0.05s

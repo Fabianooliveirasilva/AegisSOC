@@ -1,0 +1,9 @@
+# 091
+# offline mutants that survived my suite in EV-090 (M16, M18, M19) plus M07/M13 re-run, after tests were added (test_qa_sec07_sec08.py: 36 tests)
+2026-11-27T02:13:38Z
+M07 aclose unbounded | impl=SURVIVED (99 passed, 1 warning in 4.63s) | qa=KILLED (1 failed, 5 passed in 10.27s)
+M13 _bounded awaits unbounded | impl=SURVIVED (99 passed, 1 warning in 4.58s) | qa=KILLED (HANG: killed after 60 s)
+M16 cancel on BaseException not abandoned | impl=KILLED (HANG: killed after 60 s) | qa=KILLED (1 failed, 7 passed in 8.74s)
+M18 errors: no strip in _is_owned | impl=KILLED (1 failed, 94 passed, 1 warning in 4.61s) | qa=KILLED (1 failed, 32 passed in 11.64s)
+M19 errors: padded names kept | impl=SURVIVED (99 passed, 1 warning in 4.62s) | qa=KILLED (1 failed, 29 passed in 11.63s)
+sources restored byte-identical

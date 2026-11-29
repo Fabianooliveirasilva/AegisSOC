@@ -1,0 +1,45 @@
+# Lock scope: run with a different XDG_RUNTIME_DIR, same compose project, real Docker (own project aegissoc-sec11 only)
+# Producer: security-reviewer agent. Commit under review: 413fea6 (branch feat/S1-T04-db-migrations). Copy: git archive 413fea6, renamed aegissoc-test -> aegissoc-sec11. Recorded 2026-11-26T00:08:11Z.
+# Paths below are the reviewer's session scratchpad (…/scratchpad/s11). Synthetic data only; no password printed.
+
+### P7-real: real docker, project aegissoc-sec11 only (renamed copy), two runtime dirs
+before: 0 sec11 containers
+2026-11-26T00:04:11Z
+ Container aegissoc-sec11-postgres-1  Waiting
+ Container aegissoc-sec11-redis-1  Healthy
+ Container aegissoc-sec11-postgres-1  Healthy
+A up rc=0
+aegissoc-sec11-postgres-1 Up 5 seconds (healthy)
+aegissoc-sec11-redis-1 Up 5 seconds (healthy)
+-- A holds no lock now (test-db-up returned); hold lock A explicitly to emulate a running cycle:
+make: *** [Makefile:104: test-db-down] Erro 1
+same-XDG down while A's lock held: rc=2
+ Volume aegissoc-sec11_redis_data  Removed
+ Network aegissoc-sec11_app_net  Removed
+other-XDG down while A's lock held: rc=0
+after: 0 sec11 containers, 0 volumes
+A secrets dir still present: aegissoc-sec11-secrets
+make: *** [Makefile:104: test-db-down] Erro 1
+cleanup A rc=2
+final: 0 containers, 0 volumes, 0 networks
+/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdgA:
+.
+..
+.aegissoc-sec11.lock
+aegissoc-sec11-secrets
+
+/tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdgB:
+.
+..
+.aegissoc-sec11.lock
+2026-11-26T00:04:19Z
+-- cleanup retry (the earlier rc=2 was my own harness: killing flock left its 'sleep 60' child holding lock A)
+holder: 30772 sleep 60 
+test-db: removed /tmp/claude-1000/-home-fabiano--rea-de-Trabalho-FreeLancer-AegisSOC/7101e339-fb16-45b3-b348-8945f7176c82/scratchpad/s11/xdgA/aegissoc-sec11-secrets
+cleanup A rc=0
+.
+..
+.aegissoc-sec11.lock
+final: 0 containers, 0 volumes, 0 networks
+aegissoc-qa11-postgres-1
+aegissoc-qa11-redis-1

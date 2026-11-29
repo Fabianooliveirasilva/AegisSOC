@@ -1,0 +1,41 @@
+# EV-S01-T09-162 Gitleaks v8.30.1 (Makefile digest), --network none, repo mounted read-only, --redact
+--- gitleaks dir /repo
+11:22PM INF scanned ~8915867 bytes (8.92 MB) in 3.53s
+11:22PM INF no leaks found
+rc=0
+--- gitleaks dir /repo/apps/api/src
+11:22PM INF scanned ~235556 bytes (235.56 KB) in 47.7ms
+11:22PM INF no leaks found
+rc=0
+--- gitleaks git /repo
+11:22PM INF 67 commits scanned.
+11:22PM INF scanned ~6125084 bytes (6.13 MB) in 3.26s
+11:22PM INF no leaks found
+rc=0
+--- gitleaks dir /ev (the 12 new evidence files EV-S01-T09-150..161, scanned on their own)
+11:24PM INF scanned ~209154 bytes (209.15 KB) in 110ms
+11:24PM INF no leaks found
+
+--- teardown (make test-db-down on the copy, project aegissoc-sec19)
+ Container aegissoc-sec19-redis-1  Stopping
+ Container aegissoc-sec19-postgres-1  Stopping
+ Container aegissoc-sec19-postgres-1  Stopped
+ Container aegissoc-sec19-postgres-1  Removing
+ Container aegissoc-sec19-postgres-1  Removed
+ Container aegissoc-sec19-redis-1  Stopped
+ Container aegissoc-sec19-redis-1  Removing
+ Container aegissoc-sec19-redis-1  Removed
+ Volume aegissoc-sec19_redis_data  Removing
+ Volume aegissoc-sec19_pg_data  Removing
+ Network aegissoc-sec19_app_net  Removing
+ Volume aegissoc-sec19_pg_data  Removed
+ Volume aegissoc-sec19_redis_data  Removed
+ Network aegissoc-sec19_app_net  Removed
+test-db: removed <scratchpad>/xdg/aegissoc-test-secrets
+--- after teardown
+containers aegissoc-sec19: 0
+volumes aegissoc-sec19: 0
+networks aegissoc-sec19: 0
+secrets dir present: no
+uvicorn probe processes left: 0 (ps, uvicorn processes under sec19: 0; the earlier pgrep count matched the checking shell itself)
+other stacks (not touched): aegissoc-qa19-postgres-1 aegissoc-qa19-redis-1 

@@ -1,0 +1,22 @@
+## baseline 2026-11-25T00:28:10Z
+containers=0 secretdirs=0
+INT: stack before: containers=2 secretdirs=1
+INT rc=2
+INT after: containers=0 secretdirs=0 lockfree=yes
+ Network aegissoc-qa9_app_net  Removed
+test-db: removed /run/user/1000/qa9rt/aegissoc-qa9-secrets
+make: *** [Makefile:140: test-db-migrate-cycle] Erro 2
+TERM: stack before: containers=2 secretdirs=1
+TERM rc=143
+TERM after: containers=0 secretdirs=0 lockfree=yes
+ Network aegissoc-qa9_app_net  Removed
+test-db: removed /run/user/1000/qa9rt/aegissoc-qa9-secrets
+make: *** [Makefile:140: test-db-migrate-cycle] Erro 143
+HUP: stack before: containers=2 secretdirs=1
+./real9.sh, linha 46: 38026 Desconexão             setsid make test-db-migrate-cycle > ${O}_s.out 2>&1
+HUP rc=129
+HUP after: containers=0 secretdirs=0 lockfree=yes
+ Network aegissoc-qa9_app_net  Removed
+test-db: removed /run/user/1000/qa9rt/aegissoc-qa9-secrets
+make: *** [Makefile:140: test-db-migrate-cycle] Erro 129
+final: containers=0 secretdirs=0
