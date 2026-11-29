@@ -1,11 +1,12 @@
 """Application factory. Routers are wired here by their tasks (health: S1-T05)."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from pydantic import ValidationError
-from starlette.types import ASGIApp
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aegissoc import __version__
 from aegissoc.core.body_limit import BodySizeLimitMiddleware
@@ -18,6 +19,16 @@ from aegissoc.core.security_headers import SecurityHeadersMiddleware
 from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
 from aegissoc.observability.health import HealthChecks, ReadinessResources, build_health_router
 
+_log = get_logger("aegissoc.lifespan")
+_LIFESPAN_FAILURES = {"lifespan.startup.failed": "startup", "lifespan.shutdown.failed": "shutdown"}
+
+
+def _is_control_flow(exc: BaseException) -> bool:
+    """Cancellation and interpreter exit, alone or as a group holding nothing else."""
+    if isinstance(exc, BaseExceptionGroup):
+        return all(_is_control_flow(inner) for inner in exc.exceptions)
+    return isinstance(exc, asyncio.CancelledError | KeyboardInterrupt | SystemExit)
+
 
 class AegisApp(FastAPI):
     """FastAPI app with the outermost security layers wrapped around Starlette's stack.
@@ -25,7 +36,37 @@ class AegisApp(FastAPI):
     Order, outer to inner: SecurityHeadersMiddleware, UnhandledErrorGuard, Starlette's
     ServerErrorMiddleware (+ telemetry), RequestIdMiddleware, TrustedProxyMiddleware,
     BodySizeLimitMiddleware, ExceptionMiddleware, routes (S1-T09, SR-20, SR-22, SR-41).
+
+    Lifespan failures are type-only (SR-18): Starlette puts the formatted traceback, messages
+    and chain included, in ``lifespan.*.failed``, and the ASGI server logs that text. It is
+    replaced by a fixed one here, the type is logged, and the exception is re-raised so the
+    server still stops with an error.
     """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "lifespan":
+            await super().__call__(scope, receive, send)
+            return
+
+        phase = "startup"
+
+        async def type_only_send(message: Message) -> None:
+            nonlocal phase
+            if message["type"] == "lifespan.startup.complete":
+                phase = "shutdown"
+            elif failed := _LIFESPAN_FAILURES.get(message["type"]):
+                phase = failed
+                message = {**message, "message": f"lifespan {failed} failed"}
+            await send(message)
+
+        try:
+            await super().__call__(scope, receive, type_only_send)
+        except BaseException as exc:
+            if not _is_control_flow(exc):
+                _log.error(
+                    "lifespan_failed", phase=phase, error_type=type(exc).__name__, exc_info=exc
+                )
+            raise
 
     def build_middleware_stack(self) -> ASGIApp:
         return SecurityHeadersMiddleware(UnhandledErrorGuard(super().build_middleware_stack()))

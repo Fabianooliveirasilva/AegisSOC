@@ -3,6 +3,9 @@
 Serves the production app (``create_served_app``) plus test-only routes. Synthetic markers only.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 
 from aegissoc.core.logging import get_logger
@@ -36,4 +39,23 @@ def build() -> FastAPI:
     async def echo(request: Request) -> dict[str, int]:
         return {"length": len(await request.body())}
 
+    return app
+
+
+def _fail_startup() -> None:
+    # Built at run time: a logged frame prints source lines, never these values.
+    marker = "".join(["SYNTH", "MARK-"])
+    raise RuntimeError(marker + "life") from KeyError(marker + "chain")
+
+
+def build_failing_startup() -> FastAPI:
+    """The served app with a lifespan that fails at startup (S1-T09-SEC-02)."""
+    app = build()
+
+    @asynccontextmanager
+    async def failing(_app: FastAPI) -> AsyncIterator[None]:
+        _fail_startup()
+        yield
+
+    app.router.lifespan_context = failing
     return app

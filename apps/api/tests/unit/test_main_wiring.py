@@ -1,13 +1,22 @@
 """Wiring of the S1-T09 security middleware in ``create_app`` (AC-PLAT-10, SR-20/22/41)."""
 
+import asyncio
+import io
+import json
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from typing import Any
+
 import httpx
 import pytest
 from fastapi import FastAPI, Request
+from starlette.types import Message
 
 from aegissoc import main as main_module
 from aegissoc.core.body_limit import DEFAULT_MAX_BODY_BYTES, BodySizeLimitMiddleware
 from aegissoc.core.config import Settings
 from aegissoc.core.error_guard import UnhandledErrorGuard
+from aegissoc.core.logging import configure_logging
 from aegissoc.core.request_id import RequestIdMiddleware
 from aegissoc.core.security_headers import SecurityHeadersMiddleware
 from aegissoc.core.trusted_proxy import TrustedProxyMiddleware
@@ -192,3 +201,143 @@ def test_create_served_app_with_bad_settings_logs_type_only_and_exits_3(
     assert all(set(item) == {"loc", "type"} for item in entry["errors"])
     assert bad not in repr(logs)
     assert "SYNTHMARK" not in repr(logs)
+
+
+def _marked(suffix: str) -> str:
+    """Built at run time: a logged frame prints source lines, never this value."""
+    return "".join(["SYNTH", "MARK-", suffix])
+
+
+def _chained_error() -> RuntimeError:
+    error = RuntimeError(_marked("life"))
+    error.__cause__ = KeyError(_marked("chain"))
+    return error
+
+
+def _app_failing_in(phase: str, make_error: Callable[[], BaseException]) -> FastAPI:
+    app = create_app(health_checks=_stub())
+
+    def fail_in(step: str) -> None:
+        if step == phase:
+            raise make_error()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        fail_in("startup")
+        yield
+        fail_in("shutdown")
+
+    app.router.lifespan_context = lifespan
+    return app
+
+
+async def _run_lifespan(app: FastAPI, sent: list[Message]) -> None:
+    """Raw ASGI: one startup and one shutdown event; what the app sends goes to ``sent``."""
+    events: list[Message] = [{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}]
+
+    async def receive() -> Message:
+        return events.pop(0)
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    await app({"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}}, receive, send)
+
+
+def _logged(buf: io.StringIO) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in buf.getvalue().splitlines() if line]
+
+
+@pytest.mark.req("SR-18", "TC-SEC-23")
+@pytest.mark.parametrize("phase", ["startup", "shutdown"])
+async def test_lifespan_failure_is_sent_and_logged_without_exception_text(
+    phase: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    error = _chained_error()
+    sent: list[Message] = []
+    with pytest.raises(RuntimeError) as info:
+        await _run_lifespan(_app_failing_in(phase, lambda: error), sent)
+    assert info.value is error
+    assert sent[-1] == {"type": f"lifespan.{phase}.failed", "message": f"lifespan {phase} failed"}
+    (line,) = _logged(buf)
+    assert line["event"] == "lifespan_failed"
+    assert line["level"] == "error"
+    assert line["phase"] == phase
+    assert line["error_type"] == "RuntimeError"
+    assert line["exception"].endswith("RuntimeError")
+    captured = capsys.readouterr()
+    assert "SYNTHMARK" not in buf.getvalue() + captured.out + captured.err + repr(sent)
+
+
+@pytest.mark.req("SR-18", "TC-SEC-23")
+@pytest.mark.parametrize(
+    "make_error",
+    [
+        lambda: asyncio.CancelledError(_marked("cancel")),
+        lambda: KeyboardInterrupt(_marked("interrupt")),
+        lambda: SystemExit(_marked("exit")),
+        lambda: BaseExceptionGroup(
+            "g", [BaseExceptionGroup("n", [asyncio.CancelledError()]), KeyboardInterrupt()]
+        ),
+    ],
+    ids=["cancelled", "keyboard-interrupt", "system-exit", "group-of-those"],
+)
+async def test_lifespan_control_flow_exceptions_are_reraised_and_not_logged(
+    make_error: Callable[[], BaseException],
+) -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    error = make_error()
+    sent: list[Message] = []
+    with pytest.raises(type(error)) as info:
+        await _run_lifespan(_app_failing_in("startup", lambda: error), sent)
+    assert info.value is error
+    assert sent == [{"type": "lifespan.startup.failed", "message": "lifespan startup failed"}]
+    assert buf.getvalue() == ""
+
+
+@pytest.mark.req("SR-18")
+async def test_lifespan_task_cancellation_is_propagated_and_not_logged() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    entered = asyncio.Event()
+    app = create_app(health_checks=_stub())
+
+    @asynccontextmanager
+    async def hanging(_app: FastAPI) -> AsyncIterator[None]:
+        entered.set()
+        await asyncio.Event().wait()
+        yield
+
+    app.router.lifespan_context = hanging
+    task = asyncio.create_task(_run_lifespan(app, []))
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert buf.getvalue() == ""
+
+
+@pytest.mark.req("SR-18")
+async def test_lifespan_group_holding_an_ordinary_error_is_logged() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    error = BaseExceptionGroup("g", [asyncio.CancelledError(), RuntimeError(_marked("mixed"))])
+    with pytest.raises(BaseExceptionGroup):
+        await _run_lifespan(_app_failing_in("startup", lambda: error), [])
+    (line,) = _logged(buf)
+    assert line["event"] == "lifespan_failed"
+    assert line["error_type"] == "BaseExceptionGroup"
+    assert "SYNTHMARK" not in buf.getvalue()
+
+
+@pytest.mark.req("SR-18")
+async def test_successful_lifespan_messages_pass_unchanged() -> None:
+    buf = io.StringIO()
+    configure_logging(stream=buf)
+    sent: list[Message] = []
+    await _run_lifespan(create_app(health_checks=_stub()), sent)
+    assert sent == [{"type": "lifespan.startup.complete"}, {"type": "lifespan.shutdown.complete"}]
+    assert buf.getvalue() == ""

@@ -347,13 +347,11 @@ def test_body_over_limit_on_the_wire(serve: ServerFactory) -> None:
         assert s.live_status() == 200
 
 
-@pytest.mark.req("SR-18")
-@pytest.mark.req("SR-41")
-def test_bad_proxy_config_exits_3_with_type_only_json_logs() -> None:
-    bad = "not-a-cidr"
+def _run_until_exit(factory: str, trusted_cidrs: str) -> tuple[int, Served]:
+    """Run the production command for a ``factory`` that is expected to stop at startup."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("AEGIS_")}
     env["AEGIS_ENV"] = "ci"
-    env["AEGIS_TRUSTED_PROXY_CIDRS"] = bad
+    env["AEGIS_TRUSTED_PROXY_CIDRS"] = trusted_cidrs
     proc = subprocess.Popen(  # noqa: S603
         [  # noqa: S607
             "uv",
@@ -361,7 +359,7 @@ def test_bad_proxy_config_exits_3_with_type_only_json_logs() -> None:
             "--frozen",
             "--no-sync",
             "uvicorn",
-            "served_app_factory:build",
+            f"served_app_factory:{factory}",
             "--factory",
             "--app-dir",
             "tests/integration",
@@ -388,9 +386,38 @@ def test_bad_proxy_config_exits_3_with_type_only_json_logs() -> None:
         raise
     finally:
         _signal_group(proc, signal.SIGKILL)
-    assert proc.returncode == 3, (out, err)
-    served = Served(0, out=out.splitlines(), err=err.splitlines())
+    return proc.returncode, Served(0, out=out.splitlines(True), err=err.splitlines(True))
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("SR-41")
+def test_bad_proxy_config_exits_3_with_type_only_json_logs() -> None:
+    bad = "not-a-cidr"
+    returncode, served = _run_until_exit("build", bad)
+    text = _all_output(served)
+    assert returncode == 3, text
     events = _json_lines(served)
     for needle in (bad, "Traceback"):
-        assert needle not in out + err
+        assert needle not in text
     assert [e for e in events if e.get("event") == "settings_invalid"], events
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.req("TC-SEC-23")
+def test_failed_startup_exits_non_zero_with_type_only_json_logs() -> None:
+    """S1-T09-SEC-02: Starlette puts the formatted traceback in the failure message."""
+    returncode, served = _run_until_exit("build_failing_startup", "")
+    text = _all_output(served)
+    assert returncode != 0, text
+    assert "SYNTHMARK" not in text
+    events = _json_lines(served)
+    for event in events:
+        rest = {k: v for k, v in event.items() if k != "exception"}
+        assert "Traceback (most recent call last)" not in json.dumps(rest), event
+    failed = [e for e in events if e.get("event") == "lifespan_failed"]
+    assert len(failed) == 1, events
+    assert failed[0]["phase"] == "startup"
+    assert failed[0]["error_type"] == "RuntimeError"
+    assert {"lifespan startup failed", "Application startup failed. Exiting."} <= {
+        e.get("event") for e in events
+    }, events
