@@ -15,6 +15,7 @@ from typing import Literal, Self
 from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import PrivateAttr, SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -109,6 +110,15 @@ def _check_url(value: str, field: str, variable: str) -> None:
             )
 
 
+def _setting_error(variable: str, reason: str) -> PydanticCustomError:
+    """A model-level error typed after its environment variable.
+
+    Such errors have an empty ``loc``, and the startup log keeps only ``loc`` and ``type``
+    (SR-18), so the type is what tells the operator which setting failed.
+    """
+    return PydanticCustomError(f"{variable.lower()}_invalid", "{reason}", {"reason": reason})
+
+
 def read_secret_file(path: Path) -> SecretStr:
     """Read a secret from ``path``.
 
@@ -189,7 +199,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _parse_trusted_proxies(self) -> Self:
-        self._trusted_proxy_networks = _parse_proxy_cidrs(self.trusted_proxy_cidrs)
+        try:
+            self._trusted_proxy_networks = _parse_proxy_cidrs(self.trusted_proxy_cidrs)
+        except ValueError as exc:
+            raise _setting_error("AEGIS_TRUSTED_PROXY_CIDRS", str(exc)) from None
         return self
 
     @model_validator(mode="after")
@@ -199,21 +212,22 @@ class Settings(BaseSettings):
         )
         self._redis_password = self._load("AEGIS_REDIS_PASSWORD_FILE", self.redis_password_file)
         if self.database_owner_password_file is not None:
+            variable = "AEGIS_DATABASE_OWNER_PASSWORD_FILE"
             try:
                 self._database_owner_password = read_secret_file(self.database_owner_password_file)
             except ValueError as exc:
-                raise ValueError(f"AEGIS_DATABASE_OWNER_PASSWORD_FILE: {exc}") from None
+                raise _setting_error(variable, f"{variable}: {exc}") from None
         return self
 
     def _load(self, variable: str, path: Path | None) -> SecretStr | None:
         if path is None:
             if self.env == "ci":
                 return None
-            raise ValueError(f"{variable} must be set unless AEGIS_ENV=ci")
+            raise _setting_error(variable, f"{variable} must be set unless AEGIS_ENV=ci")
         try:
             return read_secret_file(path)
         except ValueError as exc:
-            raise ValueError(f"{variable}: {exc}") from None
+            raise _setting_error(variable, f"{variable}: {exc}") from None
 
     @property
     def database_password(self) -> SecretStr | None:

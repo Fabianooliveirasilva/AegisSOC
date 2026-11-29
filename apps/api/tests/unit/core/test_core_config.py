@@ -464,3 +464,37 @@ def test_trusted_proxy_cidrs_refuses_invalid_entries(raw: str) -> None:
     with pytest.raises(ValidationError, match="AEGIS_TRUSTED_PROXY_CIDRS") as info:
         Settings(env="ci", trusted_proxy_cidrs=raw)
     assert raw not in str(info.value)
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.parametrize(
+    ("overrides", "variable"),
+    [
+        ({"AEGIS_TRUSTED_PROXY_CIDRS": "not-a-cidr"}, "AEGIS_TRUSTED_PROXY_CIDRS"),
+        ({"AEGIS_DATABASE_PASSWORD_FILE": "/nonexistent/x"}, "AEGIS_DATABASE_PASSWORD_FILE"),
+        ({"AEGIS_REDIS_PASSWORD_FILE": "/nonexistent/x"}, "AEGIS_REDIS_PASSWORD_FILE"),
+        (
+            {"AEGIS_DATABASE_OWNER_PASSWORD_FILE": "/nonexistent/x"},
+            "AEGIS_DATABASE_OWNER_PASSWORD_FILE",
+        ),
+    ],
+)
+def test_model_level_errors_are_typed_after_the_failing_variable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, overrides: dict[str, str], variable: str
+) -> None:
+    with pytest.raises(ValidationError) as info:
+        _load(monkeypatch, _secrets(tmp_path) | overrides)
+    (error,) = info.value.errors(include_input=False)
+    assert error["type"] == f"{variable.lower()}_invalid"
+    assert error["msg"].startswith(variable)
+
+
+@pytest.mark.req("SR-18")
+def test_unset_required_secret_file_is_typed_after_its_variable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValidationError) as info:
+        _load(monkeypatch, {})
+    (error,) = info.value.errors(include_input=False)
+    assert error["type"] == "aegis_database_password_file_invalid"
+    assert error["msg"] == "AEGIS_DATABASE_PASSWORD_FILE must be set unless AEGIS_ENV=ci"

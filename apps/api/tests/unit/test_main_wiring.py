@@ -364,3 +364,27 @@ async def test_lifespan_installs_the_asyncio_handler_before_resources_start(
     assert sent[0] == {"type": "lifespan.startup.complete"}
     assert asyncio.get_running_loop().get_exception_handler() is handle_asyncio_exception
     assert seen == ([] if injected else [handle_asyncio_exception] * 2)
+
+
+@pytest.mark.req("SR-18")
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("AEGIS_TRUSTED_PROXY_CIDRS", "SYNTHMARK-not-a-cidr"),
+        ("AEGIS_DATABASE_PASSWORD_FILE", "/nonexistent/SYNTHMARK-secret-file"),
+    ],
+)
+def test_settings_invalid_names_the_failing_variable_and_no_value(
+    variable: str, value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AEGIS_ENV", "ci")
+    monkeypatch.setenv(variable, value)
+    buf = io.StringIO()
+    monkeypatch.setattr(main_module, "configure_logging", lambda: configure_logging(stream=buf))
+    with pytest.raises(SystemExit):
+        main_module.create_served_app()
+    (line,) = _logged(buf)
+    assert line["event"] == "settings_invalid"
+    assert line["errors"] == [{"loc": [], "type": f"{variable.lower()}_invalid"}]
+    assert "SYNTHMARK" not in buf.getvalue()
+    assert "/nonexistent" not in buf.getvalue()

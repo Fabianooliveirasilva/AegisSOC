@@ -399,7 +399,8 @@ def test_bad_proxy_config_exits_3_with_type_only_json_logs() -> None:
     events = _json_lines(served)
     for needle in (bad, "Traceback"):
         assert needle not in text
-    assert [e for e in events if e.get("event") == "settings_invalid"], events
+    (invalid,) = [e for e in events if e.get("event") == "settings_invalid"]
+    assert invalid["errors"] == [{"loc": [], "type": "aegis_trusted_proxy_cidrs_invalid"}]
 
 
 @pytest.mark.req("SR-18")
